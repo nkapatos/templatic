@@ -19,34 +19,34 @@ type Plugin interface {
 type Builder struct {
 	cur string
 
-	config    []hook[func(*Options) error]
-	scan      []hook[func(*Summary) error]
-	entries   []hook[func(*Entries) error]
+	config    []hook[*Options]
+	scan      []hook[*Summary]
+	entries   []hook[*Entries]
 	esbuild   []api.Plugin
-	buildOpts []hook[func(*api.BuildOptions) error]
-	manifest  []hook[func(*Manifest) error]
-	done      []hook[func(*Result) error]
+	buildOpts []hook[*api.BuildOptions]
+	manifest  []hook[*Manifest]
+	done      []hook[*Result]
 	watch     []string
 }
 
-type hook[F any] struct {
+type hook[A any] struct {
 	plugin string
-	fn     F
+	fn     func(A) error
 }
 
 // OnConfig adjusts the options before anything runs; defaults are re-applied after.
 func (b *Builder) OnConfig(fn func(*Options) error) {
-	b.config = append(b.config, hook[func(*Options) error]{b.cur, fn})
+	b.config = append(b.config, hook[*Options]{b.cur, fn})
 }
 
 // OnScan runs after templ parsing, SFC takeover and island and runtime writing.
 func (b *Builder) OnScan(fn func(*Summary) error) {
-	b.scan = append(b.scan, hook[func(*Summary) error]{b.cur, fn})
+	b.scan = append(b.scan, hook[*Summary]{b.cur, fn})
 }
 
 // OnEntries adds or alters esbuild entries before the build is configured.
 func (b *Builder) OnEntries(fn func(*Entries) error) {
-	b.entries = append(b.entries, hook[func(*Entries) error]{b.cur, fn})
+	b.entries = append(b.entries, hook[*Entries]{b.cur, fn})
 }
 
 // ESBuild adds a native esbuild plugin, run after Options.ESBuildPlugins.
@@ -54,17 +54,17 @@ func (b *Builder) ESBuild(p api.Plugin) { b.esbuild = append(b.esbuild, p) }
 
 // OnBuildOptions adjusts the esbuild options last, before Options.Build.
 func (b *Builder) OnBuildOptions(fn func(*api.BuildOptions) error) {
-	b.buildOpts = append(b.buildOpts, hook[func(*api.BuildOptions) error]{b.cur, fn})
+	b.buildOpts = append(b.buildOpts, hook[*api.BuildOptions]{b.cur, fn})
 }
 
 // OnManifest edits the manifest after hashing, before tc.json is written.
 func (b *Builder) OnManifest(fn func(*Manifest) error) {
-	b.manifest = append(b.manifest, hook[func(*Manifest) error]{b.cur, fn})
+	b.manifest = append(b.manifest, hook[*Manifest]{b.cur, fn})
 }
 
 // OnDone runs last, after tc.json is written and dist is pruned.
 func (b *Builder) OnDone(fn func(*Result) error) {
-	b.done = append(b.done, hook[func(*Result) error]{b.cur, fn})
+	b.done = append(b.done, hook[*Result]{b.cur, fn})
 }
 
 // Watch records extra root-relative globs for the dev loop to watch.
@@ -110,9 +110,9 @@ func attribute(plugin string, err error) error {
 	return fmt.Errorf("plugin %s: %w", plugin, err)
 }
 
-func runHooks[F any, A any](hooks []hook[F], arg A, call func(F, A) error) error {
+func runHooks[A any](hooks []hook[A], arg A) error {
 	for _, h := range hooks {
-		if err := call(h.fn, arg); err != nil {
+		if err := h.fn(arg); err != nil {
 			return attribute(h.plugin, err)
 		}
 	}

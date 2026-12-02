@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	parser "github.com/a-h/templ/parser/v2"
+
+	"github.com/nkapatos/templatic/internal/markup"
 )
 
 var regionPragma = regexp.MustCompile(`(?m)^//templatic:region\b(.*)$`)
@@ -35,7 +37,7 @@ func parseRegionPragma(expression string) (spec regionSpec, line string, ok bool
 		switch key {
 		case "topic":
 			topics++
-			if !validTopicName(value) {
+			if !markup.ValidName(value) {
 				return regionSpec{}, line, false, fmt.Errorf("%s: topic %q must match [A-Za-z0-9_.-]+", line, value)
 			}
 			spec.topic, spec.topicExpr = value, strconv.Quote(value)

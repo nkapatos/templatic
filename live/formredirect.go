@@ -5,10 +5,6 @@ import (
 	"net/http"
 )
 
-// FormRequestHeader marks a form post made by the runtime rather than by the
-// browser without JavaScript.
-const FormRequestHeader = "X-TC-Form"
-
 // RedirectHeader carries the target of a form handler's redirect on a response
 // the runtime follows in place.
 const RedirectHeader = "X-TC-Redirect"
@@ -19,7 +15,7 @@ const RedirectHeader = "X-TC-Redirect"
 // response is held until it is complete, so the handler must not stream.
 func FormRedirect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(FormRequestHeader) == "" {
+		if r.Header.Get(FormHeader) == "" {
 			next.ServeHTTP(w, r)
 			return
 		}

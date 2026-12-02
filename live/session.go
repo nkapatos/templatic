@@ -296,7 +296,7 @@ func (s *Session) detach(c *connState) {
 	grace := s.world.resumeGrace()
 	if grace <= 0 || c.ended() || s.retired {
 		s.mu.Unlock()
-		s.retire()
+		s.retireIfDisconnected()
 		return
 	}
 	s.timerGen++
@@ -312,7 +312,7 @@ func (s *Session) expire(gen uint64) {
 		return
 	}
 	s.mu.Unlock()
-	s.retire()
+	s.retireIfDisconnected()
 }
 
 // end ends the session for reason: a connected page gets a resync carrying it.
@@ -327,6 +327,25 @@ func (s *Session) end(reason string) {
 }
 
 func (s *Session) retire() { s.retireAs(ReasonLost) }
+
+// retireIfDisconnected retires s only when no connection reattached since the
+// caller checked, so a reconnect racing the grace timer is not retired.
+func (s *Session) retireIfDisconnected() {
+	s.mu.Lock()
+	if s.retired || s.conn != nil {
+		s.mu.Unlock()
+		return
+	}
+	s.retired = true
+	s.endReason = ReasonLost
+	s.cache = nil
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	s.mu.Unlock()
+	s.finishRetire(nil, ReasonLost)
+}
 
 // knowsToken reports whether token is the session's newest or previous one.
 func (s *Session) knowsToken(token string) bool {
@@ -367,6 +386,11 @@ func (s *Session) retireAs(reason string) {
 	}
 	conn := s.conn
 	s.mu.Unlock()
+	s.finishRetire(conn, reason)
+}
+
+// finishRetire runs the part of retirement that must not hold s.mu.
+func (s *Session) finishRetire(conn *connState, reason string) {
 	if conn != nil {
 		conn.cancel()
 	}

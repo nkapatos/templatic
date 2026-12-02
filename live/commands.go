@@ -78,6 +78,7 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}()
 		h.run(tee, r, s, fn, args)
 		sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
+		sub.truncated = tee.truncated
 		settled = true
 		sub.settle(tee.status >= 200 && tee.status < 300)
 		return

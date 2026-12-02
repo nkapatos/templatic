@@ -23,11 +23,11 @@ func Of(root, rel string) (string, error) {
 
 // Cache memoises file hashes by path, mtime and size.
 type Cache struct {
-	mu    sync.Mutex
-	entry map[string]entry_
+	mu      sync.Mutex
+	entries map[string]entry
 }
 
-type entry_ struct {
+type entry struct {
 	modUnixNano int64
 	size        int64
 	hash        string
@@ -39,20 +39,31 @@ func (c *Cache) Get(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	mod, size := info.ModTime().UnixNano(), info.Size()
+
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entry == nil {
-		c.entry = map[string]entry_{}
+	if c.entries == nil {
+		c.entries = map[string]entry{}
 	}
-	if e, ok := c.entry[path]; ok && e.modUnixNano == info.ModTime().UnixNano() && e.size == info.Size() {
+	if e, ok := c.entries[path]; ok && e.modUnixNano == mod && e.size == size {
+		c.mu.Unlock()
 		return e.hash, nil
 	}
+	c.mu.Unlock()
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])[:10]
-	c.entry[path] = entry_{modUnixNano: info.ModTime().UnixNano(), size: info.Size(), hash: hash}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Re-check: another goroutine may have filled the entry while we hashed.
+	if e, ok := c.entries[path]; ok && e.modUnixNano == mod && e.size == size {
+		return e.hash, nil
+	}
+	c.entries[path] = entry{modUnixNano: mod, size: size, hash: hash}
 	return hash, nil
 }

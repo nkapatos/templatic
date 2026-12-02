@@ -107,7 +107,7 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if known && !authorizeReattach(s, token) {
 			h.world.mu.Unlock()
-			http.Error(w, "live: session identity not proven", http.StatusForbidden)
+			reject(http.StatusForbidden, "live: session identity not proven", ReasonLost)
 			return
 		}
 		if !known {

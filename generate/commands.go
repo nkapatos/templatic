@@ -68,7 +68,7 @@ func writeCommandsTS(opts Options, prog *program) error {
 			ts = "Record<string, never>"
 		case named != nil && st != nil && named.Obj().Pkg() != nil:
 			typ := named.Obj().Name()
-			if err := prog.pkgErr(named.Obj().Pkg().Path()); err != nil {
+			if err := prog.pkgErrFor(named.Obj().Pkg().Path()); err != nil {
 				notes = append(notes, fmt.Sprintf("%s: %s: %v", cmd, c.where, err))
 				break
 			}

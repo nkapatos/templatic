@@ -36,13 +36,14 @@ type submitClaims struct {
 
 // submission is one claimed id; done closes when its first run settles.
 type submission struct {
-	done     chan struct{}
-	ok       bool
-	js       bool
-	status   int
-	ctype    string
-	body     []byte
-	redirect string
+	done      chan struct{}
+	ok        bool
+	js        bool
+	status    int
+	ctype     string
+	body      []byte
+	truncated bool
+	redirect  string
 }
 
 type submitStore struct {
@@ -102,18 +103,18 @@ func (w *World) verifySubmit(id string) (submitClaims, bool) {
 	return c, true
 }
 
-// readSubmit reads a submission value: a signed id, or a runtime key for the session it
-// names; when s is known it must be that session.
+// readSubmit reads a submission value: a signed id, or a runtime key scoped to the
+// session s names; a runtime key is honored only when s is known and the key names it.
 func (w *World) readSubmit(v string, s *Session) (submitClaims, bool) {
 	if c, ok := w.verifySubmit(v); ok {
 		return c, true
 	}
 	rest, ok1 := strings.CutPrefix(v, keyPrefix)
 	sid, key, ok2 := strings.Cut(rest, ".")
-	if !ok1 || !ok2 || sid == "" || len(key) < 16 || len(key) > 128 || (s != nil && sid != s.sid) {
+	if !ok1 || !ok2 || sid == "" || len(key) < 16 || len(key) > 128 || s == nil || sid != s.sid {
 		return submitClaims{}, false
 	}
-	return submitClaims{SID: sid, Nonce: v, Issued: w.clock().Unix()}, true
+	return submitClaims{SID: s.sid, Nonce: v, Issued: w.clock().Unix()}, true
 }
 
 // claimSubmit claims a verified id. The first caller runs (first is true) and
@@ -166,11 +167,16 @@ func (s *submission) settle(ok bool) {
 	close(s.done)
 }
 
+// maxReplayBody caps how much of a response a run-once submission retains for
+// replay; a larger response is answered without its body.
+const maxReplayBody = 1 << 20
+
 // responseTee records what a handler writes so a repeat can be answered with it.
 type responseTee struct {
 	http.ResponseWriter
-	status int
-	body   bytes.Buffer
+	status    int
+	body      bytes.Buffer
+	truncated bool
 }
 
 func (t *responseTee) WriteHeader(code int) {
@@ -184,7 +190,14 @@ func (t *responseTee) Write(b []byte) (int, error) {
 	if t.status == 0 {
 		t.status = http.StatusOK
 	}
-	t.body.Write(b)
+	if !t.truncated {
+		if t.body.Len()+len(b) > maxReplayBody {
+			t.truncated = true
+			t.body.Reset()
+		} else {
+			t.body.Write(b)
+		}
+	}
 	return t.ResponseWriter.Write(b)
 }
 
@@ -198,6 +211,9 @@ func (s *submission) replayJS(w http.ResponseWriter) {
 		w.Header().Set("Content-Type", s.ctype)
 	}
 	w.WriteHeader(s.status)
+	if s.truncated {
+		return
+	}
 	_, _ = w.Write(s.body)
 }
 

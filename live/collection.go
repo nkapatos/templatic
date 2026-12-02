@@ -510,11 +510,21 @@ func (s Snapshot[T]) MarshalJSON() ([]byte, error) {
 	}{"snapshot", s.version, s.tail, s.limit, entries})
 }
 
+// registered reports whether c is still the world's collection for its topic.
+func (c *Collection[T]) registered() bool {
+	c.world.mu.RLock()
+	defer c.world.mu.RUnlock()
+	return c.world.collections[c.topic] == subscribable(c)
+}
+
 // subscribe makes s receive the collection's ops, first sending what a page at version held lacks: the ops since
 // then while the history reaches back, else the whole set. held < 0 means the page holds no known version.
 func (c *Collection[T]) subscribe(s *Session, held int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if s.isRetired() || !c.registered() {
+		return nil
+	}
 	c.subs[s] = struct{}{}
 	switch {
 	case held >= 0 && uint64(held) == c.version:
@@ -527,6 +537,7 @@ func (c *Collection[T]) subscribe(s *Session, held int64) error {
 	}
 	body, err := c.resetBodyLocked()
 	if err != nil {
+		delete(c.subs, s)
 		return err
 	}
 	s.offer(event{kind: KindReset, topic: c.topic, body: body, version: c.version})

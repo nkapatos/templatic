@@ -142,8 +142,8 @@ func (p *program) pkgInDir(dir string) *packages.Package {
 	return nil
 }
 
-// pkgErr is the load errors of the module package with the given path, nil for packages outside the module.
-func (p *program) pkgErr(path string) error {
+// pkgErrFor is the load errors of the module package with the given path, nil for packages outside the module.
+func (p *program) pkgErrFor(path string) error {
 	for _, pkg := range p.pkgs {
 		if pkg.PkgPath == path {
 			return pkgErr(pkg)

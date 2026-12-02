@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,7 +54,7 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 	// ParseForm first: for a urlencoded body ParseMultipartForm hides ParseForm's error.
 	err := r.ParseForm()
 	if err == nil {
-		if err = r.ParseMultipartForm(32 << 20); err == http.ErrNotMultipart {
+		if err = r.ParseMultipartForm(32 << 20); errors.Is(err, http.ErrNotMultipart) {
 			err = nil
 		}
 	}
@@ -152,6 +153,7 @@ func (c *Command[In]) Form(
 			tee := &responseTee{ResponseWriter: rw}
 			_, _ = run(tee)
 			sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
+			sub.truncated = tee.truncated
 			settled = true
 			sub.settle(tee.status >= 200 && tee.status < 300)
 			return
@@ -279,13 +281,7 @@ func (d *SessionValueDecl[T]) For(s *Session) *Value[T] {
 	if s == nil {
 		panic(fmt.Errorf("live: session value %q needs a session", d.key))
 	}
-	s.cellMu.Lock()
-	existing, ok := s.values[d.key].(*Value[T])
-	s.cellMu.Unlock()
-	if ok {
-		return existing
-	}
-	return SessionValue(s.world, s, d.key, d.initial())
+	return sessionValue(s.world, s, d.key, d.initial)
 }
 
 // Get returns s's value.

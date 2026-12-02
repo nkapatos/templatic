@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+
+	"github.com/nkapatos/templatic/internal/markup"
 )
 
 // World is the reactive surface a set of pages shares: cells, regions, commands and
@@ -293,15 +295,8 @@ func validateTopic(topic string) {
 
 // checkTopic returns an error instead of panicking, for topics built from data.
 func checkTopic(topic string) error {
-	if topic == "" {
+	if !markup.ValidName(topic) {
 		return errTopic
-	}
-	for _, r := range topic {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-', r == '.':
-		default:
-			return errTopic
-		}
 	}
 	return nil
 }

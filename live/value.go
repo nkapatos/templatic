@@ -34,6 +34,12 @@ func (v *Value[T]) Update(fn func(old T) (next T)) {
 
 // SessionValue declares, or returns, the server-only value under key on session s.
 func SessionValue[T any](w *World, s *Session, key string, initial T) *Value[T] {
+	return sessionValue(w, s, key, func() T { return initial })
+}
+
+// sessionValue declares, or returns, the value under key, calling initial once per
+// session on a miss.
+func sessionValue[T any](w *World, s *Session, key string, initial func() T) *Value[T] {
 	validateTopic(key)
 	if w == nil || s == nil {
 		panic(fmt.Errorf("live: SessionValue needs a world and a session"))
@@ -43,7 +49,7 @@ func SessionValue[T any](w *World, s *Session, key string, initial T) *Value[T] 
 	if existing, ok := s.values[key].(*Value[T]); ok {
 		return existing
 	}
-	v := &Value[T]{v: initial}
+	v := &Value[T]{v: initial()}
 	if s.values == nil {
 		s.values = map[string]any{}
 	}
