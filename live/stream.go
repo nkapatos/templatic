@@ -70,7 +70,9 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if existing != nil && authorizeReattach(existing, token) {
 			existing.end(ReasonRefused)
 		}
-		reject(http.StatusForbidden, "live: connect refused", ReasonRefused)
+		// A refusal is not transient and EventSource cannot see a 403, so the
+		// runtime is told by the frame it already understands instead of a status.
+		h.resyncOnly(w, rc, ReasonRefused)
 		return
 	}
 

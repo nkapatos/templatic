@@ -315,6 +315,26 @@ describe("control events", () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	test("a refused resync stops without reloading: asking again cannot help", () => {
+		mount(FIXTURE);
+		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		live.apply({ kind: "resync", reason: "refused" });
+		expect(reload).not.toHaveBeenCalled();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	test("a refused resync reaches onSessionEnd and still does not reload", () => {
+		mount(FIXTURE);
+		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+		const seen: string[] = [];
+		tc.onSessionEnd((reason) => seen.push(reason));
+		live.apply({ kind: "resync", reason: "refused" });
+		expect(seen).toEqual(["refused"]);
+		expect(reload).not.toHaveBeenCalled();
+	});
+
 	test("unknown kinds are frameless; malformed known kinds frame a no-op", async () => {
 		const { morphs } = recordMorphs();
 		mount(FIXTURE);
