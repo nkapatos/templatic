@@ -30,4 +30,12 @@ jobs:
         run: mise install
       - name: mise run check
         run: mise run check
+      - name: examples build
+        run: |
+          for d in examples/*/; do
+            [ -f "$d/go.mod" ] || continue
+            echo "::group::$d"
+            (cd "$d" && go build ./...)
+            echo "::endgroup::"
+          done
 
