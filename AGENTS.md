@@ -67,9 +67,8 @@ this file wins: for example no testify, no DI frameworks, no samber libraries.
   the release notes; label it `breaking` when it breaks the public API.
 - Versions are semver git tags, `vMAJOR.MINOR.PATCH`, with no pre-release
   suffix. Under v0 a minor release may break the API.
-- To release, first set the examples' templatic version in a PR
-  (`mise run examples-version v0.1.0`), then tag the merged commit on `main`
-  once it passed check, and push the tag:
+- To release, tag the merged commit on `main` once it passed check, and push
+  the tag:
   `git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0`.
   `.github/workflows/release.yml` verifies it, creates the GitHub release
   with generated notes and has pkg.go.dev index it.

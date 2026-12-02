@@ -93,20 +93,6 @@ set -euo pipefail
 npm run --silent api
 """
 
-[tasks.examples-version]
-description = "Set every example's templatic require to a version (the release PR, before tagging)"
-dir = "{{config_root}}"
-usage = 'arg "<version>" help="vMAJOR.MINOR.PATCH"'
-run = """#!/usr/bin/env bash
-set -euo pipefail
-v="${usage_version:?}"
-echo "$v" | grep -Eq '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' || { echo "examples-version: $v is not vMAJOR.MINOR.PATCH" >&2; exit 1; }
-for d in examples/*/; do
-  [ -f "$d/go.mod" ] || continue
-  (cd "$d" && go mod edit -require="github.com/nkapatos/templatic@$v")
-done
-"""
-
 [tasks.check]
 description = "All checks, then assert the tree is clean"
 dir = "{{config_root}}"

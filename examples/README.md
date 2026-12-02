@@ -25,5 +25,11 @@ Every example has
 replace github.com/nkapatos/templatic => ../..
 ```
 
-which only resolves inside this repository. Delete that line, keep the `require`
-line, and `go mod tidy` fetches the released version instead.
+which only resolves inside this repository, and the `require` line above it names
+no real release. Delete the `replace` and let Go pick the version:
+
+```sh
+go mod edit -dropreplace=github.com/nkapatos/templatic
+go get github.com/nkapatos/templatic@latest
+go mod tidy
+```
