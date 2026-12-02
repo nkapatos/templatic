@@ -9,9 +9,10 @@ import (
 )
 
 // App wraps mux in WithAssets(src) and WithPageTokens(world), outermost
-// first; a nil world or src skips its layer.
+// first, and answers a form post's redirect to the runtime with
+// live.RedirectHeader; a nil world or src skips its layer.
 func App(world *live.World, src *ManifestSource, mux http.Handler) http.Handler {
-	h := mux
+	h := live.FormRedirect(mux)
 	if world != nil {
 		h = WithPageTokens(world)(h)
 	}

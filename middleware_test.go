@@ -212,3 +212,25 @@ func TestHeadAndBootWriteEachLinkOnce(t *testing.T) {
 		t.Error("Head links must precede Boot's")
 	}
 }
+
+func TestAppAnswersFormRedirectForTheRuntime(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /room", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/room/1", http.StatusSeeOther)
+	})
+	h := templatic.App(nil, nil, mux)
+
+	js := httptest.NewRequest("POST", "/room", nil)
+	js.Header.Set(live.FormRequestHeader, "1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, js)
+	if rec.Code != http.StatusOK || rec.Header().Get(live.RedirectHeader) != "/room/1" {
+		t.Fatalf("runtime post got %d %q, want 200 with %s", rec.Code, rec.Header().Get(live.RedirectHeader), live.RedirectHeader)
+	}
+
+	plain := httptest.NewRecorder()
+	h.ServeHTTP(plain, httptest.NewRequest("POST", "/room", nil))
+	if plain.Code != http.StatusSeeOther || plain.Header().Get("Location") != "/room/1" {
+		t.Fatalf("plain post got %d %q, want 303 to /room/1", plain.Code, plain.Header().Get("Location"))
+	}
+}
