@@ -61,7 +61,7 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 		}
 		table.List = append(table.List, Entry{Name: "modules/" + strings.TrimSuffix(m, ".ts"), Input: filepath.Join(modDir, m), Kind: EntryExtra})
 	}
-	if err := runHooks(b.entries, table, func(f func(*Entries) error, e *Entries) error { return f(e) }); err != nil {
+	if err := runHooks(b.entries, table); err != nil {
 		return err
 	}
 	if err := table.validate(); err != nil {
@@ -129,7 +129,7 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 	buildOpts.Plugins = append(buildOpts.Plugins, assetSuffixPlugin())
 	buildOpts.Plugins = append(buildOpts.Plugins, opts.ESBuildPlugins...)
 	buildOpts.Plugins = append(buildOpts.Plugins, b.esbuild...)
-	if err := runHooks(b.buildOpts, &buildOpts, func(f func(*api.BuildOptions) error, o *api.BuildOptions) error { return f(o) }); err != nil {
+	if err := runHooks(b.buildOpts, &buildOpts); err != nil {
 		return err
 	}
 	if opts.Build != nil {
@@ -206,7 +206,7 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 	manifest.Base = opts.AssetsBase
 	manifest.Modules = buildModules(table, absRoot, opts.DistDir, finalOutputs)
 	manifest.Assets = buildAssets(absRoot, opts.DistDir, finalOutputs)
-	if err := runHooks(b.manifest, manifest, func(f func(*Manifest) error, m *Manifest) error { return f(m) }); err != nil {
+	if err := runHooks(b.manifest, manifest); err != nil {
 		return err
 	}
 	manifestJSON, err := json.Marshal(manifest, jsontext.WithIndent("  "), json.Deterministic(true))
@@ -235,7 +235,7 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 		Manifest: manifest,
 		Metafile: result.Metafile,
 		Outputs:  finalOutputs,
-	}, func(f func(*Result) error, r *Result) error { return f(r) })
+	})
 }
 
 var sourcemapLink = regexp.MustCompile(`(sourceMappingURL=)\S*?([^/\s]+\.map)`)

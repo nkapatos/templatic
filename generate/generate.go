@@ -114,7 +114,7 @@ func Run(opts Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := runHooks(b.config, &opts, func(f func(*Options) error, o *Options) error { return f(o) }); err != nil {
+	if err := runHooks(b.config, &opts); err != nil {
 		return nil, err
 	}
 	if err := opts.Mode.validate(); err != nil {
@@ -178,7 +178,7 @@ func Run(opts Options) (*Summary, error) {
 		return nil, err
 	}
 
-	if err := runHooks(b.scan, s, func(f func(*Summary) error, s *Summary) error { return f(s) }); err != nil {
+	if err := runHooks(b.scan, s); err != nil {
 		return nil, err
 	}
 
