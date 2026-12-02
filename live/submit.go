@@ -102,18 +102,18 @@ func (w *World) verifySubmit(id string) (submitClaims, bool) {
 	return c, true
 }
 
-// readSubmit reads a submission value: a signed id, or a runtime key for the session it
-// names; when s is known it must be that session.
+// readSubmit reads a submission value: a signed id, or a runtime key scoped to the
+// session s names; a runtime key is honored only when s is known and the key names it.
 func (w *World) readSubmit(v string, s *Session) (submitClaims, bool) {
 	if c, ok := w.verifySubmit(v); ok {
 		return c, true
 	}
 	rest, ok1 := strings.CutPrefix(v, keyPrefix)
 	sid, key, ok2 := strings.Cut(rest, ".")
-	if !ok1 || !ok2 || sid == "" || len(key) < 16 || len(key) > 128 || (s != nil && sid != s.sid) {
+	if !ok1 || !ok2 || sid == "" || len(key) < 16 || len(key) > 128 || s == nil || sid != s.sid {
 		return submitClaims{}, false
 	}
-	return submitClaims{SID: sid, Nonce: v, Issued: w.clock().Unix()}, true
+	return submitClaims{SID: s.sid, Nonce: v, Issued: w.clock().Unix()}, true
 }
 
 // claimSubmit claims a verified id. The first caller runs (first is true) and
