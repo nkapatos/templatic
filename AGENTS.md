@@ -14,7 +14,6 @@ mise install        # pinned go, node and tools (mise.toml)
 mise run check      # every check; must pass on a clean tree before a commit
 mise run test       # go test -race -shuffle=on ./...
 mise run fmt-fix    # gofmt -w .
-mise run examples   # build and check every example under examples/
 ```
 
 `check` runs: build, fmt, tidy, vet, lint (staticcheck, exhaustive),
