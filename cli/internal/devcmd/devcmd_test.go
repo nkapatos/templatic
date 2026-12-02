@@ -38,7 +38,7 @@ func startDevOut(t *testing.T, out *bytes.Buffer, watch ...string) *devHarness {
 	d := &devLoop{
 		opts: generate.Options{Root: root, SkipBundle: true, Mode: generate.ModeDev, Plugins: []generate.Plugin{watcher}},
 		root: root, client: "client", dist: ".templatic/dist",
-		debounce: 30 * time.Millisecond,
+		debounce: 150 * time.Millisecond,
 		stdout:   out, stderr: out,
 	}
 	d.onBuild = func(err error) { mu.Lock(); defer mu.Unlock(); h.builds <- err }
@@ -68,7 +68,7 @@ func (h *devHarness) none(why string) {
 	select {
 	case err := <-h.builds:
 		h.t.Fatalf("%s: unexpected build (%v)", why, err)
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(400 * time.Millisecond):
 	}
 }
 
@@ -167,7 +167,7 @@ func TestDevExecRestartsOnGoChange(t *testing.T) {
 		opts: generate.Options{Root: root, SkipBundle: true, Mode: generate.ModeDev},
 		root: root, client: "client", dist: ".templatic/dist",
 		exec:     "echo $$ >> starts.log; exec sleep 30",
-		debounce: 30 * time.Millisecond,
+		debounce: 150 * time.Millisecond,
 		stdout:   &bytes.Buffer{}, stderr: &bytes.Buffer{},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
