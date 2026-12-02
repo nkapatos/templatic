@@ -112,7 +112,9 @@
 // Without JavaScript every error goes to a callback that usually renders the
 // page again, where ui.Failed shows input errors; [HTTPStatus] gives its
 // status. A repeated submission with the same submission id ([World.SubmitID])
-// is answered with the first outcome and does not run again.
+// is answered with the first outcome and does not run again; the first
+// response is retained for replay up to 1 MiB, and a larger response is
+// answered without its body.
 //
 // # Input and validation
 //

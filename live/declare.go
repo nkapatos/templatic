@@ -152,6 +152,7 @@ func (c *Command[In]) Form(
 			tee := &responseTee{ResponseWriter: rw}
 			_, _ = run(tee)
 			sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
+			sub.truncated = tee.truncated
 			settled = true
 			sub.settle(tee.status >= 200 && tee.status < 300)
 			return
