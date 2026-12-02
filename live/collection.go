@@ -527,6 +527,7 @@ func (c *Collection[T]) subscribe(s *Session, held int64) error {
 	}
 	body, err := c.resetBodyLocked()
 	if err != nil {
+		delete(c.subs, s)
 		return err
 	}
 	s.offer(event{kind: KindReset, topic: c.topic, body: body, version: c.version})
