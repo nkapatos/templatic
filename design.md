@@ -106,6 +106,11 @@ contracts apps rely on:
   templatic declares the range it supports, `init` writes the version it was
   tested with, and the build stops with the install command when an
   installed version is out of range.
+- **A command button is an enhancement; a posting button is a form.** `Button`
+  raises a command that swaps in place and needs the runtime. `PostButton`
+  renders the one-button form whose `action` the browser posts to, so the same
+  page works without JavaScript. The action is a required argument rather than
+  an option, because a button that cannot post has nothing to fall back to.
 - **No helpers that templ or the app already have.** Pages render with
   templ's own handler. There is no compression or cache-header middleware:
   that is the app's HTTP policy (rule 3). The live stream flushes every batch
