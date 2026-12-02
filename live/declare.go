@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,7 +54,7 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 	// ParseForm first: for a urlencoded body ParseMultipartForm hides ParseForm's error.
 	err := r.ParseForm()
 	if err == nil {
-		if err = r.ParseMultipartForm(32 << 20); err == http.ErrNotMultipart {
+		if err = r.ParseMultipartForm(32 << 20); errors.Is(err, http.ErrNotMultipart) {
 			err = nil
 		}
 	}
