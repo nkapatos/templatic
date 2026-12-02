@@ -515,6 +515,9 @@ func (s Snapshot[T]) MarshalJSON() ([]byte, error) {
 func (c *Collection[T]) subscribe(s *Session, held int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if s.isRetired() {
+		return nil
+	}
 	c.subs[s] = struct{}{}
 	switch {
 	case held >= 0 && uint64(held) == c.version:
