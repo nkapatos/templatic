@@ -273,11 +273,13 @@ func bareSourcemapLinks(absRoot, metafileJSON string) error {
 func finalizeOutputs(metafileJSON string, renamed map[string]string) ([]Output, error) {
 	var raw struct {
 		Outputs map[string]struct {
-			Bytes      int                 `json:"bytes"`
-			EntryPoint string              `json:"entryPoint"`
-			CSSBundle  string              `json:"cssBundle"`
-			Inputs     map[string]struct{} `json:"inputs"`
-			Imports    []struct {
+			Bytes      int    `json:"bytes"`
+			EntryPoint string `json:"entryPoint"`
+			CSSBundle  string `json:"cssBundle"`
+			Inputs     map[string]struct {
+				BytesInOutput int `json:"bytesInOutput"`
+			} `json:"inputs"`
+			Imports []struct {
 				Path string `json:"path"`
 				Kind string `json:"kind"`
 			} `json:"imports"`
@@ -299,7 +301,11 @@ func finalizeOutputs(metafileJSON string, renamed map[string]string) ([]Output, 
 		if o.CSSBundle != "" {
 			out.CSS = final(o.CSSBundle)
 		}
-		for in := range o.Inputs {
+		out.code = len(o.Imports) > 0
+		for in, v := range o.Inputs {
+			if v.BytesInOutput > 0 {
+				out.code = true
+			}
 			out.Inputs = append(out.Inputs, filepath.ToSlash(in))
 		}
 		slices.Sort(out.Inputs)
@@ -340,8 +346,7 @@ func buildModules(table *Entries, absRoot, distDir string, outs []Output) map[st
 		if strings.HasSuffix(o.Path, ".css") {
 			m.CSS = []string{distRel(distDir, o.Path)}
 		} else {
-			// an entry that only imports CSS bundles to no code: pages would preload and import an empty file
-			if o.Bytes > 0 || len(o.Imports) > 0 {
+			if o.code {
 				m.File = distRel(distDir, o.Path)
 			}
 			if o.CSS != "" {

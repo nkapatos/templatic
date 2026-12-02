@@ -44,9 +44,9 @@ export function wire(): void {
 				return;
 			}
 		}
-		// a link moves the page: links and history replays run one at a time; a button does not wait for them
-		const sent = trigger instanceof HTMLAnchorElement ? navigate(() => send(action, args)) : send(action, args);
-		void sent.catch((err) => {
+		// a link moves the page, so only the newest click counts; a button's every click is a command
+		const run = (): Promise<unknown> => send(action, args);
+		void (trigger instanceof HTMLAnchorElement ? navigate(run) : run()).catch((err) => {
 			console.warn(`tc: command ${action} failed`, err);
 		});
 	});

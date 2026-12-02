@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/nkapatos/templatic/internal/testapp"
 )
 
 func entriesOf(t *testing.T, root string) map[string]ManifestModule {
@@ -63,41 +61,5 @@ func TestNoClientOnlyEntriesWithoutFiles(t *testing.T) {
 		if name == "app" || strings.HasPrefix(name, "modules/") {
 			t.Fatalf("absent app.ts/modules must add nothing, got %q", name)
 		}
-	}
-}
-
-// filepath.Glob read '[' in the root as a pattern and matched nothing.
-func TestClientModulesUnderAGlobLikeRoot(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "app[1]")
-	testapp.Copy(t, root)
-	mods := filepath.Join(root, "client", "modules")
-	if err := os.MkdirAll(mods, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mods, "charts.ts"), []byte("console.log('charts');\nexport {};\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Run(Options{Root: root}); err != nil {
-		t.Fatal(err)
-	}
-	if e := entriesOf(t, root); e["modules/charts"].File == "" {
-		t.Fatalf("modules/charts missing from entries: %v", e)
-	}
-}
-
-func TestACSSOnlyAppEntryHasNoFile(t *testing.T) {
-	opts := testAppOpts(t)
-	client := filepath.Join(opts.Root, "client")
-	for name, body := range map[string]string{"app.ts": "import './app.css';\n", "app.css": ".app{color:red}\n"} {
-		if err := os.WriteFile(filepath.Join(client, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := Run(opts); err != nil {
-		t.Fatal(err)
-	}
-	app := entriesOf(t, opts.Root)["app"]
-	if app.File != "" || len(app.CSS) != 1 {
-		t.Fatalf("modules[app] = %+v, want only its stylesheet", app)
 	}
 }

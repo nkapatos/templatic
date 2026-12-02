@@ -124,6 +124,7 @@ func TestSessionRegionRenderAndSwap(t *testing.T) {
 	if sb.String() != `<div data-tc-region="daily.surface"><p>first</p></div>` {
 		t.Fatalf("render: %s", sb.String())
 	}
+	s.useTopics(map[string]int64{"daily.surface": -1}) // the page shows the region
 	if err := r.Swap(s, "next"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,63 +170,53 @@ func TestCellFamily(t *testing.T) {
 	}
 }
 
-func TestFormAndPathValues(t *testing.T) {
-	type askIn struct {
-		ID   string `json:"id"`
-		Text string `json:"text"`
-	}
+type askIn struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+func askHandler(w *World, got *askIn, invalid func(http.ResponseWriter, *http.Request, error)) http.Handler {
 	cmd := NewCommand[askIn]("brain.ask")
+	return cmd.Form(w,
+		func(_ *http.Request, _ *Session, in askIn) (Next, error) {
+			*got = in
+			switch in.Text {
+			case "":
+				return nil, Invalid("text", "empty")
+			case "boom":
+				return nil, errors.New("store down")
+			case "gone":
+				return nil, fmt.Errorf("lookup: %w", NotFound("no such conversation"))
+			}
+			return At("/brain/" + in.ID), nil
+		},
+		invalid)
+}
+
+func askPost(mux http.Handler, form url.Values) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/brain/c1", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mux.ServeHTTP(rec, r)
+	return rec
+}
+
+func TestFormPathValuesAndErrorMapping(t *testing.T) {
 	var got askIn
 	mux := http.NewServeMux()
-	mux.Handle("POST /brain/{id}", cmd.Form(NewWorld(),
-		func(_ *http.Request, _ *Session, in askIn) (string, error) {
-			got = in
-			if in.Text == "" {
-				return "", Invalid("text", "empty")
-			}
-			if in.Text == "boom" {
-				return "", errors.New("store down")
-			}
-			if in.Text == "gone" {
-				return "", fmt.Errorf("lookup: %w", NotFound("no such conversation"))
-			}
-			return "/brain/" + in.ID, nil
-		},
-		func(w http.ResponseWriter, _ *http.Request, err error) {
-			// every error comes here: the app renders its own page for each
-			if ies := InputErrors(err); len(ies) > 0 {
-				w.WriteHeader(422)
-				_, _ = io.WriteString(w, ies[0].Field)
-				return
-			}
-			var se *StatusError
-			if errors.As(err, &se) {
-				w.WriteHeader(se.Code)
-				_, _ = io.WriteString(w, "app page: "+se.Message)
-				return
-			}
-			w.WriteHeader(500)
-			_, _ = io.WriteString(w, "app error page")
-		}))
-	do := func(form url.Values) *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		r := httptest.NewRequest("POST", "/brain/c1", strings.NewReader(form.Encode()))
-		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		mux.ServeHTTP(rec, r)
-		return rec
-	}
-	rec := do(url.Values{"id": {"other"}, "text": {"hi"}})
-	if rec.Code != 303 || rec.Header().Get("Location") != "/brain/c1" || got.ID != "c1" {
+	mux.Handle("POST /brain/{id}", askHandler(NewWorld(), &got, nil))
+	rec := askPost(mux, url.Values{"id": {"other"}, "text": {"hi"}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/brain/c1" || got.ID != "c1" {
 		t.Fatalf("path must win and redirect: %d %q %+v", rec.Code, rec.Header().Get("Location"), got)
 	}
-	if rec := do(url.Values{}); rec.Code != 422 || rec.Body.String() != "text" {
+	if rec := askPost(mux, url.Values{}); rec.Code != http.StatusBadRequest || rec.Body.String() != "text: empty\n" {
 		t.Fatalf("invalid: %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := do(url.Values{"text": {"boom"}}); rec.Code != 500 || rec.Body.String() != "app error page" {
-		t.Fatalf("an internal error goes to invalid: %d %q", rec.Code, rec.Body.String())
+	if rec := askPost(mux, url.Values{"text": {"boom"}}); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "store") {
+		t.Fatalf("errors stay detail-free 500: %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := do(url.Values{"text": {"gone"}}); rec.Code != 404 || rec.Body.String() != "app page: no such conversation" {
-		t.Fatalf("a StatusError goes to invalid: %d %q", rec.Code, rec.Body.String())
+	if rec := askPost(mux, url.Values{"text": {"gone"}}); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "no such conversation") {
+		t.Fatalf("StatusError keeps its code: %d %q", rec.Code, rec.Body.String())
 	}
 }
 

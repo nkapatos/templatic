@@ -1,32 +1,24 @@
-// Navigations run one at a time, the newest waiting one winning. Run together, their swaps reach the page in the
-// order the server handled them but their URLs in the order the answers came back, so the address and the region
-// could end apart. One at a time, both follow the order the navigations were made in.
-
+// One navigation runs at a time; of those that arrive meanwhile only the newest waits.
 let running = false;
-let waiting: { run: () => void; drop: () => void } | null = null;
+let waiting: { run: () => Promise<unknown>; done: (v: undefined) => void; go: () => void } | null = null;
 
-/**
- * navigate runs nav once the navigation before it settled. A navigation still waiting when a newer one comes never
- * runs and resolves with undefined.
- */
-export function navigate<T>(nav: () => Promise<T>): Promise<T | undefined> {
-	return new Promise((resolve, reject) => {
-		const run = (): void => {
+/** navigate runs a navigation after the one in flight settles; one dropped for a newer arrival resolves undefined. */
+export function navigate<T>(run: () => Promise<T>): Promise<T | undefined> {
+	return new Promise<T | undefined>((resolve, reject) => {
+		const go = (): void => {
 			running = true;
-			nav()
-				.then(resolve, reject)
-				.finally(() => {
-					running = false;
-					const next = waiting;
-					waiting = null;
-					next?.run();
-				});
+			run().then(resolve, reject).finally(() => {
+				running = false;
+				const next = waiting;
+				waiting = null;
+				next?.go();
+			});
 		};
 		if (!running) {
-			run();
+			go();
 			return;
 		}
-		waiting?.drop();
-		waiting = { run, drop: () => resolve(undefined) };
+		waiting?.done(undefined);
+		waiting = { run, done: resolve as (v: undefined) => void, go };
 	});
 }

@@ -1,6 +1,9 @@
 package live
 
-import "encoding/json/jsontext"
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+)
 
 // Wire event kinds.
 const (
@@ -10,21 +13,30 @@ const (
 	KindReset  = "reset"
 	KindReady  = "ready"
 	KindResync = "resync"
-	KindToken  = "token"
 	KindDev    = "dev"
+	KindToken  = "token"
 )
 
-// Resync reasons: why a page's session cannot go on.
+// Why a resync ended a session; the page's onSessionEnd hook receives it.
 const (
-	ReasonLost     = "lost"     // the server no longer holds the session, or cannot catch it up
-	ReasonOverflow = "overflow" // the page fell too far behind
-	ReasonRevoked  = "revoked"  // the app ended it (World.EndSessions)
-	ReasonMaxAge   = "max-age"  // older than WithMaxSessionAge
-	ReasonRefused  = "refused"  // the app's WithAdmit refused the connect
+	// ReasonLost: the server no longer holds the session or cannot catch it up.
+	ReasonLost = "lost"
+	// ReasonOverflow: the page could not keep up with its events.
+	ReasonOverflow = "overflow"
+	// ReasonRevoked: the app ended the session with World.EndSessions.
+	ReasonRevoked = "revoked"
+	// ReasonMaxAge: the session outlived WithMaxSessionAge.
+	ReasonMaxAge = "max-age"
+	// ReasonRefused: WithAdmit refused the session's connect.
+	ReasonRefused = "refused"
 )
 
-func resyncBody(reason string) jsontext.Value {
-	return jsontext.Value(`{"reason":"` + reason + `"}`)
+// resyncBody is the body of a resync frame naming why the session ended.
+func resyncBody(reason string) []byte {
+	b, _ := json.Marshal(struct {
+		Reason string `json:"reason"`
+	}{reason})
+	return b
 }
 
 // version orders value-shaped events of one topic when offers interleave.

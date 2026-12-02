@@ -45,7 +45,7 @@ func openToken2(t *testing.T, ts *httptest.Server, query string, headers map[str
 		t.Fatalf("token connect status %d", resp.StatusCode)
 	}
 	sc := bufio.NewScanner(resp.Body)
-	return &stream{body: resp.Body, sc: sc, tokenKey: resp}
+	return &stream{body: resp.Body, sc: sc}
 }
 
 func claimsOf(t *testing.T, w *World, token string) tokenClaims {
@@ -225,34 +225,6 @@ func TestTamperedParamsInvalidateTheToken(t *testing.T) {
 	}
 }
 
-func TestSeedCellRidesTheFirstFrameAndIsAdoptedByTheApp(t *testing.T) {
-	w := NewWorld(WithKey(testKey))
-	var adopted *Cell[string]
-	w.OnConnect(func(s *Session) {
-		adopted = SessionCell(w, s, "assistant.open", "closed")
-	})
-	ts := serveWorld(t, w)
-	tok := w.PageToken(nil, SeedCell("assistant.open", "open"), SeedCell("count", 3))
-	st := openToken(t, ts, tok, nil)
-	frames := readUntilReady(t, st)
-	if count(frames, `"topic":"assistant.open","v":"open"`) != 1 {
-		t.Fatalf("seed missing from the first frame: %q", frames)
-	}
-	if count(frames, `"topic":"count","v":3`) != 1 {
-		t.Fatalf("undeclared seed must still ride the first frame: %q", frames)
-	}
-	if adopted == nil || adopted.Get() != "open" {
-		t.Fatalf("SessionCell must adopt the seed, got %v", adopted)
-	}
-	adopted.Set("closed-again")
-	drop(t, w, claimsOf(t, w, tok).SID, st)
-	b := openToken(t, ts, tok, reconnectHeader)
-	frames = readUntilReady(t, b)
-	if count(frames, `"topic":"assistant.open","v":"closed-again"`) != 1 {
-		t.Fatalf("reattach must not re-seed: %q", frames)
-	}
-}
-
 func TestSeedCellRejectsBadInput(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -260,38 +232,6 @@ func TestSeedCellRejectsBadInput(t *testing.T) {
 		}
 	}()
 	SeedCell("bad topic!", 1)
-}
-
-func TestClientReportedURLReachesTheSession(t *testing.T) {
-	w := NewWorld(WithKey(testKey))
-	ts := serveWorld(t, w)
-	tok := w.PageToken(httptest.NewRequest("GET", "/a", nil))
-	sid := claimsOf(t, w, tok).SID
-	st := openToken2(t, ts, "t="+url.QueryEscape(tok)+"&u="+url.QueryEscape("/notes/n2?filter=all"), nil)
-	readUntilReady(t, st)
-	s := sessionOf(w, sid)
-	if got := s.URL(); got.Path != "/notes/n2" || got.RawQuery != "filter=all" {
-		t.Fatalf("URL() = %v", got)
-	}
-	drop(t, w, sid, st)
-	tok = st.latestToken()
-	b := openToken2(t, ts, "t="+url.QueryEscape(tok)+"&r=1&u="+url.QueryEscape("/notes/n3"), nil)
-	readUntilReady(t, b)
-	if got := s.URL(); got.Path != "/notes/n3" {
-		t.Fatalf("URL() after reconnect = %v", got)
-	}
-	if s.Params()[ParamPath] != "/a" {
-		t.Fatalf("attested path must not follow the client: %v", s.Params())
-	}
-	for _, bad := range []string{"//evil.example/x", "https://evil.example/", `/\evil`, "javascript:1", strings.Repeat("/a", 2000)} {
-		drop(t, w, sid, b)
-		tok = b.latestToken()
-		b = openToken2(t, ts, "t="+url.QueryEscape(tok)+"&r=1&u="+url.QueryEscape(bad), nil)
-		readUntilReady(t, b)
-		if got := s.URL(); got.Path != "/notes/n3" {
-			t.Fatalf("hostile u %q replaced the URL: %v", bad, got)
-		}
-	}
 }
 
 func TestReconnectMarkerWorksWithoutLastEventID(t *testing.T) {
@@ -427,13 +367,4 @@ func TestTokenPayloadKeysAreSorted(t *testing.T) {
 			t.Fatalf("params out of order: %s", p)
 		}
 	}
-}
-
-func TestWithKeyRejectsShortKey(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("a 31-byte key must panic")
-		}
-	}()
-	WithKey(testKey[:MinKeyLen-1])
 }

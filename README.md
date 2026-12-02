@@ -34,8 +34,8 @@ The browser gets a small runtime that does three things:
    browser (a chart, a drag-and-drop list, a rich editor) can be an *island*:
    a small client component, loaded only where it is used.
 
-Forms keep working without JavaScript: the browser posts the same form to
-the same URL, so a page falls back to plain HTML instead of breaking.
+Forms keep working without JavaScript: the same handler serves the form's
+post with and without JavaScript, so a page falls back to plain HTML instead of breaking.
 
 ## How it works
 
@@ -126,8 +126,8 @@ func (in AddIn) Validate() error {
 var Add = live.NewCommand[AddIn]("count.add")
 ```
 
-A page with a live cell and a form that posts the command to `/add`, with
-JavaScript or without it:
+A page with a live cell and a form that posts to `/add`, with and without
+JavaScript:
 
 ```templ
 <p>Count: <strong>@ui.Cell(count)</strong></p>
@@ -138,17 +138,18 @@ JavaScript or without it:
 }
 ```
 
-And the server side that changes the cell, one function for both: with
-JavaScript the page stays and updates live, without it the browser is sent
-back to `/`:
+And the server side that changes the cell:
 
 ```go
 count := live.NewCell(w, "count", 0)
 mux.Handle("POST /add", components.Add.Form(w,
-	func(r *http.Request, s *live.Session, in components.AddIn) (string, error) {
+	func(r *http.Request, s *live.Session, in components.AddIn) (live.Next, error) {
 		count.Update(func(v int) int { return v + in.N })
-		return "/", nil
-	}, invalid))
+		return live.Redirect("/"), nil
+	},
+	func(rw http.ResponseWriter, r *http.Request, err error) {
+		// render the page again with ui.Failed(r, err)
+	}))
 ```
 
 ## What it is not

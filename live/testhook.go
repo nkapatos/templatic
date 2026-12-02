@@ -14,7 +14,7 @@ import (
 func init() {
 	livehook.Connect = func(wa any, sid string, params map[string]string, r *http.Request) livehook.Conn {
 		w := wa.(*World)
-		s := &Session{world: w, sid: sid, params: maps.Clone(params)}
+		s := &Session{world: w, sid: sid, params: maps.Clone(params), useAll: true}
 		w.mu.Lock()
 		w.sessions[sid] = s
 		onConnect := slices.Clone(w.onConnect)
@@ -26,7 +26,6 @@ func init() {
 		s.setReportedURL(r.URL.RequestURI())
 		_, cancel := context.WithCancel(context.Background())
 		var mu sync.Mutex
-		s.allTopics = true
 		c := newConn(cancel)
 		c.finish()
 		s.attach(c)
@@ -36,7 +35,7 @@ func init() {
 		for _, fn := range onConnect {
 			fn(s)
 		}
-		sent := latestFilter{} // as the stream writer filters
+		sent := latestFilter{}
 		current := func() *connState {
 			mu.Lock()
 			defer mu.Unlock()
@@ -50,7 +49,8 @@ func init() {
 				for {
 					select {
 					case ev := <-conn.inbox:
-						if ev = s.take(conn, ev); !sent.newer(ev) {
+						ev = s.take(conn, ev)
+						if !sent.newer(ev) {
 							continue
 						}
 						out = append(out, livehook.Event{Kind: ev.kind, Topic: ev.topic, Body: ev.body})
@@ -64,7 +64,7 @@ func init() {
 				s.detach(current())
 				s.retire()
 			},
-			Subscribe: func(held map[string]int64) error { return s.subscribe(held, true) },
+			Subscribe: s.subscribe,
 			Drop:      func() { s.detach(current()) },
 			Resume: func() bool {
 				_, cancel := context.WithCancel(context.Background())
@@ -99,12 +99,7 @@ func init() {
 		s.mu.Lock()
 		s.cmdReq = info
 		s.mu.Unlock()
-		res, err := fn(s, jsonArgs(args))
-		// as the command endpoint does: the session is where the result declares
-		if push, ok := res.(Push); ok && err == nil {
-			s.setReportedURL(push.URL())
-		}
-		return res, err
+		return fn(s, jsonArgs(args))
 	}
 	livehook.CellValue = func(sa any, topic string) (jsontext.Value, bool) {
 		s := sa.(*Session)

@@ -1,9 +1,7 @@
 package live
 
 import (
-	"encoding/json/v2"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,17 +18,18 @@ type noteIn struct {
 	Title string `json:"title"`
 }
 
-// postSubmit raises action with title as its JSON input and submit as its run-once key.
-func postSubmit(t *testing.T, ts *httptest.Server, sid, action, submit, title string) (*http.Response, string) {
-	t.Helper()
-	body, _ := json.Marshal(map[string]any{"sid": sid, "action": action, "args": map[string]string{"title": title}, "submit": submit})
-	resp, err := http.Post(ts.URL+"/live/commands", "application/json", strings.NewReader(string(body)))
-	if err != nil {
-		t.Fatal(err)
+func formReqJS(sid, submit string, vals url.Values) *http.Request {
+	if vals == nil {
+		vals = url.Values{}
 	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp, string(b)
+	if submit != "" {
+		vals.Set(form.SubmitField, submit)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/notes", strings.NewReader(vals.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set(SidHeader, sid)
+	r.Header.Set(FormHeader, "1")
+	return r
 }
 
 func liveWorld(t *testing.T, sid string, fn func(*Session, noteIn) (any, error)) (*World, *httptest.Server, *Command[noteIn]) {
@@ -45,51 +44,55 @@ func liveWorld(t *testing.T, sid string, fn func(*Session, noteIn) (any, error))
 	return w, ts, cmd
 }
 
-func TestSubmitRepeatAnswersFirstOutcome(t *testing.T) {
+func TestFormRepeatAnswersFirstOutcome(t *testing.T) {
+	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	w, ts, _ := liveWorld(t, "s1", func(_ *Session, in noteIn) (any, error) {
-		return map[string]any{"n": runs.Add(1)}, nil
-	})
+	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
 	id := w.mintSubmit("s1")
-	r1, b1 := postSubmit(t, ts, "s1", "note.add", id, "a")
-	r2, b2 := postSubmit(t, ts, "s1", "note.add", id, "a")
-	if runs.Load() != 1 || r1.StatusCode != 200 || r2.StatusCode != 200 || b1 != b2 {
-		t.Fatalf("runs %d: %d %q / %d %q", runs.Load(), r1.StatusCode, b1, r2.StatusCode, b2)
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, formReqJS("s1", id, url.Values{"title": {"a"}}))
+	repeat := httptest.NewRecorder()
+	h.ServeHTTP(repeat, formReqJS("s1", id, url.Values{"title": {"a"}}))
+	if runs.Load() != 1 || first.Code != http.StatusNoContent || repeat.Code != first.Code {
+		t.Fatalf("runs %d: %d / %d", runs.Load(), first.Code, repeat.Code)
 	}
-	next := r1.Header.Get(SubmitHeader)
+	next := first.Header().Get(SubmitHeader)
 	if c, ok := w.verifySubmit(next); !ok || c.SID != "s1" || next == id {
 		t.Fatalf("fresh id %q", next)
 	}
-	postSubmit(t, ts, "s1", "note.add", next, "a")
+	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", next, url.Values{"title": {"a"}}))
 	if runs.Load() != 2 {
 		t.Fatalf("fresh id must run again: %d", runs.Load())
 	}
 }
 
-func TestSubmitFailureReleasesID(t *testing.T) {
+func TestFormFailureReleasesID(t *testing.T) {
+	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	w, ts, _ := liveWorld(t, "s1", func(*Session, noteIn) (any, error) {
+	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
 		if runs.Add(1) == 1 {
 			return nil, errors.New("store down")
 		}
 		return nil, nil
-	})
+	}, nil)
 	id := w.mintSubmit("s1")
-	if r, _ := postSubmit(t, ts, "s1", "note.add", id, ""); r.StatusCode != 500 {
-		t.Fatalf("first: %d", r.StatusCode)
-	}
-	if r, _ := postSubmit(t, ts, "s1", "note.add", id, ""); r.StatusCode != 204 || runs.Load() != 2 {
-		t.Fatalf("retry: %d runs %d", r.StatusCode, runs.Load())
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, formReqJS("s1", id, nil))
+	retry := httptest.NewRecorder()
+	h.ServeHTTP(retry, formReqJS("s1", id, nil))
+	if first.Code != http.StatusInternalServerError || retry.Code != http.StatusNoContent || runs.Load() != 2 {
+		t.Fatalf("first %d, retry %d, runs %d", first.Code, retry.Code, runs.Load())
 	}
 }
 
 func TestSubmitIDIsBoundToItsSession(t *testing.T) {
+	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	w, ts, _ := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { runs.Add(1); return nil, nil })
+	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
 	other := w.mintSubmit("s2")
-	postSubmit(t, ts, "s1", "note.add", other, "")
-	postSubmit(t, ts, "s1", "note.add", other, "")
-	postSubmit(t, ts, "s1", "note.add", "forged.id", "")
+	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", other, nil))
+	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", other, nil))
+	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", "forged.id", nil))
 	if runs.Load() != 3 {
 		t.Fatalf("runs %d", runs.Load())
 	}
@@ -106,17 +109,27 @@ func TestSubmitIDIsNotAPageToken(t *testing.T) {
 }
 
 func TestSubmitFieldIsNotInput(t *testing.T) {
-	type in struct {
-		Title  string `json:"title"`
-		Submit string `json:"_tc_submit"`
-	}
-	got, err := DecodeForm[in](formReq(url.Values{"title": {"a"}, form.SubmitField: {"x"}}))
-	if err != nil || got.Submit != "" || got.Title != "a" {
+	got, err := NewCommand[noteIn]("note.add").Decode(formReq(url.Values{"title": {"a"}, form.SubmitField: {"x"}}))
+	if err != nil || got.Title != "a" {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
 
-func formPOSTReq(id, referer string) *http.Request {
+func TestFormNativeRepeatAfterRuntimeRunReturnsToPage(t *testing.T) {
+	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
+	var runs atomic.Int32
+	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
+	id := w.mintSubmit("s1")
+	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", id, url.Values{"title": {"a"}}))
+	rec := httptest.NewRecorder()
+	r := formReqNative(id, "http://example.com/inbox?x=1")
+	h.ServeHTTP(rec, r)
+	if runs.Load() != 1 || rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/inbox?x=1" {
+		t.Fatalf("runs %d: %d %q", runs.Load(), rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func formReqNative(id, referer string) *http.Request {
 	r := formReq(url.Values{"title": {"a"}, form.SubmitField: {id}})
 	if referer != "" {
 		r.Header.Set("Referer", referer)
@@ -127,17 +140,17 @@ func formPOSTReq(id, referer string) *http.Request {
 func TestFormDoubleSubmitRunsOnce(t *testing.T) {
 	w := NewWorld()
 	var runs atomic.Int32
-	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (string, error) {
+	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
 		runs.Add(1)
 		time.Sleep(50 * time.Millisecond)
-		return "/notes/1", nil
+		return At("/notes/1"), nil
 	}, nil)
 	id := w.mintSubmit("s1")
 	var wg sync.WaitGroup
 	recs := []*httptest.ResponseRecorder{httptest.NewRecorder(), httptest.NewRecorder()}
 	for _, rec := range recs {
 		wg.Add(1)
-		go func() { defer wg.Done(); h.ServeHTTP(rec, formPOSTReq(id, "")) }()
+		go func() { defer wg.Done(); h.ServeHTTP(rec, formReqNative(id, "")) }()
 	}
 	wg.Wait()
 	for _, rec := range recs {
@@ -150,32 +163,19 @@ func TestFormDoubleSubmitRunsOnce(t *testing.T) {
 	}
 }
 
-func TestFormAfterRuntimeRunReturnsToPage(t *testing.T) {
-	var runs atomic.Int32
-	w, ts, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { runs.Add(1); return nil, nil })
-	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (string, error) { runs.Add(1); return "/notes", nil }, nil)
-	id := w.mintSubmit("s1")
-	postSubmit(t, ts, "s1", "note.add", id, "a")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, formPOSTReq(id, "http://example.com/inbox?x=1"))
-	if runs.Load() != 1 || rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/inbox?x=1" {
-		t.Fatalf("runs %d: %d %q", runs.Load(), rec.Code, rec.Header().Get("Location"))
-	}
-}
-
 func TestFormRefusedInputReleasesID(t *testing.T) {
 	w := NewWorld()
 	var runs atomic.Int32
-	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (string, error) {
+	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
 		if runs.Add(1) == 1 {
-			return "", Invalid("title", "taken")
+			return nil, Invalid("title", "taken")
 		}
-		return "/", nil
+		return At("/"), nil
 	}, nil)
 	id := w.mintSubmit("s1")
 	for _, want := range []int{http.StatusBadRequest, http.StatusSeeOther} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, formPOSTReq(id, ""))
+		h.ServeHTTP(rec, formReqNative(id, ""))
 		if rec.Code != want {
 			t.Fatalf("got %d want %d", rec.Code, want)
 		}

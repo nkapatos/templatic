@@ -14,7 +14,6 @@ mise install        # pinned go, node and tools (mise.toml)
 mise run check      # every check; must pass on a clean tree before a commit
 mise run test       # go test -race -shuffle=on ./...
 mise run fmt-fix    # gofmt -w .
-mise run examples   # build and check every example under examples/
 ```
 
 `check` runs: build, fmt, tidy, vet, lint (staticcheck, exhaustive),
@@ -40,8 +39,12 @@ commit first, then run it. CI runs the same `mise run check`.
   lives in `internal/testapp`.
 - **Comments:** an exported identifier gets one line stating its contract;
   unexported code gets a comment only for a non-obvious why. Package docs
-  (doc.go) carry the overview pkg.go.dev shows. Fix a wrong comment when you
-  see it.
+  (doc.go) carry the overview pkg.go.dev shows. A comment describes the code
+  as it is now: not what it replaced, not which PR, issue or bug prompted it,
+  and not a restatement of the signature or the identifier's name. Short beats
+  complete; a comment that needs a paragraph belongs in the design document.
+  Fix a wrong comment when you see it, and delete a stale one rather than
+  correcting it.
 - **Imports:** standard library in one group, then other modules.
 - **TypeScript runtime API:** an intended change to `internal/clientruntime`'s
   exports updates the report with `npm run api:update` and commits it with

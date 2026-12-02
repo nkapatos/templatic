@@ -4,17 +4,13 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
-	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/a-h/templ/generator"
 	parser "github.com/a-h/templ/parser/v2"
 )
 
-// tags holds the islands of the files rendered before, by tag, so a tag declared twice fails before this file
-// writes anything.
 func renderFile(opts Options, rel string, s *Summary, pending *[]unresolvedQuals, tags map[string]Island) ([]Island, error) {
 	abs := filepath.Join(opts.Root, filepath.FromSlash(rel))
 	tf, err := parser.Parse(abs)
@@ -26,12 +22,11 @@ func renderFile(opts Options, rel string, s *Summary, pending *[]unresolvedQuals
 	if err != nil {
 		return nil, err
 	}
-	for _, i := range slices.Sorted(maps.Keys(specs)) {
-		spec := specs[i]
+	for _, spec := range specs {
 		if prev, dup := tags[spec.Tag]; dup {
-			return nil, fmt.Errorf("island tag %q is declared twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, spec.File, spec.Component)
+			return nil, fmt.Errorf("island tag %q is used twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, rel, spec.Component)
 		}
-		tags[spec.Tag] = spec
+		tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
 	}
 	regions, err := scanRegions(rel, tf, specs)
 	if err != nil {

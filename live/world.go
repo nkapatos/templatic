@@ -35,33 +35,17 @@ type World struct {
 	writeTimeout time.Duration
 	coalesce     time.Duration
 	submits      submitStore
-	swapGen      atomic.Uint64 // stamps swaps in the order their state was read
-	admit        func(r *http.Request, params map[string]string) bool
+	admit        func(*http.Request, map[string]string) bool
 	maxAge       time.Duration
+	ended        map[string]tombstone // sessions that ended, until their page token expires; guarded by mu
+	endedSweep   int                  // len(ended) after the last sweep
+	swapGen      atomic.Uint64        // stamps swaps in the order their state is read
 }
 
-// WithAdmit sets the check every stream connect must pass, new session or reattach, with the request and the page
-// token's params; a refused reattach ends the session.
-func WithAdmit(fn func(r *http.Request, params map[string]string) bool) Option {
-	return func(w *World) { w.admit = fn }
-}
-
-// WithMaxSessionAge ends a session d after it was created, connected or not; zero means no limit.
-func WithMaxSessionAge(d time.Duration) Option {
-	return func(w *World) { w.maxAge = d }
-}
-
-// EndSessions ends every session match accepts: its page is sent a resync and the session is retired. It returns
-// how many ended.
-func (w *World) EndSessions(match func(s *Session) bool) int {
-	n := 0
-	for _, s := range w.liveSessions() {
-		if match(s) {
-			s.end(ReasonRevoked)
-			n++
-		}
-	}
-	return n
+// tombstone remembers why a session ended, so its page token cannot create it again.
+type tombstone struct {
+	reason string
+	until  time.Time
 }
 
 // Option configures a World at construction.
@@ -89,6 +73,28 @@ func WithCoalesceWindow(d time.Duration) Option {
 	}
 }
 
+// WithAdmit requires every stream connect, new or reattach, to pass fn with the request and the page token's params; a refused reattach ends its session.
+func WithAdmit(fn func(r *http.Request, params map[string]string) bool) Option {
+	return func(w *World) { w.admit = fn }
+}
+
+// WithMaxSessionAge ends a session d after it was created, connected or not; zero means no limit.
+func WithMaxSessionAge(d time.Duration) Option {
+	return func(w *World) { w.maxAge = d }
+}
+
+// EndSessions ends every live session that match accepts, sending its page a resync with ReasonRevoked, and returns how many.
+func (w *World) EndSessions(match func(s *Session) bool) int {
+	n := 0
+	for _, s := range w.liveSessions() {
+		if match(s) {
+			s.end(ReasonRevoked)
+			n++
+		}
+	}
+	return n
+}
+
 // DefaultResumeGrace is how long a dropped session stays resumable.
 const DefaultResumeGrace = 30 * time.Second
 
@@ -106,6 +112,7 @@ func NewWorld(opts ...Option) *World {
 		collections:  map[string]subscribable{},
 		commands:     map[string]CommandHandler{},
 		sessions:     map[string]*Session{},
+		ended:        map[string]tombstone{},
 		grace:        DefaultResumeGrace,
 		tokenTTL:     DefaultTokenTTL,
 		heartbeat:    15 * time.Second,
@@ -156,7 +163,7 @@ func (w *World) Region(topic string, render func() templ.Component) *Region {
 	return r
 }
 
-// Redraw re-renders the named region and pushes the markup to the sessions whose page shows it.
+// Redraw re-renders the named region and pushes the markup to the sessions whose page uses it.
 func (w *World) Redraw(topic string) error {
 	w.mu.RLock()
 	r, ok := w.regions[topic]
@@ -297,4 +304,22 @@ func checkTopic(topic string) error {
 		}
 	}
 	return nil
+}
+
+// recordEndedLocked remembers an ended session until its page token expires; w.mu must be held.
+func (w *World) recordEndedLocked(s *Session, reason string) {
+	now := w.clock()
+	until := s.issued.Add(w.tokenTTL)
+	if s.issued.IsZero() || !until.After(now) {
+		return
+	}
+	if len(w.ended) >= max(2*w.endedSweep, 1024) {
+		for sid, t := range w.ended {
+			if !t.until.After(now) {
+				delete(w.ended, sid)
+			}
+		}
+		w.endedSweep = len(w.ended)
+	}
+	w.ended[s.sid] = tombstone{reason: reason, until: until}
 }

@@ -62,7 +62,7 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if c, ok := h.world.submitFor(req.Submit, s); ok && c.SID == s.sid {
+	if c, ok := h.world.readSubmit(req.Submit, s); ok && c.SID == s.sid {
 		w.Header().Set(SubmitHeader, h.world.mintSubmit(s.sid))
 		sub, first := h.world.claimSubmit(c)
 		if !first {
@@ -93,19 +93,12 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 
 	result, err := fn(s, args)
 	if err != nil {
-		if WriteInputError(w, err) {
-			return
-		}
 		var mce *MissingCommandError
 		if errors.As(err, &mce) {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		if writeStatusError(w, err) {
-			return
-		}
-		// Unclassified errors are not exposed to the client.
-		http.Error(w, "live: command failed", http.StatusInternalServerError)
+		writeFailure(w, err)
 		return
 	}
 	if result == nil {
@@ -113,20 +106,7 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 		return
 	}
 	if push, ok := result.(Push); ok {
-		// The client pushes this URL on success, so it is the page's address from now on.
-		s.setReportedURL(push.URL())
-		payload, err := json.Marshal(struct {
-			URL     string `json:"url"`
-			Replace bool   `json:"replace,omitzero"`
-		}{URL: push.URL(), Replace: push.Replaces()})
-		if err != nil {
-			http.Error(w, "live: command result is not encodable", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write(append(payload, '\n')); err != nil {
-			return
-		}
+		writePush(w, s, push)
 		return
 	}
 	payload, err := json.Marshal(struct {
@@ -142,6 +122,30 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 	}
 }
 
+// writeFailure answers a handler's error: the input envelope, a StatusError's code, else a bare 500.
+func writeFailure(w http.ResponseWriter, err error) {
+	if WriteInputError(w, err) || writeStatusError(w, err) {
+		return
+	}
+	// Unclassified errors are not exposed to the client.
+	http.Error(w, "live: command failed", http.StatusInternalServerError)
+}
+
+// writePush answers a Push; the client pushes (or replaces the entry with) the URL on success, so it is the page's address from now on.
+func writePush(w http.ResponseWriter, s *Session, push Push) {
+	s.setReportedURL(push.URL())
+	payload, err := json.Marshal(struct {
+		URL     string `json:"url"`
+		Replace bool   `json:"replace,omitzero"`
+	}{URL: push.URL(), Replace: push.Replaces()})
+	if err != nil {
+		http.Error(w, "live: command result is not encodable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(append(payload, '\n'))
+}
+
 // subscribe answers 204 at once; what the page lacks arrives on its stream, after the frames already queued.
 func (h *commandsHandler) subscribe(w http.ResponseWriter, req commandRequest) {
 	h.world.mu.RLock()
@@ -151,7 +155,7 @@ func (h *commandsHandler) subscribe(w http.ResponseWriter, req commandRequest) {
 		http.Error(w, "live: unknown session; (re)connect the stream first", http.StatusConflict)
 		return
 	}
-	if err := s.subscribe(req.Subscribe, true); err != nil {
+	if err := s.subscribe(req.Subscribe); err != nil {
 		http.Error(w, "live: subscribe failed", http.StatusInternalServerError)
 		return
 	}

@@ -1,0 +1,36 @@
+package items
+
+import (
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+// List is the index page: every item with its live like count.
+templ List(items []Item, likes *live.CellFamily[int]) {
+	@page.Layout("Items") {
+		<h1 class="text-2xl font-bold">Items</h1>
+		<ul class="mt-4 divide-y divide-slate-200 dark:divide-slate-700">
+			for _, it := range items {
+				<li class="flex justify-between py-2">
+					<a class="text-indigo-700 underline dark:text-indigo-300" href={ "/items/" + it.ID }>{ it.Name }</a>
+					<span class="tabular-nums text-slate-500">@ui.Cell(likes.Get(it.ID)) likes</span>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// Detail is one item's page, at /items/{id}.
+templ Detail(it Item, likes *live.Cell[int]) {
+	@page.Layout(it.Name) {
+		<h1 class="text-2xl font-bold">{ it.Name }</h1>
+		<p class="mt-2">{ it.Note }</p>
+		<p class="mt-4 text-2xl tabular-nums text-slate-500">@ui.Cell(likes) likes</p>
+		@ui.FormFor(Like, "/items/"+it.ID+"/like", ui.Class("mt-4")) {
+			<button type="submit" class="rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500">Like</button>
+		}
+		<p class="mt-6"><a class="text-indigo-700 underline dark:text-indigo-300" href="/items">Back to the list</a></p>
+	}
+}

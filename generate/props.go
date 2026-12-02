@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/nkapatos/templatic/internal/markup"
 )
 
 type propsTypes struct {
@@ -232,7 +234,7 @@ func (c *tsConv) fieldsBody(st *types.Struct, indent string, names *[]string) st
 			opt = "?"
 			tsType = strings.TrimSuffix(tsType, " | null")
 		}
-		fmt.Fprintf(&sb, "%s%s%s: %s;\n", indent, tsPropName(f.name), opt, tsType)
+		markup.WriteStrings(&sb, indent, tsPropName(f.name), opt, ": ", tsType, ";\n")
 	}
 	return sb.String()
 }

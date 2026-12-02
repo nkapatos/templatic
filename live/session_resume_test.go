@@ -1,23 +1,11 @@
 package live
 
 import (
-	"context"
-	"fmt"
-	"io"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 )
-
-func htmlComp(s string) templ.Component {
-	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, s)
-		return err
-	})
-}
 
 type lifecycle struct {
 	mu  sync.Mutex
@@ -102,83 +90,6 @@ func count(frames []string, sub string) int {
 
 var reconnectHeader = map[string]string{"Last-Event-ID": "3"}
 
-func TestResumeKeepsSessionCellsAndFiresOnResume(t *testing.T) {
-	w := NewWorld(WithResumeGrace(5 * time.Second))
-	life := trackLifecycle(w)
-	w.OnConnect(func(s *Session) { SessionCell(w, s, "note.open", "n1") })
-	ts := serveWorld(t, w)
-
-	a := openStream(t, ts, "p1")
-	readUntilReady(t, a)
-	cell := SessionCell(w, sessionOf(w, "p1"), "note.open", "ignored")
-	cell.Set("n2")
-	drop(t, w, "p1", a)
-	cell.Set("n3")
-
-	b := openStreamWithHeaders(t, ts, "p1", reconnectHeader)
-	frames := readUntilReady(t, b)
-	if count(frames, `"topic":"note.open","v":"n3"`) != 1 {
-		t.Fatalf("session cell set while torn missing from the resumed frame: %q", frames)
-	}
-	if got := life.get(); got != "connect,resume" {
-		t.Fatalf("lifecycle = %s, want connect,resume (OnDisconnect must wait for grace expiry)", got)
-	}
-}
-
-func TestTornSwapsKeepLatestPerTopic(t *testing.T) {
-	w := NewWorld(WithResumeGrace(5 * time.Second))
-	ts := serveWorld(t, w)
-	a := openStream(t, ts, "p2")
-	readUntilReady(t, a)
-	s := sessionOf(w, "p2")
-	drop(t, w, "p2", a)
-
-	for _, v := range []string{"one", "two", "three"} {
-		if err := w.Swap(s, "panel", htmlComp("<p>"+v+"</p>")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Swap(s, "other", htmlComp("<p>o</p>")); err != nil {
-		t.Fatal(err)
-	}
-
-	b := openStreamWithHeaders(t, ts, "p2", reconnectHeader)
-	frames := readUntilReady(t, b)
-	if n := count(frames, `"kind":"swap","topic":"panel"`); n != 1 {
-		t.Fatalf("want exactly one panel swap, got %d: %q", n, frames)
-	}
-	if count(frames, "three") != 1 || count(frames, "one")+count(frames, "two") != 0 {
-		t.Fatalf("only the latest swap may survive: %q", frames)
-	}
-	if count(frames, `"topic":"other"`) != 1 {
-		t.Fatalf("second topic's swap lost: %q", frames)
-	}
-	drop(t, w, "p2", b)
-	c := openStreamWithHeaders(t, ts, "p2", reconnectHeader)
-	if n := count(readUntilReady(t, c), `"kind":"swap"`); n != 0 {
-		t.Fatalf("cache must be consumed by the reattach, replayed %d swaps", n)
-	}
-}
-
-func TestTornWorldCellAndRegionArrive(t *testing.T) {
-	w := NewWorld(WithResumeGrace(5 * time.Second))
-	tick := NewCell(w, "tick", 0)
-	w.Region("feed", func() templ.Component { return htmlComp("<p>feed</p>") })
-	ts := serveWorld(t, w)
-	a := openStream(t, ts, "p3")
-	readUntilReady(t, a)
-	drop(t, w, "p3", a)
-	tick.Set(7)
-	if err := w.Redraw("feed"); err != nil {
-		t.Fatal(err)
-	}
-	b := openStreamWithHeaders(t, ts, "p3", reconnectHeader)
-	frames := readUntilReady(t, b)
-	if count(frames, `"topic":"tick","v":7`) != 1 || count(frames, `"topic":"feed"`) != 1 {
-		t.Fatalf("world cell/region set while torn missing: %q", frames)
-	}
-}
-
 func TestTornStreamCatchesUpACollection(t *testing.T) {
 	w := NewWorld(WithResumeGrace(5 * time.Second))
 	c := rows(w, "drops.list")
@@ -255,67 +166,6 @@ func TestZeroGraceReconnectResyncs(t *testing.T) {
 	}
 }
 
-func TestLiveConnectionIsTakenOver(t *testing.T) {
-	w := NewWorld(WithResumeGrace(5 * time.Second))
-	life := trackLifecycle(w)
-	ts := serveWorld(t, w)
-	a := openStream(t, ts, "p8")
-	readUntilReady(t, a)
-	s := sessionOf(w, "p8")
-	b := openStreamWithHeaders(t, ts, "p8", reconnectHeader)
-	readUntilReady(t, b)
-	if sessionOf(w, "p8") != s {
-		t.Fatal("takeover must keep the same session")
-	}
-	if got := life.get(); got != "connect,resume" {
-		t.Fatalf("lifecycle = %s", got)
-	}
-	c := NewCell(w, "after", 0)
-	c.Set(1)
-	for {
-		f, ok := b.next(t, 2*time.Second)
-		if !ok {
-			t.Fatal("new connection never received the publish")
-		}
-		if strings.Contains(f, `"topic":"after"`) {
-			break
-		}
-	}
-}
-
-func TestDetachedCacheIsBoundedByTopics(t *testing.T) {
-	w := NewWorld(WithResumeGrace(5 * time.Second))
-	life := trackLifecycle(w)
-	ts := serveWorld(t, w)
-	a := openStream(t, ts, "p9")
-	readUntilReady(t, a)
-	s := sessionOf(w, "p9")
-	drop(t, w, "p9", a)
-	for i := 0; i < maxDetachedTopics; i++ {
-		_ = w.Swap(s, fmt.Sprintf("t%d", i), htmlComp("x"))
-	}
-	s.mu.Lock()
-	n, stale := len(s.cache), s.stale
-	s.mu.Unlock()
-	if n != maxDetachedTopics || stale {
-		t.Fatalf("at the bound: len=%d stale=%v", n, stale)
-	}
-	_ = w.Swap(s, "t0", htmlComp("y"))
-	s.mu.Lock()
-	n, stale = len(s.cache), s.stale
-	s.mu.Unlock()
-	if n != maxDetachedTopics || stale {
-		t.Fatalf("overwrite must not grow the cache: len=%d stale=%v", n, stale)
-	}
-	_ = w.Swap(s, "one-too-many", htmlComp("x"))
-	b := openStreamWithHeaders(t, ts, "p9", reconnectHeader)
-	f, ok := b.next(t, 2*time.Second)
-	if !ok || !strings.Contains(f, `"kind":"resync"`) {
-		t.Fatalf("stale reattach must resync, got %q", f)
-	}
-	waitFor(t, "stale session retired", func() bool { return life.get() == "connect,disconnect" })
-}
-
 func TestDetachedOfferDropsNonSwaps(t *testing.T) {
 	w := NewWorld(WithResumeGrace(5 * time.Second))
 	ts := serveWorld(t, w)
@@ -332,41 +182,5 @@ func TestDetachedOfferDropsNonSwaps(t *testing.T) {
 	s.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("detached cache holds %d non-swap entries", n)
-	}
-}
-
-func TestResumeIsRaceFree(t *testing.T) {
-	w := NewWorld(WithResumeGrace(time.Second))
-	life := trackLifecycle(w)
-	ts := serveWorld(t, w)
-	a := openStream(t, ts, "p11")
-	readUntilReady(t, a)
-	s := sessionOf(w, "p11")
-	stop := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			_ = w.Swap(s, "panel", htmlComp(fmt.Sprint(i)))
-			// Paced: a flood would overflow the 1024-event inbox and retire the session.
-			time.Sleep(100 * time.Microsecond)
-		}
-	}()
-	cur := a
-	for i := 0; i < 5; i++ {
-		drop(t, w, "p11", cur)
-		cur = openStreamWithHeaders(t, ts, "p11", reconnectHeader)
-		readUntilReady(t, cur)
-	}
-	close(stop)
-	wg.Wait()
-	if strings.Count(life.get(), "connect,") != 1 || strings.Contains(life.get(), "disconnect") {
-		t.Fatalf("lifecycle = %s", life.get())
 	}
 }

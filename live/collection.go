@@ -15,7 +15,6 @@ import (
 
 	"github.com/a-h/templ"
 	templruntime "github.com/a-h/templ/runtime"
-
 	"github.com/nkapatos/templatic/internal/markup"
 )
 
@@ -323,28 +322,19 @@ func (c *Collection[T]) render0(ctx context.Context, w io.Writer, attrs templ.At
 			return err
 		}
 	}
-	return markup.WriteStrings(w, "</", c.container, ">")
+	err := markup.WriteStrings(w, "</", c.container, ">")
+	return err
 }
 
 func (c *Collection[T]) openTag(version uint64) string {
-	var b strings.Builder
-	b.WriteString("<")
-	b.WriteString(c.container)
-	b.WriteString(` data-tc-collection="`)
-	b.WriteString(c.topic)
-	b.WriteString(`" data-tc-ver="`)
-	b.WriteString(strconv.FormatUint(version, 10))
-	b.WriteString(`"`)
+	tag := "<" + c.container + ` data-tc-collection="` + c.topic + `" data-tc-ver="` + strconv.FormatUint(version, 10) + `"`
 	if c.tail {
-		b.WriteString(` data-tc-dir="tail"`)
+		tag += ` data-tc-dir="tail"`
 	}
 	if c.limit > 0 {
-		b.WriteString(` data-tc-limit="`)
-		b.WriteString(strconv.Itoa(c.limit))
-		b.WriteString(`"`)
+		tag += ` data-tc-limit="` + strconv.Itoa(c.limit) + `"`
 	}
-	b.WriteString(">")
-	return b.String()
+	return tag + ">"
 }
 
 func (c *Collection[T]) writeItem(ctx context.Context, w io.Writer, it T, key string) error {
@@ -374,7 +364,8 @@ func (c *Collection[T]) writeItem(ctx context.Context, w io.Writer, it T, key st
 			return err
 		}
 	}
-	return markup.WriteStrings(w, "</", c.item, ">")
+	err := markup.WriteStrings(w, "</", c.item, ">")
+	return err
 }
 
 func (c *Collection[T]) renderItem(it T, key string) (string, error) {

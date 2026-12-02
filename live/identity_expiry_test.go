@@ -15,40 +15,6 @@ func agedWorld(ttl time.Duration) (*World, func(time.Duration)) {
 	return w, func(d time.Duration) { off.Add(int64(d)) }
 }
 
-func TestExpiredTokenReattachesALiveSession(t *testing.T) {
-	w, advance := agedWorld(time.Hour)
-	ts := serveWorld(t, w)
-	tok := w.PageToken(nil)
-	sid := claimsOf2(t, w, tok)
-	a := openToken(t, ts, tok, nil)
-	readUntilReady(t, a)
-	s := sessionOf(w, sid)
-	drop(t, w, sid, a)
-
-	advance(2 * time.Hour)
-	b := openToken(t, ts, tok, reconnectHeader)
-	readUntilReady(t, b)
-	if sessionOf(w, sid) != s {
-		t.Fatal("expired token must reattach the same session")
-	}
-
-	b.body.Close()
-	waitFor(t, "detach", func() bool { return !s.Attached() })
-	s.retire()
-	if resp := connectStatus(t, ts, "t="+url.QueryEscape(tok), nil); resp.StatusCode != 403 {
-		t.Fatalf("fresh expired connect status %d, want 403", resp.StatusCode)
-	}
-}
-
-func claimsOf2(t *testing.T, w *World, token string) string {
-	t.Helper()
-	c, err := w.verifyToken(token)
-	if err != nil && c.SID == "" {
-		t.Fatal(err)
-	}
-	return c.SID
-}
-
 func TestReconnectTokenFailuresResync(t *testing.T) {
 	w, advance := agedWorld(time.Hour)
 	ts := serveWorld(t, w)

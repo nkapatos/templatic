@@ -85,8 +85,8 @@ contracts apps rely on:
   one. Values are published whole; incremental changes to a dataset are a
   keyed list, not a value.
 - **Reach is explicit.** Session state reaches one session; world state
-  reaches every session. Either reaches only a page that uses it: its markup
-  shows it, an island binds it or client code reads it.
+  reaches every session. Either reaches only a page that uses it: its
+  markup shows it, an island binds it, or client code reads it.
 - **Islands are units.** A server fragment that contains an island never
   morphs into the island's live DOM; the island remounts.
 - **Forms degrade, and run once.** A form posts to its own URL with or
@@ -111,9 +111,6 @@ contracts apps rely on:
   that is the app's HTTP policy (rule 3). The live stream flushes every batch
   of frames as it writes it and opts out of proxy buffering, so the app's own
   compression does not hold it back.
-  [examples/12-production](examples/12-production) is the recipe to copy:
-  compression that skips the stream, cache headers, timeouts above the
-  heartbeat, HTTP/2 behind a proxy, graceful shutdown.
 - **Islands are marked with a pragma** directly above the component. It
   carries what a naming convention cannot: a stable element name independent
   of the Go name, a props struct, the island's variant and its bindings to
@@ -133,28 +130,18 @@ contracts apps rely on:
   dataset it already holds. This follows Phoenix LiveView's streams, but the
   set is kept once per world rather than per connection, so a page can be
   caught up.
-- **The app decides who stays connected; a token's age limits only creating a
-  session.** A page token's TTL bounds the time from render to the first
-  connect. Once a session lives, an expired token may still reattach it:
-  its life is bounded by the app instead, which refuses connects
-  (`WithAdmit`), ends sessions that match a check on their params
-  (`EndSessions`, e.g. at logout) and caps their age
-  (`WithMaxSessionAge`). Each attach hands the page a fresh token over the
-  stream and accepts only the newest or the one before, so a token seen in
-  a URL (EventSource cannot send headers) soon stops working. An ended page
-  gets a resync with the reason and reloads through the app's own handler,
-  unless it handles the end itself (`onSessionEnd`). The token is not kept
-  in a cookie or localStorage: a cookie is shared by tabs while sessions are
-  per page, templatic sets no headers on the app's pages (rule 3), and
-  localStorage is open to any script and outlives the page.
-- **A form posts to its own action URL, with and without JavaScript**
-  (#76). One `net/http` handler (`Command.Form`) serves both: with
-  JavaScript the runtime posts the same fields with the session id and
-  gets 204 or the errors; without it the browser gets a 303 or the
-  re-rendered page. The app's router, middleware and path values apply
-  to both transports alike, so authorization written for one holds for the
-  other. The commands endpoint carries only JSON sends (`Handle`, `send`)
-  and history replays.
+- **The app decides who stays connected; templatic keeps the sessions.**
+  `WithAdmit`, `World.EndSessions` and `WithMaxSessionAge` end sessions. A
+  page token's TTL bounds render to first connect. A connected page gets a
+  fresh token at each attach and every half TTL; a reattach takes only the
+  newest or previous unexpired token, a reissued token never creates a
+  session, and a page token creates its session once. So a token seen in a
+  URL (EventSource cannot send headers) soon stops working, and an ended
+  session cannot be recreated from it. The token is not kept in a cookie
+  (tabs share it, sessions are per page, and templatic sets no headers on
+  the app's pages, rule 3) or in localStorage (open to any script, outlives
+  the page). An ended page gets a resync with the reason and reloads through
+  the app's own handler, unless it handles the end itself (`onSessionEnd`).
 - **The generator reads Go through the type checker**, after templ's
   generation: real types across packages, aliases, embedded fields,
   constants and build tags, instead of resolving syntax by hand.

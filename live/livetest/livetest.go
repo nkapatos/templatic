@@ -3,10 +3,8 @@
 // [New] connects a [Session] to a [live.World] without HTTP or a browser. The
 // session records every event the world sends it, and the helpers run
 // registered commands through their handlers and input decoding, skipping
-// the HTTP layer: [Call] and [Session.Do] with JSON-shaped input.
-// [Session.PostForm] sends a form's handler the POST the runtime makes, so a
-// [live.Command.Form] handler runs with this session. The test then reads
-// what was pushed: [Session.Swaps], [Session.LastSwap], [Session.Ops], [Session.Cell] and
+// the HTTP layer: [Call] and [Session.Do] with JSON-shaped input. The test then reads what was pushed:
+// [Session.Swaps], [Session.LastSwap], [Session.Ops], [Session.Cell] and
 // [Session.Events]. [Session.WaitSwap] and [Session.WaitOp] poll for a swap or
 // a collection change that arrives asynchronously and fail the test on
 // timeout. A session receives a collection's changes once it shows it
@@ -44,8 +42,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -137,24 +133,6 @@ func (s *Session) Do(action string, args any) (any, error) {
 func Call[In any](s *Session, cmd *live.Command[In], in In) (any, error) {
 	s.t.Helper()
 	return s.Do(cmd.Name(), in)
-}
-
-// PostForm sends h the POST the runtime makes when the page submits a form to target with these fields, and
-// returns the answer: 204, or the error's status (400 carries the input errors).
-func (s *Session) PostForm(h http.Handler, target string, fields url.Values) *httptest.ResponseRecorder {
-	s.t.Helper()
-	r := httptest.NewRequest("POST", target, strings.NewReader(fields.Encode()))
-	for k, v := range s.req.Header {
-		r.Header[k] = slices.Clone(v)
-	}
-	r.RemoteAddr = s.req.RemoteAddr
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.Header.Set(live.FormHeader, "1")
-	r.Header.Set(live.SidHeader, s.SID())
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, r)
-	s.collect()
-	return rec
 }
 
 func (s *Session) commandRequest() *http.Request {

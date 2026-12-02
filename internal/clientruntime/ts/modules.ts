@@ -33,7 +33,6 @@ export function loadEntry(name: string): Promise<void> {
 	let p = loaded.get(name);
 	if (p) return p;
 	const url = entries.get(name);
-	// a CSS-only entry has no file, only its stylesheets
 	linkCSS(name);
 	if (!url) {
 		p = Promise.resolve();

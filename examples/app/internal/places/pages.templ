@@ -1,0 +1,56 @@
+// Package places is the /map page: a Leaflet map island,
+// the only page that loads Leaflet.
+package places
+
+import (
+	"strconv"
+
+	"examples/app/internal/page"
+)
+
+// Place is one marker on the map.
+type Place struct {
+	Name string  `json:"name"`
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+}
+
+// MapProps are the place-map island's props.
+type MapProps struct {
+	Places []Place `json:"places"`
+}
+
+// offices are the map's markers.
+var offices = MapProps{Places: []Place{
+	{Name: "Athens", Lat: 37.9838, Lng: 23.7275},
+	{Name: "Berlin", Lat: 52.52, Lng: 13.405},
+	{Name: "Lisbon", Lat: 38.7223, Lng: -9.1393},
+	{Name: "Helsinki", Lat: 60.1699, Lng: 24.9384},
+}}
+
+// Page is GET /map.
+var Page = templ.Handler(mapPage(offices))
+
+// The body is the fallback: a table of the places. The lit element
+// replaces it with a Leaflet map when it mounts.
+//
+//templatic:island tag=place-map props=MapProps variant=lit
+templ PlaceMap(props MapProps) {
+	<table class="mt-4 text-sm tabular-nums">
+		<caption class="text-left text-slate-500 dark:text-slate-400">Offices</caption>
+		<thead><tr><th class="pr-4 text-left">Place</th><th class="pr-4 text-left">Latitude</th><th class="text-left">Longitude</th></tr></thead>
+		<tbody>
+			for _, p := range props.Places {
+				<tr><td class="pr-4">{ p.Name }</td><td class="pr-4">{ strconv.FormatFloat(p.Lat, 'f', 4, 64) }</td><td>{ strconv.FormatFloat(p.Lng, 'f', 4, 64) }</td></tr>
+			}
+		</tbody>
+	</table>
+}
+
+// mapPage is the only page that renders the island, so the only one that loads Leaflet.
+templ mapPage(props MapProps) {
+	@page.Layout("Map") {
+		<h1 class="text-2xl font-bold">Offices</h1>
+		@PlaceMapIsland(props)
+	}
+}

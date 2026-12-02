@@ -1,0 +1,143 @@
+package chat
+
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	button      = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	plainButton = "rounded-md border border-slate-300 px-3 py-1 text-sm dark:border-slate-600"
+	linkText    = "text-indigo-700 underline dark:text-indigo-300"
+	field       = "mt-1 w-full rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+	errText     = "mt-1 text-sm text-red-700"
+	tabClass    = "rounded-md px-3 py-1 text-sm aria-[current=page]:bg-indigo-600 aria-[current=page]:text-white"
+	listClass   = "mt-3 border-t border-slate-200 dark:border-slate-700"
+	timeClass   = "text-xs tabular-nums text-slate-500"
+	actClass    = "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+	// messageClass is every chat line's <li>.
+	messageClass = "flex items-baseline gap-2 border-b border-slate-200 py-1 dark:border-slate-700"
+)
+
+// eventClass is an activity line's <li> class by its kind.
+var eventClass = map[string]string{
+	"post":   "py-0.5 text-sm",
+	"tick":   "py-0.5 text-sm text-slate-500",
+	"join":   "py-0.5 text-sm text-emerald-700 dark:text-emerald-400",
+	"resume": "py-0.5 text-sm text-emerald-700 dark:text-emerald-400",
+	"leave":  "py-0.5 text-sm text-amber-700 dark:text-amber-400",
+}
+
+// loginPage is the sign-in form; failed is the message after a refused attempt.
+templ loginPage(failed string) {
+	@page.Layout("Log in") {
+		<h1 class="text-2xl font-bold">Log in</h1>
+		<p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+			Demo accounts: <code>alice</code> / <code>alice</code> (admin), <code>bob</code> / <code>bob</code> (viewer).
+		</p>
+		<form method="post" action="/login" class="mt-4 grid max-w-sm gap-3">
+			if failed != "" {
+				<p class="text-sm text-red-700" role="alert">{ failed }</p>
+			}
+			<label>Name <input class={ field } name="name" autocomplete="username" required/></label>
+			<label>Password <input class={ field } name="password" type="password" autocomplete="current-password" required/></label>
+			<p><button class={ button } type="submit">Log in</button></p>
+		</form>
+	}
+}
+
+// roomPage is a room: its chat and post form, the notice with the admin
+// form, the wave button, the board log and the activity log. postFailed and
+// noticeFailed are ui.Failed after a refused no-JS post or notice, else nil.
+templ roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) {
+	@page.Layout("#" + room) {
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<nav class="flex gap-1" aria-label="Rooms">
+				for _, r := range Rooms {
+					<a class={ tabClass } href={ templ.SafeURL(roomURL(r)) } if r == room {
+	aria-current="page"
+}>#{ r }</a>
+				}
+			</nav>
+			<form method="post" action="/logout" class="flex items-center gap-2 text-sm">
+				<span>{ u.Name } ({ u.Role() })</span>
+				<button class={ plainButton } type="submit">Log out</button>
+			</form>
+		</div>
+		<div class="mt-4 grid gap-8 md:grid-cols-[2fr_1fr]">
+			<section>
+				<h1 class="text-2xl font-bold">#{ room }</h1>
+				@chat.With(templ.Attributes{"class": listClass})
+				<div { ui.Hook("reset-on-ok", Post.Name())... }>
+					@ui.FormFor(Post, roomURL(room)+"/messages", postFailed, ui.Class("mt-4 grid gap-2")) {
+						@ui.FormError(ui.Class(errText))
+						<label>
+							Message
+							<input class={ field } name="text" autocomplete="off" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+						</label>
+						@ui.FieldError("text", ui.Class(errText))
+						<p><button class={ button } type="submit">Send</button></p>
+					}
+				</div>
+			</section>
+			<aside>
+				<h2 class="text-lg font-semibold">Notice</h2>
+				<p class="mt-1 rounded-md bg-amber-50 p-2 dark:bg-amber-950">
+					@ui.Cell(notice)
+				</p>
+				if u.Admin {
+					@ui.FormFor(PostNotice, roomURL(room)+"/notice", noticeFailed, ui.Class("mt-2 grid gap-2")) {
+						<label class="text-sm">
+							New notice
+							<input class={ field } name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+						</label>
+						@ui.FieldError("text", ui.Class(errText))
+						<p><button class={ plainButton } type="submit">Post notice</button></p>
+					}
+				} else {
+					<p class="mt-2 text-sm text-slate-500">Only admins can post a notice or delete a message.</p>
+				}
+				@ui.FormFor(Wave, roomURL(room)+"/wave", ui.Class("mt-4")) {
+					<button class={ plainButton } type="submit">Wave</button>
+				}
+				<h2 class="mt-6 text-lg font-semibold">Board</h2>
+				@board
+				<h2 class="mt-6 text-lg font-semibold">Activity</h2>
+				@activity.With(templ.Attributes{"class": "mt-1"})
+			</aside>
+		</div>
+	}
+}
+
+// messageView is one chat line, inside the <li> its collection renders,
+// with a like and a delete form: both work with and without JavaScript.
+templ messageView(m Message) {
+	<time class={ timeClass }>{ m.At.Format("15:04:05") }</time>
+	<strong>{ m.Author }</strong>
+	<span>{ m.Text }</span>
+	@ui.FormFor(Like, messageURL(m)+"/like", ui.Class("ml-auto")) {
+		<button class={ actClass } type="submit" aria-label="Like">♥ { strconv.Itoa(m.Likes) }</button>
+	}
+	@ui.FormFor(Delete, messageURL(m)+"/delete") {
+		<button class={ actClass } type="submit" aria-label="Delete">✕</button>
+	}
+}
+
+// eventView is one activity line, inside the <li> its collection renders.
+templ eventView(e Event) {
+	<time class={ timeClass }>{ e.At.Format("15:04:05") }</time>
+	{ e.Text }
+}
+
+// boardView is the board region's markup, newest first.
+templ boardView(entries []Entry) {
+	<ul class="mt-1 text-sm">
+		for _, e := range entries {
+			<li><b>{ e.Who }</b> { e.What }</li>
+		}
+	</ul>
+}

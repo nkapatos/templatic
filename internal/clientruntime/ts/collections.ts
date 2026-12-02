@@ -22,12 +22,7 @@ const ITEM = "data-tc-item";
 // else rewrites a container's children (a region swap).
 const indexes = new WeakMap<Element, Map<string, Element>>();
 
-// The focused field keeps what the user typed; the server's value lands once it loses focus.
-// idiomorph's ignoreActiveValue skips the focused element's children too, so it is set only when the focused
-// element holds a typed value: a focused button or link still re-renders.
-function morphOptions() {
-	return { callbacks: morphCallbacks, morphStyle: "outerHTML" as const };
-}
+const morphOptions = { callbacks: morphCallbacks, morphStyle: "outerHTML" as const };
 
 /** forget drops the item indexes of containers under root (root included), after a morph rewrote them. */
 export function forget(root: Element): void {
@@ -107,7 +102,7 @@ function upsert(topic: string, container: Element, op: Op): void {
 	if (old) {
 		dropIslands(old);
 		// a parsed node, not the string: idiomorph's own parse would drop a <tr> or <li> root
-		Idiomorph.morph(old, fresh, morphOptions());
+		Idiomorph.morph(old, fresh, morphOptions);
 		const el = lookup(container, op.k);
 		if (!el) return;
 		scanHooks(el);
@@ -178,7 +173,7 @@ export function applyReset(topic: string, ver: number, html: string): Element[] 
 				const wasCursor = el === cursor;
 				const before = el.previousSibling;
 				dropIslands(el);
-				Idiomorph.morph(el, fresh, morphOptions());
+				Idiomorph.morph(el, fresh, morphOptions);
 				// a morph that changes the root's tag replaces the node in place
 				if (!el.isConnected) el = (before ? before.nextSibling : container.firstChild) as Element;
 				if (wasCursor) cursor = el;
@@ -214,7 +209,7 @@ export function shown(root: ParentNode = document): Map<string, number> {
 	return out;
 }
 
-holdsFrom(() => shown());
+holdsFrom(() => shown(), true);
 
 /** subscribeShown subscribes to the collections under root this connection is not subscribed to yet. */
 export function subscribeShown(root: ParentNode): void {

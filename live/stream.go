@@ -3,7 +3,6 @@ package live
 import (
 	"context"
 	"encoding/json/jsontext"
-	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -20,8 +19,10 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 type streamHandler struct{ world *World }
 
-// A session is reattached only by a token it issued, so a guessed sid cannot take it over.
-func authorizeReattach(s *Session, token string) bool { return s.knowsToken(token) }
+// A session is reattached only by its newest or previous token, so a guessed sid cannot take it over.
+func authorizeReattach(s *Session, token string) bool {
+	return s.knowsToken(token)
+}
 
 func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -29,12 +30,11 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var params map[string]string
 	var seeds map[string]jsontext.Value
 
-	// The controller follows Unwrap, so app middleware that wraps the writer without Flush still streams.
-	rc := http.NewResponseController(w)
 	if !canFlush(w) {
 		http.Error(w, "live: streaming unsupported", http.StatusInternalServerError)
 		return
 	}
+	rc := http.NewResponseController(w)
 
 	// ?r=1 marks the runtime's manual reconnect, which lets ?u= follow live.At.
 	reconnect := r.Header.Get("Last-Event-ID") != "" || q.Get("r") != ""
@@ -52,12 +52,8 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(http.StatusBadRequest, "live: page token required", ReasonLost)
 		return
 	}
-	// An expired token is authentic; it admits only a reattach to the live session it minted.
-	expired := false
 	claims, err := h.world.verifyToken(token)
-	if errors.Is(err, errTokenExpired) {
-		expired = true
-	} else if err != nil {
+	if err != nil {
 		reject(http.StatusForbidden, err.Error(), ReasonLost)
 		return
 	}
@@ -66,12 +62,13 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sid, params, seeds = claims.SID, claims.Params, claims.Seeds
-	if h.world.admit != nil && !h.world.admit(r, maps.Clone(params)) {
+
+	if admit := h.world.admit; admit != nil && !admit(r, maps.Clone(params)) {
 		h.world.mu.RLock()
-		s, known := h.world.sessions[sid]
+		existing := h.world.sessions[sid]
 		h.world.mu.RUnlock()
-		if known && authorizeReattach(s, token) {
-			s.end(ReasonRefused)
+		if existing != nil && authorizeReattach(existing, token) {
+			existing.end(ReasonRefused)
 		}
 		reject(http.StatusForbidden, "live: connect refused", ReasonRefused)
 		return
@@ -91,14 +88,20 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.world.mu.Lock()
 		var known bool
 		s, known = h.world.sessions[sid]
-		if known && s.isRetired() {
-			// Mid-retirement: treat as gone.
-			known = false
-		}
-		if expired && !known {
+		if t, ok := h.world.ended[sid]; ok && t.until.After(h.world.clock()) {
 			h.world.mu.Unlock()
-			reject(http.StatusForbidden, errTokenExpired.Error(), ReasonLost)
+			reject(http.StatusForbidden, "live: session ended", t.reason)
 			return
+		}
+		if known {
+			s.mu.Lock()
+			retired, why := s.retired, s.endReason
+			s.mu.Unlock()
+			if retired {
+				h.world.mu.Unlock()
+				reject(http.StatusForbidden, "live: session ended", why)
+				return
+			}
 		}
 		if known && !authorizeReattach(s, token) {
 			h.world.mu.Unlock()
@@ -112,7 +115,16 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.resyncOnly(w, rc, ReasonLost)
 				return
 			}
-			s = &Session{world: h.world, sid: sid, token: token, params: params, created: h.world.clock()}
+			if claims.Gen > 0 {
+				// A reissued token only reattaches.
+				h.world.mu.Unlock()
+				reject(http.StatusForbidden, "live: session not found", ReasonLost)
+				return
+			}
+			s = &Session{
+				world: h.world, sid: sid, token: token, params: params,
+				created: h.world.clock(), issued: time.Unix(claims.Issued, 0),
+			}
 			for topic, raw := range seeds {
 				if s.cells == nil {
 					s.cells = map[string]cellView{}
@@ -150,18 +162,17 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if maxAge := h.world.maxAge; maxAge > 0 {
 		left := s.created.Add(maxAge).Sub(h.world.clock())
 		if left <= 0 {
-			s.retire()
+			s.end(ReasonMaxAge)
 			h.resyncOnly(w, rc, ReasonMaxAge)
 			return
 		}
 		t := time.AfterFunc(left, func() { s.end(ReasonMaxAge) })
 		defer t.Stop()
 	}
-	// Each attach hands the page a fresh token, so a token seen in a URL (EventSource cannot send headers) stops
-	// working two attaches later.
-	if next := s.rotateToken(); next != "" {
-		prelude = append([]event{{kind: KindToken, body: tokenBody(next)}}, prelude...)
-	}
+
+	// The page's cells and regions are recorded before the callbacks, so a Swap made in one is not dropped.
+	held := parseHeld(q.Get("c"))
+	s.useTopics(held)
 
 	h.world.mu.RLock()
 	onConnect := slices.Clone(h.world.onConnect)
@@ -182,13 +193,10 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fresh or not, the page says which collections it shows and at what version, so a gap since its render is
 	// caught up too. A collection that cannot be rendered is skipped: a broken frame would not be repaired.
-	_ = s.subscribe(parseHeld(q.Get("c")), false)
+	// The initial frames carry the cells the page uses, so only collections are subscribed here.
+	_ = s.subscribeCollections(held)
 
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	_ = rc.Flush()
+	startEventStream(w, rc)
 
 	// Frame writes carry a deadline so a vanished client cannot leave writes buffering forever; test doubles skip it.
 	deadline := h.world.writeDeadline()
@@ -210,7 +218,24 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// canFlush reports whether w, or a writer it unwraps to, implements http.Flusher.
+func (h *streamHandler) resyncOnly(w http.ResponseWriter, rc *http.ResponseController, reason string) {
+	startEventStream(w, rc)
+	_ = markup.WriteStrings(w, "id: 1\nevent: tc\ndata: {\"kind\":\"resync\",\"reason\":\"", reason, "\"}\n\n")
+	_ = rc.Flush()
+}
+
+// startEventStream sends the event-stream headers and flushes them.
+func startEventStream(w http.ResponseWriter, rc *http.ResponseController) {
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	_ = rc.Flush()
+}
+
+// canFlush reports whether w or a writer it unwraps to is an http.Flusher, the chain ResponseController follows.
+// Checked before any work so a writer that cannot stream gets its 500 with no session created.
 func canFlush(w http.ResponseWriter) bool {
 	for {
 		if _, ok := w.(http.Flusher); ok {
@@ -222,15 +247,6 @@ func canFlush(w http.ResponseWriter) bool {
 		}
 		w = u.Unwrap()
 	}
-}
-
-func (h *streamHandler) resyncOnly(w http.ResponseWriter, rc *http.ResponseController, reason string) {
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	_ = markup.WriteStrings(w, "id: 1\nevent: tc\ndata: {\"kind\":\"resync\",\"reason\":\"", reason, "\"}\n\n")
-	_ = rc.Flush()
 }
 
 // parseHeld reads "topic:ver,topic:ver"; a malformed pair is skipped, and a missing version reads as -1 (none).

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/nkapatos/templatic/internal/markup"
 )
 
 func writeIslandTS(opts Options, prog *program, isl Island) error {
@@ -79,9 +81,7 @@ func propsTypesSource(isl Island, types *propsTypes) string {
 		fmt.Fprintf(&sb, "export interface %s {\n%s}\n\n", name, types.Interfaces[name])
 	}
 	for _, w := range types.Warnings {
-		sb.WriteString("// note: ")
-		sb.WriteString(w)
-		sb.WriteString("\n")
+		markup.WriteStrings(&sb, "// note: ", w, "\n")
 	}
 	return sb.String()
 }
@@ -110,9 +110,7 @@ func hooksSource(isl Island) string {
 	sb.WriteString("export const mounts: Array<(host: Host, props: HostProps, ctx: IslandContext) => void> = [];\n")
 	sb.WriteString("export const updates: Array<(host: Host, props: HostProps, changed: PropertyMap) => void> = [];\n")
 	sb.WriteString("export const unmounts: Array<(host: Host) => void> = [];\n\n")
-	sb.WriteString("export type HostProps = ")
-	sb.WriteString(props)
-	sb.WriteString(" | null;\n\n")
+	markup.WriteStrings(&sb, "export type HostProps = ", props, " | null;\n\n")
 	sb.WriteString("// ctx aborts and disposes what it registered when this mount unmounts.\n")
 	sb.WriteString("export function onMount(fn: (host: Host, props: HostProps, ctx: IslandContext) => void): void {\n\tmounts.push(fn);\n}\n\n")
 	sb.WriteString("export function onUpdate(fn: (host: Host, props: HostProps, changed: PropertyMap) => void): void {\n\tupdates.push(fn);\n}\n\n")
@@ -230,7 +228,7 @@ func pascal(tag string) string {
 		if part == "" {
 			continue
 		}
-		sb.WriteString(strings.ToUpper(part[:1]) + part[1:])
+		markup.WriteStrings(&sb, strings.ToUpper(part[:1]), part[1:])
 	}
 	return sb.String()
 }

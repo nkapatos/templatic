@@ -1,0 +1,291 @@
+package orders
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card     = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button   = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	linkText = "text-indigo-700 underline dark:text-indigo-300"
+	field    = "mt-1 rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+	tabClass = "rounded-md px-3 py-1 text-sm aria-[current=page]:bg-indigo-600 aria-[current=page]:text-white"
+	errText  = "mt-1 text-sm text-red-700"
+)
+
+// subnav links the orders pages.
+templ subnav() {
+	<p class="mt-2 flex flex-wrap gap-4 text-sm">
+		<a class={ linkText } href="/orders/new">New order</a>
+		<a class={ linkText } href="/orders/client">Client-side table</a>
+		<a class={ linkText } href={ templ.SafeURL(FreshPath) }>Table that catches up on connect</a>
+	</p>
+}
+
+// tablePage is the server table; its view comes from the URL.
+templ tablePage(rows *live.Cell[int], last *live.Cell[string], r Result) {
+	@page.Layout("Orders") {
+		<h1 class="text-2xl font-bold">Orders</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			Rows: <strong>@ui.Cell(rows)</strong>, last update: <strong>@ui.Cell(last)</strong>.
+			The server changes a few orders every few seconds; your tab, search,
+			sort and page live in the URL and stay as they are.
+		</p>
+		@subnav()
+		// Outside the region, so neither a swap nor a refresh morphs what is
+		// being typed. Without JS it GETs this page; with JS the search hook
+		// raises Navigate.
+		<form class="mt-4 flex gap-2" method="get" action="/orders" { ui.Hook("search", Navigate.Name())... }>
+			<input type="hidden" name="status" value={ r.View.Status }/>
+			<input type="hidden" name="sort" value={ r.View.Sort }/>
+			<input type="hidden" name="dir" value={ r.View.Dir }/>
+			<input class={ field } type="search" name="q" value={ r.View.Q } placeholder="Customer or order number" aria-label="Search orders"/>
+			<button class={ button } type="submit">Search</button>
+		</form>
+		// First paint of the region; Navigate and every change swap it.
+		@TableRegion.Render(r)
+	}
+}
+
+//templatic:region topic-of=TableTopic
+templ Table(r Result) {
+	<nav class="mt-4 flex flex-wrap gap-1" aria-label="Status">
+		@tab(r.View, "", "All")
+		for _, s := range Statuses {
+			@tab(r.View, s, s)
+		}
+	</nav>
+	<div class="mt-4 grid gap-6 md:grid-cols-[1fr_16rem]">
+		<div>
+			<table class="w-full text-sm">
+				<thead>
+					<tr>
+						for _, c := range Columns {
+							<th class="border-b border-slate-300 py-1 text-left dark:border-slate-600" aria-sort={ ariaSort(r.View, c.Key) }>
+								@ui.Link(Navigate, r.View.SortedBy(c.Key), r.View.SortedBy(c.Key).URL()) {
+									{ c.Label }
+								}
+							</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, o := range r.Rows {
+						<tr class={ templ.KV("bg-amber-100 dark:bg-amber-900", !r.Fresh.IsZero() && o.Updated.Equal(r.Fresh)) }>
+							<td class="py-1 tabular-nums">{ o.Updated.Format("15:04:05") }</td>
+							<td>
+								@ui.Link(Navigate, r.View.WithOpen(strconv.Itoa(o.ID)), r.View.WithOpen(strconv.Itoa(o.ID)).URL(), current(r.View.Open == strconv.Itoa(o.ID)), ui.Class(linkText)) {
+									#{ strconv.Itoa(o.ID) }
+								}
+							</td>
+							<td>{ o.Customer }</td>
+							<td>{ o.Status }</td>
+							<td class="text-right tabular-nums">{ money(o.Amount) }</td>
+						</tr>
+					}
+					if len(r.Rows) == 0 {
+						<tr><td colspan="5" class="py-2 text-slate-500">No orders match.</td></tr>
+					}
+				</tbody>
+			</table>
+			<nav class="mt-3 flex items-center gap-3 text-sm" aria-label="Pages">
+				if r.View.Page > 1 {
+					@ui.Link(Navigate, r.View.OnPage(r.View.Page-1), r.View.OnPage(r.View.Page-1).URL(), ui.Class(linkText), ui.Attrs(templ.Attributes{"rel": "prev"})) {
+						Previous
+					}
+				} else {
+					<span class="text-slate-400">Previous</span>
+				}
+				<span>Page { strconv.Itoa(r.View.Page) } of { strconv.Itoa(r.Pages) } · { strconv.Itoa(r.Total) } orders</span>
+				if r.View.Page < r.Pages {
+					@ui.Link(Navigate, r.View.OnPage(r.View.Page+1), r.View.OnPage(r.View.Page+1).URL(), ui.Class(linkText), ui.Attrs(templ.Attributes{"rel": "next"})) {
+						Next
+					}
+				} else {
+					<span class="text-slate-400">Next</span>
+				}
+			</nav>
+		</div>
+		<section class="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+			if o := r.Open; o != nil {
+				<h2 class="text-lg font-semibold">Order #{ strconv.Itoa(o.ID) }</h2>
+				<dl class="mt-2 grid grid-cols-2 gap-1 text-sm">
+					<dt>Customer</dt><dd>{ o.Customer }</dd>
+					<dt>Status</dt><dd>{ o.Status }</dd>
+					<dt>Amount</dt><dd>{ money(o.Amount) }</dd>
+					<dt>Placed</dt><dd>{ o.Placed }</dd>
+					<dt>Priority</dt><dd>{ yesNo(o.Priority) }</dd>
+					<dt>Tags</dt><dd>{ tagText(o.Tags) }</dd>
+				</dl>
+				<p class="mt-3 flex gap-4 text-sm">
+					<a class={ linkText } href={ templ.SafeURL("/orders/" + strconv.Itoa(o.ID) + "/edit") }>Edit</a>
+					@ui.Link(Navigate, r.View.WithOpen(""), r.View.WithOpen("").URL(), ui.Class(linkText)) {
+						Close
+					}
+				</p>
+			} else {
+				<p class="text-sm text-slate-500">Pick an order to see it here.</p>
+			}
+		</section>
+	</div>
+}
+
+templ tab(v View, status, label string) {
+	@ui.Link(Navigate, v.WithStatus(status), v.WithStatus(status).URL(), current(v.Status == status), ui.Class(tabClass)) {
+		{ label }
+	}
+}
+
+// newPage is the form for a new order; failed is nil on a plain render
+// and ui.Failed after a refused no-JS POST.
+templ newPage(failed ui.Option) {
+	@page.Layout("New order") {
+		<h1 class="text-2xl font-bold">New order</h1>
+		<div { ui.Hook("reset-on-ok", Save.Name())... }>
+			@ui.FormFor(Save, "/orders", failed, ui.Class(formClass)) {
+				@orderFields(Order{})
+				<button class={ button } type="submit">Add order</button>
+			}
+		</div>
+	}
+}
+
+// editPage is the form for order o.
+templ editPage(o Order, failed ui.Option) {
+	@page.Layout("Edit order #" + strconv.Itoa(o.ID)) {
+		<h1 class="text-2xl font-bold">Edit order #{ strconv.Itoa(o.ID) }</h1>
+		@ui.FormFor(Save, "/orders/"+strconv.Itoa(o.ID), failed, ui.Class(formClass)) {
+			@orderFields(o)
+			<p class="flex items-center gap-4">
+				<button class={ button } type="submit">Save</button>
+				<a class={ linkText } href="/orders">Back to the orders</a>
+			</p>
+		}
+	}
+}
+
+const formClass = "mt-6 grid max-w-md gap-4"
+
+// orderFields are the inputs both forms share. Each value is the
+// submitted one after a refused POST, else the order's.
+templ orderFields(o Order) {
+	@ui.FormError(ui.Class(errText))
+	<label class="flex flex-col text-sm font-medium">
+		Customer
+		<input class={ field } name="customer" value={ ui.FieldValue(ctx, "customer", o.Customer) } { ui.FieldAttrs(ctx, "customer")... }/>
+		@ui.FieldError("customer", ui.Class(errText))
+	</label>
+	<label class="flex flex-col text-sm font-medium">
+		Amount (dollars)
+		<input class={ field } name="amount" type="number" value={ ui.FieldValue(ctx, "amount", dollars(o.Amount)) } { ui.FieldAttrs(ctx, "amount")... }/>
+		@ui.FieldError("amount", ui.Class(errText))
+	</label>
+	<label class="flex flex-col text-sm font-medium">
+		Status
+		<select class={ field } name="status" { ui.FieldAttrs(ctx, "status")... }>
+			<option value="">choose…</option>
+			for _, s := range Statuses {
+				<option value={ s } selected?={ ui.FieldValue(ctx, "status", o.Status) == s }>{ s }</option>
+			}
+		</select>
+		@ui.FieldError("status", ui.Class(errText))
+	</label>
+	<label class="flex items-center gap-2 text-sm">
+		<input name="priority" type="checkbox" value="true" checked?={ checked(ctx, "priority", "true", priorityValues(o)) }/>
+		Priority (not for refunded orders)
+	</label>
+	<fieldset class="flex flex-wrap gap-4 rounded-md border border-slate-300 p-3 text-sm dark:border-slate-600">
+		<legend>Tags</legend>
+		for _, t := range Tags {
+			<label class="flex items-center gap-2">
+				<input name="tags" type="checkbox" value={ t } checked?={ checked(ctx, "tags", t, o.Tags) }/>
+				{ t }
+			</label>
+		}
+		@ui.FieldError("tags", ui.Class(errText))
+	</fieldset>
+}
+
+// clientPage is the same orders in a table that sorts, searches and pages
+// in the browser.
+templ clientPage(props TableProps) {
+	@page.Layout("Orders in the browser") {
+		<h1 class="text-2xl font-bold">Orders in the browser</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			All orders ship with the page; sorting, search and paging run in the
+			browser. Every change on the server reaches this table too, and it
+			keeps its own sort, search and page.
+		</p>
+		@subnav()
+		<div class={ card }>
+			@OrderTableIsland(props)
+		</div>
+	}
+}
+
+// The body is the fallback: every order in a plain table, in id order.
+// The lit element replaces it with the sortable, filtered, paged table.
+//
+//templatic:island tag=order-table props=TableProps variant=lit bind=orders:orders.all
+templ OrderTable(props TableProps) {
+	<div>
+		<p>{ strconv.Itoa(len(props.Orders.Items())) } orders. Sorting, search and paging need JavaScript.</p>
+		<table class="mt-3 w-full text-sm">
+			<thead><tr><th class="text-left">#</th><th class="text-left">Customer</th><th class="text-left">Status</th><th class="text-right">Amount</th><th class="text-left">Placed</th></tr></thead>
+			<tbody>
+				for _, o := range props.Orders.Items() {
+					<tr><td>{ strconv.Itoa(o.ID) }</td><td>{ o.Customer }</td><td>{ o.Status }</td><td class="text-right tabular-nums">{ money(o.Amount) }</td><td>{ o.Placed }</td></tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func current(on bool) ui.Option {
+	if !on {
+		return ui.Attrs(nil)
+	}
+	return ui.Attrs(templ.Attributes{"aria-current": "page"})
+}
+
+// checked reports whether a checkbox is ticked: by the submitted values
+// after a refused POST (an unticked box sends nothing), else by fallback.
+func checked(ctx context.Context, name, value string, fallback []string) bool {
+	return slices.Contains(ui.FieldValues(ctx, name, fallback), value)
+}
+
+func priorityValues(o Order) []string {
+	if o.Priority {
+		return []string{"true"}
+	}
+	return nil
+}
+
+func dollars(cents int) string {
+	if cents == 0 {
+		return ""
+	}
+	return strconv.Itoa(cents / 100)
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func tagText(tags []string) string {
+	if len(tags) == 0 {
+		return "none"
+	}
+	return strings.Join(tags, ", ")
+}

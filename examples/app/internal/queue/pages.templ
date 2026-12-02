@@ -1,0 +1,70 @@
+package queue
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card   = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	arrow  = "rounded-md border border-slate-300 px-2 py-0.5 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-700"
+	muted  = "text-slate-500 dark:text-slate-400"
+	taskLi = "flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2 dark:border-slate-700"
+)
+
+// queuePage shows the shared queue and the stats, both world regions.
+templ queuePage(queue, stats *live.Region) {
+	@page.Layout("Queue") {
+		<h1 class="text-2xl font-bold">Release queue</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">Drag a task by its handle, or use the arrows. Every open page shows the same order.</p>
+		<section class={ card }>
+			@queue
+		</section>
+		<section class={ card }>
+			<h2 class="text-lg font-semibold">Today</h2>
+			@stats
+		</section>
+	}
+}
+
+// tasksView is the queue region. The sortable hook drags its items; the
+// forms move them without JavaScript.
+templ tasksView(tasks []Task) {
+	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40" { ui.Hook("sortable", nil)... }>
+		for i, t := range tasks {
+			<li class={ taskLi } id={ "task-" + t.ID } data-id={ t.ID }>
+				<span class={ "grip cursor-grab select-none", muted } aria-hidden="true">⠿</span>
+				<span class="flex-1">{ t.Title }</span>
+				@ui.FormFor(Move, "/queue/move", ui.Class("flex gap-1")) {
+					<input type="hidden" name="id" value={ t.ID }/>
+					<button class={ arrow } type="submit" name="to" value={ strconv.Itoa(i - 1) } disabled?={ i == 0 } aria-label={ "Move " + t.Title + " up" }>↑</button>
+					<button class={ arrow } type="submit" name="to" value={ strconv.Itoa(i + 1) } disabled?={ i == len(tasks)-1 } aria-label={ "Move " + t.Title + " down" }>↓</button>
+				}
+			</li>
+		}
+	</ol>
+}
+
+// statsView is the stats region. The text is the server's fallback; the
+// intl hook reformats it from the value and datetime attributes.
+templ statsView(s Stats) {
+	<dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
+		<dt class={ muted }>Revenue</dt>
+		<dd><data value={ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } data-currency={ s.Currency } { ui.Hook("intl", "currency")... }>{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</data></dd>
+		<dt class={ muted }>Visitors</dt>
+		<dd><data value={ strconv.Itoa(s.Visitors) } { ui.Hook("intl", "number")... }>{ strconv.Itoa(s.Visitors) }</data></dd>
+		<dt class={ muted }>Last reorder</dt>
+		<dd>@stamp(s.Reordered, "relative")</dd>
+		<dt class={ muted }>Server time</dt>
+		<dd>@stamp(s.Now, "datetime")</dd>
+	</dl>
+}
+
+templ stamp(t time.Time, kind string) {
+	<time datetime={ t.UTC().Format(time.RFC3339) } { ui.Hook("intl", kind)... }>{ t.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
+}

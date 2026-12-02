@@ -21,9 +21,9 @@ const SubmitHeader = "X-TC-Submit"
 // SubmitField names the hidden field that carries a form's submission id.
 const SubmitField = form.SubmitField
 
-// clientNoncePrefix marks a submission key the runtime made itself, for a form rendered without an id (one that
-// arrived in a swap) or an island's send; it is honored only for the session the request names.
-const clientNoncePrefix = "c."
+// keyPrefix marks a run-once key the runtime made, "c.<sid>.<random>", for a form
+// rendered without an id (one that came in a swap) or an island's send.
+const keyPrefix = "c."
 
 // The domain prefix keeps a submission id from verifying as a page token.
 const submitDomain = "tc-submit\x00"
@@ -102,17 +102,18 @@ func (w *World) verifySubmit(id string) (submitClaims, bool) {
 	return c, true
 }
 
-// submitFor reads a submission value: a signed id, or on a request whose session is known (s non-nil) a client
-// key, scoped to s.
-func (w *World) submitFor(v string, s *Session) (submitClaims, bool) {
+// readSubmit reads a submission value: a signed id, or a runtime key for the session it
+// names; when s is known it must be that session.
+func (w *World) readSubmit(v string, s *Session) (submitClaims, bool) {
 	if c, ok := w.verifySubmit(v); ok {
 		return c, true
 	}
-	key, ok := strings.CutPrefix(v, clientNoncePrefix)
-	if !ok || s == nil || len(key) < 16 || len(key) > 128 {
+	rest, ok1 := strings.CutPrefix(v, keyPrefix)
+	sid, key, ok2 := strings.Cut(rest, ".")
+	if !ok1 || !ok2 || sid == "" || len(key) < 16 || len(key) > 128 || (s != nil && sid != s.sid) {
 		return submitClaims{}, false
 	}
-	return submitClaims{SID: s.sid, Nonce: clientNoncePrefix + s.sid + "." + key, Issued: w.clock().Unix()}, true
+	return submitClaims{SID: sid, Nonce: v, Issued: w.clock().Unix()}, true
 }
 
 // claimSubmit claims a verified id. The first caller runs (first is true) and
@@ -203,13 +204,21 @@ func (s *submission) replayJS(w http.ResponseWriter) {
 // replayForm answers a repeated no-JS POST: the first POST's redirect, or the
 // submitting page when the first run came from the runtime.
 func (s *submission) replayForm(w http.ResponseWriter, r *http.Request) {
-	if !s.js {
+	if !s.js && s.redirect != "" {
 		http.Redirect(w, r, s.redirect, http.StatusSeeOther)
 		return
 	}
-	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && ref.Path != "" {
-		http.Redirect(w, r, ref.RequestURI(), http.StatusSeeOther)
+	if to := sameHostReferer(r); to != "" {
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// sameHostReferer returns the Referer's path and query when it is on this host, else "".
+func sameHostReferer(r *http.Request) string {
+	if ref, err := url.Parse(r.Referer()); err == nil && ref.Host == r.Host && ref.Path != "" {
+		return ref.RequestURI()
+	}
+	return ""
 }

@@ -11,7 +11,8 @@ interface CommandBody extends Payload {
 	submit?: string;
 }
 
-interface ResultEnvelope {
+/** ResultEnvelope is what a command answers with: a result, or the url it moved the page to (replace: over the current entry). */
+export interface ResultEnvelope {
 	result?: unknown;
 	url?: string;
 	replace?: boolean;
@@ -22,6 +23,9 @@ export interface ReplayPair {
 	tc: number;
 	action: string;
 	args?: unknown;
+	form?: string;
+	/** post is the form's action URL: replays POST there instead of the commands endpoint. */
+	post?: string;
 }
 
 const HISTORY_VERSION = 1;
@@ -43,14 +47,17 @@ export class CommandError extends Error {
 }
 
 async function failure(action: string, res: Response): Promise<CommandError> {
-	if (res.status !== 400) {
-		// a 4xx says why in plain text (live.Status, live.NotFound); 5xx and 409 carry nothing to show
-		if (res.status > 400 && res.status < 500 && res.status !== 409) {
-			const text = await res.text().catch(() => "");
-			if (text.trim()) return new CommandError(action, res.status, { formError: text.trim() });
+	if (res.status !== 400 && res.status !== 409 && res.status >= 400 && res.status < 500) {
+		// a handler's StatusError: its plain-text message is the form's error
+		try {
+			const text = (await res.text()).trim();
+			if (text) return new CommandError(action, res.status, { formError: text });
+		} catch {
+			// no readable body: the bare status stands
 		}
 		return new CommandError(action, res.status);
 	}
+	if (res.status !== 400) return new CommandError(action, res.status);
 	try {
 		const env = (await res.json()) as { error?: { message?: string; fields?: Record<string, string> } };
 		return new CommandError(action, 400, { fields: env.error?.fields, formError: env.error?.message });
@@ -62,8 +69,11 @@ async function failure(action: string, res: Response): Promise<CommandError> {
 /** pairOf reads the replay pair off a history entry, or null when the entry is not ours. */
 export function pairOf(state: unknown): ReplayPair | null {
 	if (typeof state !== "object" || state === null) return null;
-	const candidate = state as { tc?: unknown; action?: unknown };
+	const candidate = state as { tc?: unknown; action?: unknown; form?: unknown; post?: unknown };
 	if (candidate.tc !== HISTORY_VERSION || typeof candidate.action !== "string") return null;
+	if (candidate.form !== undefined && typeof candidate.form !== "string") return null;
+	if (candidate.post !== undefined && typeof candidate.post !== "string") return null;
+	if (candidate.form !== undefined && candidate.post === undefined) return null; // old shape: popstate reloads
 	return state as ReplayPair;
 }
 
@@ -116,7 +126,7 @@ function whenReady(fire: () => void, abort: () => void): void {
 	pending.add(entry);
 }
 
-/** abandonPending rejects every queued send and upload. */
+/** abandonPending rejects every queued send and form post. */
 export function abandonPending(): void {
 	for (const abort of [...pending]) {
 		pending.delete(abort);
@@ -169,7 +179,7 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 					return;
 				}
 				if (typeof envelope.url === "string" && !opts?.navHandled) {
-					applyPush(action, payload, envelope.url, envelope.replace === true);
+					applyPush(action, payload, envelope.url, undefined, envelope.replace);
 				}
 				resolve(opts?.navHandled ? envelope : (envelope.result ?? null));
 			}, () => {
@@ -182,37 +192,25 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 	});
 }
 
-/** submitKey returns a fresh run-once key: a send or form submission carrying it runs at most once per session. */
-export function submitKey(): string {
-	// getRandomValues, unlike randomUUID, exists outside secure contexts (plain HTTP to a LAN host)
-	const bytes = crypto.getRandomValues(new Uint8Array(16));
-	return "c." + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** FormPostOptions carries a form's submission id handling. */
+/** FormPostOptions tunes postForm. */
 export interface FormPostOptions {
-	/** onSubmit receives the fresh submission id the answer carries. */
+	/** onSubmit receives the fresh submission id a successful form POST answers with. */
 	onSubmit?: (id: string) => void;
 }
 
-/**
- * postForm POSTs a form's body to its action URL with the session in X-TC-Sid and X-TC-Form marking the runtime:
- * the server answers 204 or the error. A redirect rejects with status 0, so the form falls back to a native post.
- */
-export function postForm(action: string, url: string, body: FormData | string, opts?: FormPostOptions): Promise<void> {
+/** postForm POSTs a form to its own url with the session in X-TC-Sid; a redirect rejects with status 0. */
+export function postForm(action: string, url: string, body: FormData | string, opts?: FormPostOptions): Promise<ResultEnvelope> {
 	return new Promise((resolve, reject) => {
 		const fire = (): void => {
-			emit("command", { action, phase: "sent" });
 			const headers: Record<string, string> = { "X-TC-Sid": sessionID(), "X-TC-Form": "1" };
 			if (typeof body === "string") headers["Content-Type"] = "application/x-www-form-urlencoded";
+			emit("command", { action, phase: "sent" });
 			void fetch(url, { method: "POST", headers, body, redirect: "manual" }).then(async (res) => {
 				if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
 					emit("command", { action, phase: "error", status: 0 });
 					reject(new CommandError(action, 0));
 					return;
 				}
-				const next = res.headers?.get("X-TC-Submit");
-				if (next) opts?.onSubmit?.(next);
 				if (!res.ok) {
 					const err = await failure(action, res);
 					emit("command", { action, phase: "error", status: res.status });
@@ -220,7 +218,17 @@ export function postForm(action: string, url: string, body: FormData | string, o
 					return;
 				}
 				emit("command", { action, phase: "ok", status: res.status });
-				resolve();
+				const next = res.headers?.get("X-TC-Submit");
+				if (next) opts?.onSubmit?.(next);
+				if (res.status === 204) {
+					resolve({});
+					return;
+				}
+				try {
+					resolve((await res.json()) as ResultEnvelope);
+				} catch {
+					resolve({});
+				}
 			}, () => {
 				emit("command", { action, phase: "error", status: 0 });
 				reject(new CommandError(action, 0));
@@ -231,10 +239,10 @@ export function postForm(action: string, url: string, body: FormData | string, o
 }
 
 /**
- * applyPush moves to a server-declared same-origin URL with its receipt: a new history entry, or the current one
- * replaced when replace is set or the URL is the current one. Other origins are refused and recorded.
+ * applyPush pushes a server-declared same-origin URL with its receipt; other origins are refused and recorded.
+ * It replaces the current entry instead when replace is set or the URL is the current one.
  */
-export function applyPush(action: string, payload: Payload, url: string, replace = false): void {
+export function applyPush(action: string, payload: Pick<ReplayPair, "args" | "form">, url: string, post?: string, replace?: boolean): void {
 	try {
 		const target = new URL(url, location.href);
 		if (target.origin !== location.origin) {
@@ -243,16 +251,23 @@ export function applyPush(action: string, payload: Payload, url: string, replace
 			return;
 		}
 		const pair: ReplayPair = { tc: HISTORY_VERSION, action, ...payload };
-		// the same address again is no new place to go back to
+		if (post !== undefined) pair.post = post;
 		if (replace || target.href === location.href) {
 			history.replaceState(pair, "", target.href);
 			recordNav("replace", target.href);
-			return;
+		} else {
+			history.pushState(pair, "", target.href);
+			recordNav("push", target.href);
 		}
-		history.pushState(pair, "", target.href);
-		recordNav("push", target.href);
 	} catch (err) {
 		recordNav("ignored", url);
 		console.warn(`tc: pushState failed for ${url}`, err);
 	}
+}
+
+/** submitKey returns a fresh run-once key for this session: a send or form submission carrying it runs at most once. */
+export function submitKey(): string {
+	// getRandomValues, unlike randomUUID, exists outside secure contexts (plain HTTP to a LAN host)
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return `c.${sessionID()}.` + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }

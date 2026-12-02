@@ -8,7 +8,6 @@ import (
 	"io"
 
 	"github.com/a-h/templ"
-
 	"github.com/nkapatos/templatic/internal/markup"
 )
 
@@ -53,7 +52,6 @@ func (w *World) Swap(s *Session, topic string, comp templ.Component) error {
 	return w.swap(s, topic, comp, w.swapGen.Add(1))
 }
 
-// gen orders swaps of one topic: a swap older than the one a page last received is dropped.
 func (w *World) swap(s *Session, topic string, comp templ.Component, gen uint64) error {
 	validateTopic(topic)
 	if s == nil {

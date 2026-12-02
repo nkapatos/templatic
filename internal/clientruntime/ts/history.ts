@@ -1,5 +1,5 @@
-import { pairOf, recordNav, send } from "./commands";
 import { navigate } from "./nav";
+import { pairOf, postForm, recordNav, send } from "./commands";
 
 /** wire mounts the popstate handler that replays a pushed entry's command or reloads; idempotent. */
 export function wire(): void {
@@ -14,9 +14,14 @@ export function wire(): void {
 			return;
 		}
 		// the browser already moved onto this entry, so the replay must not push a URL
-		navigate(() => send(pair.action, pair.args, { navHandled: true }))
+		void navigate(() =>
+			pair.post !== undefined
+				? postForm(pair.action, pair.post, pair.form ?? "")
+				: send(pair.action, pair.args, { navHandled: true }),
+		)
 			.then((raw) => {
-				if (raw === undefined || popSerial !== serial) return; // a later pop owns this entry
+				if (raw === undefined) return; // dropped for a newer navigation
+				if (popSerial !== serial) return; // a later pop owns this entry
 				const url = (raw as { url?: string }).url;
 				if (typeof url !== "string" || url === "") {
 					recordNav("replay", location.href);

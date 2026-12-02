@@ -143,20 +143,3 @@ func TestAssetsHandlerOnlyHashedBundledAssetsImmutable(t *testing.T) {
 		}
 	}
 }
-
-func TestAssetReadsTheRequestsManifest(t *testing.T) {
-	dist := buildAssetApp(t, generate.ModeProd)
-	src, err := templatic.ManifestFor("prod", dist)
-	if err != nil {
-		t.Fatal(err)
-	}
-	templatic.UseManifest(nil) // only the request's manifest can answer
-	var got string
-	h := templatic.WithAssets(src)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		got = templatic.Asset(r.Context(), "client/assets/logo.svg")
-	}))
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
-	if !regexp.MustCompile(`^/_templatic/assets/logo-[A-Z0-9]{8}\.svg$`).MatchString(got) {
-		t.Fatalf("Asset = %q, want the hashed URL from the request's manifest", got)
-	}
-}

@@ -106,18 +106,17 @@ export function defineHook<A = unknown>(name: string, callbacks: HookCallbacks<A
 	if (typeof document !== "undefined") scanHooks(document);
 }
 
-/** morphCallbacks are the idiomorph callbacks that drive hook updates and removal. */
+/** morphCallbacks are the idiomorph callbacks that drive hook updates and removal and keep a focused field's value. */
 export const morphCallbacks = {
-	// A morph keeps what the user controls in the focused field: its typed value or check, or the chosen option of a
-	// focused select. Its other attributes and its children still morph.
-	beforeAttributeUpdated(attr: string, el: Element): boolean {
+	// The focused field keeps what the user typed or chose; the server's value lands once it loses focus.
+	beforeAttributeUpdated(attr: string, node: Node): boolean {
 		const active = document.activeElement;
-		if (!active || active === document.body) return true;
-		if (el === active && (attr === "value" || attr === "checked")) {
-			return !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement);
+		if (!active) return true;
+		if ((attr === "value" || attr === "checked") && node === active) {
+			return !(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement);
 		}
-		if (attr === "selected" && active instanceof HTMLSelectElement && el instanceof HTMLOptionElement) {
-			return el.closest("select") !== active;
+		if (attr === "selected" && node instanceof HTMLOptionElement) {
+			return !(active instanceof HTMLSelectElement && node.closest("select") === active);
 		}
 		return true;
 	},

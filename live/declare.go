@@ -44,7 +44,7 @@ func (c *Command[In]) Handle(w *World, fn func(s *Session, in In) (any, error)) 
 	w.Command(c.name, Handle(fn))
 }
 
-// Decode reads the command's input from a form POST and runs Validate.
+// Decode reads the command's input from a no-JS form POST and runs Validate.
 func (c *Command[In]) Decode(r *http.Request) (In, error) { return DecodeForm[In](r) }
 
 // DecodeForm decodes a form POST into In and runs In.Validate; route wildcards win
@@ -77,57 +77,60 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 	return decodeInput[In](formArgs(vals))
 }
 
-// FormHeader marks a form POST the runtime sent with JavaScript: it is answered with 204 or an error, never a
-// redirect.
+// FormHeader marks a form POST the runtime sent with JavaScript.
 const FormHeader = "X-TC-Form"
 
-// Form serves the command at its form's action URL, with and without JavaScript. fn gets the request, the page's
-// live session (nil when there is none, as without JavaScript) and the decoded input, and returns where a browser
-// without JavaScript goes next. With JavaScript the page stays: input errors mark the form, another error's
-// message fills its form error slot. Without JavaScript every error goes to invalid (when nil, a plain answer with
-// the error's status). A repeat of a form's submission id answers the first run's outcome without calling fn.
+// Form serves the command at the form's own action URL, with and without JavaScript.
+// With JavaScript (FormHeader and SidHeader) it runs in the page's session and answers
+// the JSON envelope, 204 or the 400 input envelope, 409 when the session is gone. Without,
+// the session is the one the form's submission id names (s may be nil), success answers
+// 303 to fn's Next (the Referer when nil) and every error goes to invalid, or to plain text
+// when invalid is nil. A repeat of a form's submission id answers the first run's outcome
+// without calling fn again.
 func (c *Command[In]) Form(
 	w *World,
-	fn func(r *http.Request, s *Session, in In) (redirect string, err error),
+	fn func(r *http.Request, s *Session, in In) (Next, error),
 	invalid func(w http.ResponseWriter, r *http.Request, err error),
 ) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		js := r.Header.Get(FormHeader) != ""
 		var s *Session
 		if js {
-			if s = w.SessionFor(r); s == nil {
-				// the runtime then posts the form natively, so the input is not lost
+			if s = w.SessionFor(r); s == nil || s.isRetired() {
 				http.Error(rw, "live: unknown session", http.StatusConflict)
 				return
 			}
-		}
-		answer := func(rw http.ResponseWriter, to string, err error) {
-			if js {
-				jsOutcome(rw, err)
-				return
-			}
-			formOutcome(rw, r, to, err, invalid)
+			rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
 		}
 		in, err := c.Decode(r)
 		if err != nil {
-			answer(rw, "", err)
+			if js {
+				writeFailure(rw, err)
+			} else {
+				formFailure(rw, r, err, invalid)
+			}
 			return
 		}
-		// with JavaScript s is known, so a runtime-made key counts too
-		claims, ok := w.submitFor(r.PostForm.Get(form.SubmitField), s)
-		if ok && s == nil {
-			// without JavaScript the submission id still names the page's session, if it is live
-			s = w.sessionByID(claims.SID, r)
+		claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), s)
+		if !js && guarded {
+			if s = w.sessionByID(claims.SID, r); s != nil && s.isRetired() {
+				s = nil
+			}
 		}
-		if ok && s != nil && claims.SID != s.sid {
-			ok = false // an id minted for another session runs unguarded, as a form without one
+		if js && guarded && claims.SID != s.sid {
+			guarded = false
 		}
-		if js {
-			rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
+		// run answers on out and returns the 303 target a no-JS repeat replays.
+		run := func(out http.ResponseWriter) (to string, err error) {
+			next, err := fn(r, s, in)
+			if js {
+				answerJS(out, s, next, err)
+				return "", err
+			}
+			return answerForm(out, r, next, err, invalid), err
 		}
-		if !ok {
-			to, err := fn(r, s, in)
-			answer(rw, to, err)
+		if !guarded {
+			_, _ = run(rw)
 			return
 		}
 		sub, first := w.claimSubmit(claims)
@@ -145,36 +148,55 @@ func (c *Command[In]) Form(
 				sub.settle(false)
 			}
 		}()
-		to, err := fn(r, s, in)
-		sub.redirect = to
 		if js {
 			tee := &responseTee{ResponseWriter: rw}
-			answer(tee, to, err)
+			_, _ = run(tee)
 			sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
-		} else {
-			answer(rw, to, err)
+			settled = true
+			sub.settle(tee.status >= 200 && tee.status < 300)
+			return
 		}
+		to, err := run(rw)
+		sub.redirect = to
 		settled = true
 		sub.settle(err == nil)
 	})
 }
 
-// jsOutcome answers the runtime's form POST as a command: 204, the 400 input envelope, the error's status, or 500.
-func jsOutcome(w http.ResponseWriter, err error) {
-	switch {
-	case err == nil:
-		w.WriteHeader(http.StatusNoContent)
-	case WriteInputError(w, err):
-	case writeStatusError(w, err):
-	default:
-		http.Error(w, "live: command failed", http.StatusInternalServerError)
+func answerJS(w http.ResponseWriter, s *Session, next Next, err error) {
+	if err != nil {
+		writeFailure(w, err)
+		return
 	}
+	if push, ok := next.(Push); ok {
+		writePush(w, s, push)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
-func formOutcome(w http.ResponseWriter, r *http.Request, to string, err error, invalid func(http.ResponseWriter, *http.Request, error)) {
+// answerForm answers a no-JS POST and returns the 303 target, "" when it did not redirect.
+func answerForm(w http.ResponseWriter, r *http.Request, next Next, err error, invalid func(http.ResponseWriter, *http.Request, error)) string {
+	if err != nil {
+		formFailure(w, r, err, invalid)
+		return ""
+	}
+	var to string
+	if next != nil {
+		to = next.nextURL()
+	} else {
+		to = sameHostReferer(r)
+	}
+	if to == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return ""
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+	return to
+}
+
+func formFailure(w http.ResponseWriter, r *http.Request, err error, invalid func(http.ResponseWriter, *http.Request, error)) {
 	switch {
-	case err == nil:
-		http.Redirect(w, r, to, http.StatusSeeOther)
 	case invalid != nil:
 		invalid(w, r, err)
 	case len(InputErrors(err)) > 0:
@@ -314,8 +336,8 @@ func (r *SessionRegion[M]) Swap(s *Session, m M) error {
 	return s.world.Swap(s, r.topic, r.mustRender()(m))
 }
 
-// Refresh re-renders the region from model for every session whose page shows it; model returns false to skip
-// a session.
+// Refresh re-renders the region for each session whose page uses it, from model; model returns false
+// to skip a session.
 func (r *SessionRegion[M]) Refresh(w *World, model func(s *Session) (M, bool)) error {
 	render := r.mustRender()
 	var first error
@@ -323,7 +345,7 @@ func (r *SessionRegion[M]) Refresh(w *World, model func(s *Session) (M, bool)) e
 		if !s.uses(r.topic) {
 			continue
 		}
-		// stamped before the model is read, so a swap of newer state made meanwhile wins
+		// Order before reading state: a later Refresh or Swap then always carries a newer gen than this one.
 		gen := w.swapGen.Add(1)
 		m, ok := model(s)
 		if !ok {

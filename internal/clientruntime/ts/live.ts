@@ -2,7 +2,7 @@ import { Idiomorph } from "idiomorph";
 
 import { applyOps, applyReset, forget, subscribeShown, type GapHandler, type Op } from "./collections";
 import { applyDataOps, applyDataReset, deliverData } from "./data";
-import { catchUp } from "./subscribe";
+import { catchUp, resubscribeLeftOut } from "./subscribe";
 import { subscribeUsed } from "./uses";
 import { abandonPending } from "./commands";
 import { applyDev, type DevFrame } from "./dev";
@@ -68,6 +68,10 @@ export function apply(ev: WireEvent): void {
 			break;
 		case "ready":
 			markReady();
+			resubscribeLeftOut();
+			return;
+		case "token":
+			if (ev.token) setPageToken(ev.token);
 			return;
 		case "resync": {
 			const reason = ev.reason ?? "lost";
@@ -76,9 +80,6 @@ export function apply(ev: WireEvent): void {
 			if (!endSession(reason)) location.reload();
 			return;
 		}
-		case "token":
-			if (ev.token) setPageToken(ev.token);
-			return;
 		case "dev":
 			applyDev(ev as DevFrame);
 			return;
@@ -89,22 +90,24 @@ export function apply(ev: WireEvent): void {
 	scheduleFlush();
 }
 
-function runFlush(): void {
-	if (!flushScheduled) return;
-	flushScheduled = false;
-	flush();
-}
-
-// A hidden tab runs no animation frames, so events would pile up until it shows; a timer drains them meanwhile.
+// A hidden tab runs no animation frames, so its queue flushes on a timer and when the tab shows again.
 function scheduleFlush(): void {
 	if (flushScheduled) return;
 	flushScheduled = true;
-	if (document.hidden) setTimeout(runFlush, 0);
-	else requestAnimationFrame(runFlush);
+	const run = (): void => {
+		if (!flushScheduled) return;
+		flushScheduled = false;
+		flush();
+	};
+	if (document.hidden) setTimeout(run, 0);
+	else requestAnimationFrame(run);
 }
 
 document.addEventListener("visibilitychange", () => {
-	if (document.hidden && flushScheduled) setTimeout(runFlush, 0);
+	if (flushScheduled) {
+		flushScheduled = false;
+		flush();
+	}
 });
 
 // A throwing tcBind, morph or hook must neither block later events nor stay queued (it would re-throw every frame).
@@ -129,16 +132,16 @@ function flush(): void {
 					break;
 				case "ops":
 					for (const c of applyOps(topic, ev.ver!, ev.ops!, gapHandler)) {
-						subscribeUsed(c);
 						swappedCallback?.(c);
+						subscribeUsed(c);
 					}
 					applyDataOps(topic, ev.ver!, ev.ops!);
 					break;
 				case "reset":
 					if (typeof ev.html === "string") {
 						for (const c of applyReset(topic, ev.ver!, ev.html)) {
-							subscribeUsed(c);
 							swappedCallback?.(c);
+							subscribeUsed(c);
 						}
 					} else {
 						applyDataReset(topic, ev.ver!, ev.items);
@@ -188,18 +191,18 @@ function morph(topic: string, html: string): void {
 	emit("swap:before", { topic, el: region });
 	// idiomorph soft-matches a same-position host and would morph the payload's placeholder
 	// into the island's live DOM, destroying its state; remove hosts so the payload's land fresh.
-	const held: Array<[Comment, Element]> = [];
+	const pinned: [Element, Comment][] = [];
 	for (const host of region.querySelectorAll("[data-tc-island]")) {
 		const mark = document.createComment("tc-island");
+		pinned.push([host, mark]);
 		host.replaceWith(mark);
-		held.push([mark, host]);
 	}
 	try {
 		// innerHTML keeps the region marker; outerHTML would replace it and the next swap would find nothing.
 		Idiomorph.morph(region, html, { morphStyle: "innerHTML", callbacks: morphCallbacks });
 	} catch (err) {
-		// a failed morph must not cost the islands their state: those still marked go back
-		for (const [mark, host] of held) if (mark.isConnected) mark.replaceWith(host);
+		// a failed morph must not lose the islands: put each host back where its placeholder still is
+		for (const [host, mark] of pinned) if (mark.isConnected) mark.replaceWith(host);
 		throw err;
 	}
 	forget(region);
