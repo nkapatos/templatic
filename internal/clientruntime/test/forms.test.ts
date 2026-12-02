@@ -51,6 +51,24 @@ describe("form body", () => {
 	});
 });
 
+describe("redirect header", () => {
+	test("a form post answered with X-TC-Redirect resolves with the target", async () => {
+		tc.markReady();
+		stubFetch({ status: 200, headers: { "X-TC-Redirect": "/room/1" } });
+		const posted = commands.postForm("a", "/room", "day=1");
+		await settle();
+		expect(await posted).toEqual({ url: "/room/1" });
+	});
+
+	test("a bare redirect still rejects: the header is the only target the runtime follows", async () => {
+		tc.markReady();
+		stubFetch({ status: 303, type: "opaqueredirect" });
+		const posted = commands.postForm("a", "/room", "day=1").then(() => null, (e: unknown) => e);
+		await settle();
+		expect(await posted).toMatchObject({ status: 0 });
+	});
+});
+
 describe("failure handling", () => {
 	test("form 400 marks every field, fills the slots and links them, without navigating", () => {
 		const f = form(`

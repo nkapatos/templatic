@@ -198,7 +198,7 @@ export interface FormPostOptions {
 	onSubmit?: (id: string) => void;
 }
 
-/** postForm POSTs a form to its own url with the session in X-TC-Sid; a redirect rejects with status 0. */
+/** postForm POSTs a form to its own url with the session in X-TC-Sid; X-TC-Redirect moves the page, a bare redirect rejects with status 0. */
 export function postForm(action: string, url: string, body: FormData | string, opts?: FormPostOptions): Promise<ResultEnvelope> {
 	return new Promise((resolve, reject) => {
 		const fire = (): void => {
@@ -218,6 +218,11 @@ export function postForm(action: string, url: string, body: FormData | string, o
 					return;
 				}
 				emit("command", { action, phase: "ok", status: res.status });
+				const target = res.headers?.get("X-TC-Redirect");
+				if (target) {
+					resolve({ url: target });
+					return;
+				}
 				const next = res.headers?.get("X-TC-Submit");
 				if (next) opts?.onSubmit?.(next);
 				if (res.status === 204) {
