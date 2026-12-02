@@ -102,6 +102,13 @@ describe("failure handling", () => {
 		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
 	});
 
+	test("a 4xx the runtime cannot read falls back to the native POST", () => {
+		const f = form("");
+		const submit = submitSpy(f);
+		expect(forms.formFailure(f, new commands.CommandError("x", 401))).toBe("fallback");
+		expect(submit).toHaveBeenCalledTimes(1);
+	});
+
 	test("form 5xx falls back to the native POST exactly once", () => {
 		const f = form("");
 		const submit = submitSpy(f);
