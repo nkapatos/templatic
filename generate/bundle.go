@@ -147,7 +147,6 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 					loc += "\n    " + e.Location.LineText
 				}
 			}
-			fmt.Fprintf(os.Stderr, "generate: esbuild: %s%s\n", e.Text, loc)
 			msgs = append(msgs, e.Text+loc)
 		}
 		return fmt.Errorf("generate: bundle failed:\n%s", strings.Join(msgs, "\n"))
