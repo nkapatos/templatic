@@ -71,7 +71,7 @@ func loginPage(failed string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"text-2xl font-bold\">Log in</h1><p class=\"mt-2 text-sm text-slate-600 dark:text-slate-300\">Demo accounts: <code>alice</code> / <code>alice</code> (admin), <code>bob</code> / <code>bob</code> (viewer).</p><form method=\"post\" action=\"/login\" class=\"mt-4 grid max-w-sm gap-3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"text-2xl font-bold\">Log in</h1><p class=\"mt-2 text-sm text-slate-600 dark:text-slate-300\">Demo accounts: <code>alice</code> / <code>alice</code> (admin), <code>bob</code> / <code>bob</code> (viewer).</p><form method=\"post\" action=\"/login\" data-tc-form=\"auth.login\" class=\"mt-4 grid max-w-sm gap-3\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

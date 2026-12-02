@@ -59,7 +59,7 @@ export function clearFormErrors(form: FailForm): void {
 	});
 }
 
-/** formFailure marks a 400, or a handler's plain-text 4xx other than 409, on the form, falls back to a native submit on 0, 409 or 5xx, and returns what it did. */
+/** formFailure marks a 400, or a 4xx carrying a form error, on the form, falls back to a native submit for anything else the runtime cannot interpret, and returns what it did. */
 export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement | null = null): "marked" | "fallback" | "ignored" {
 	if (err instanceof CommandError && err.status === 400) {
 		clearFormErrors(form);
@@ -84,7 +84,8 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		});
 		return "marked";
 	}
-	if (err instanceof CommandError && err.status > 400 && err.status < 500 && err.status !== 409 && err.formError) {
+	const formSlots = form.querySelectorAll("[data-tc-form-error]").length;
+	if (err instanceof CommandError && err.status > 400 && err.status < 500 && err.status !== 409 && err.formError && formSlots > 0) {
 		clearFormErrors(form);
 		form.setAttribute("data-tc-error", err.formError);
 		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
@@ -93,8 +94,10 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		return "marked";
 	}
 	const status = err instanceof CommandError ? err.status : 0;
-	// 409: the session is gone, so the input goes out natively rather than being lost.
-	if ((status === 0 || status === 409 || status >= 500) && !form.hasAttribute(FALLBACK)) {
+	// A 4xx the runtime cannot read, a 409 (the session is gone) and a server error
+	// all go out natively: the browser renders whatever the server answered, and
+	// the input is not lost.
+	if ((status === 0 || status >= 400) && !form.hasAttribute(FALLBACK)) {
 		form.setAttribute(FALLBACK, "");
 		form.requestSubmit(submitter);
 		return "fallback";
