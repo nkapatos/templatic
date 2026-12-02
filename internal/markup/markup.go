@@ -30,8 +30,7 @@ func EscapeAttr(s string) string {
 	return b.String()
 }
 
-// ValidName reports whether name matches the wire identifier grammar; keep it in
-// sync with live's checkTopic.
+// ValidName reports whether name matches the wire identifier grammar.
 func ValidName(name string) bool {
 	if name == "" {
 		return false

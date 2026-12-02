@@ -69,28 +69,13 @@ func parseBind(value string) (Bind, error) {
 	if !found || field == "" || topic == "" {
 		return Bind{}, fmt.Errorf("bind=%q must be field:topic", value)
 	}
-	if !validTopicName(topic) {
+	if !markup.ValidName(topic) {
 		return Bind{}, fmt.Errorf("bind topic %q must match [A-Za-z0-9_.-]+", topic)
 	}
 	if !validJSONField(field) {
 		return Bind{}, fmt.Errorf("bind field %q must be the props struct's json field name", field)
 	}
 	return Bind{Field: field, Topic: topic}, nil
-}
-
-// validTopicName mirrors the wire identifier grammar; it is a local copy so the pass does not import live.
-func validTopicName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for _, r := range name {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-', r == '.':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func validJSONField(field string) bool {
