@@ -23,11 +23,11 @@ func Of(root, rel string) (string, error) {
 
 // Cache memoises file hashes by path, mtime and size.
 type Cache struct {
-	mu    sync.Mutex
-	entry map[string]entry_
+	mu      sync.Mutex
+	entries map[string]entry
 }
 
-type entry_ struct {
+type entry struct {
 	modUnixNano int64
 	size        int64
 	hash        string
@@ -41,10 +41,10 @@ func (c *Cache) Get(path string) (string, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.entry == nil {
-		c.entry = map[string]entry_{}
+	if c.entries == nil {
+		c.entries = map[string]entry{}
 	}
-	if e, ok := c.entry[path]; ok && e.modUnixNano == info.ModTime().UnixNano() && e.size == info.Size() {
+	if e, ok := c.entries[path]; ok && e.modUnixNano == info.ModTime().UnixNano() && e.size == info.Size() {
 		return e.hash, nil
 	}
 	data, err := os.ReadFile(path)
@@ -53,6 +53,6 @@ func (c *Cache) Get(path string) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])[:10]
-	c.entry[path] = entry_{modUnixNano: info.ModTime().UnixNano(), size: info.Size(), hash: hash}
+	c.entries[path] = entry{modUnixNano: info.ModTime().UnixNano(), size: info.Size(), hash: hash}
 	return hash, nil
 }
