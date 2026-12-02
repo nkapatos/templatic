@@ -280,13 +280,7 @@ func (d *SessionValueDecl[T]) For(s *Session) *Value[T] {
 	if s == nil {
 		panic(fmt.Errorf("live: session value %q needs a session", d.key))
 	}
-	s.cellMu.Lock()
-	existing, ok := s.values[d.key].(*Value[T])
-	s.cellMu.Unlock()
-	if ok {
-		return existing
-	}
-	return SessionValue(s.world, s, d.key, d.initial())
+	return sessionValue(s.world, s, d.key, d.initial)
 }
 
 // Get returns s's value.
