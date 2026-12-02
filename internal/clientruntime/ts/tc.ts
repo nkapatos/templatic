@@ -414,8 +414,8 @@ export function onSessionEnd(fn: (reason: string) => void): Unsubscribe {
 
 /** endSession hands an ended session to the onSessionEnd handlers; false when there is none, so the caller reloads. */
 export function endSession(reason: string): boolean {
-	if (endHandlers.length === 0) return false;
 	liveStopper?.();
+	if (endHandlers.length === 0) return false;
 	for (const fn of [...endHandlers]) {
 		try {
 			fn(reason);

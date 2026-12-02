@@ -77,7 +77,13 @@ export function apply(ev: WireEvent): void {
 			const reason = ev.reason ?? "lost";
 			recordLive("resync", reason);
 			abandonPending();
-			if (!endSession(reason)) location.reload();
+			if (endSession(reason)) return;
+			if (reason === "refused") {
+				// a refusal is not transient: reloading or reconnecting asks again for the same answer
+				console.warn(`tc: live refused; the page stays without a live connection`);
+				return;
+			}
+			location.reload();
 			return;
 		}
 		case "dev":
