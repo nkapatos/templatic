@@ -221,7 +221,7 @@ func TestAppAnswersFormRedirectForTheRuntime(t *testing.T) {
 	h := templatic.App(nil, nil, mux)
 
 	js := httptest.NewRequest("POST", "/room", nil)
-	js.Header.Set(live.FormRequestHeader, "1")
+	js.Header.Set(live.FormHeader, "1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, js)
 	if rec.Code != http.StatusOK || rec.Header().Get(live.RedirectHeader) != "/room/1" {

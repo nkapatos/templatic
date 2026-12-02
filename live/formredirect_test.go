@@ -11,7 +11,7 @@ func TestFormRedirectAnswersHeaderToRuntime(t *testing.T) {
 		http.Redirect(w, r, "/room/1", http.StatusSeeOther)
 	}))
 	req := httptest.NewRequest("POST", "/room", nil)
-	req.Header.Set(FormRequestHeader, "1")
+	req.Header.Set(FormHeader, "1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
@@ -65,7 +65,7 @@ func TestFormRedirectPassesOtherAnswersThrough(t *testing.T) {
 				}
 			}))
 			req := httptest.NewRequest("POST", "/room", nil)
-			req.Header.Set(FormRequestHeader, "1")
+			req.Header.Set(FormHeader, "1")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
 			if rec.Code != c.status || rec.Body.String() != c.body {
