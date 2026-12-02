@@ -1,0 +1,70 @@
+package signup
+
+import (
+	"strings"
+
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card      = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button    = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	field     = "mt-1 rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+	labelText = "flex flex-col text-sm font-medium"
+	errText   = "mt-1 text-sm text-red-700"
+	formClass = "grid max-w-md gap-4"
+)
+
+// signupPage is the form above the live list of taken names; failed is nil
+// on a plain render and ui.Failed after a refused no-JS POST.
+templ signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
+	@page.Layout("Sign up") {
+		<h1 class="text-2xl font-bold">Sign up</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			The form checks each field while you type; the server's
+			<code>Validate</code> and the handler still decide. Try a taken
+			or reserved name: { strings.Join(Reserved, ", ") }.
+		</p>
+		<section class={ card }>
+			@FormIsland(props, failed)
+		</section>
+		<section class={ card }>
+			<h2 class="text-lg font-semibold">Taken names</h2>
+			<p class="mt-2">@ui.Cell(taken)</p>
+		</section>
+	}
+}
+
+// The body is the fallback: the same command as a plain form, which works
+// without JavaScript. The lit element replaces it with a lit-form form.
+//
+//templatic:island tag=signup-form props=FormProps variant=lit
+templ Form(props FormProps, failed ui.Option) {
+	@ui.FormFor(SignUp, "/signup", failed, ui.Class(formClass)) {
+		@ui.FormError(ui.Class(errText))
+		<label class={ labelText }>
+			Username
+			<input class={ field } name="username" value={ ui.FieldValue(ctx, "username", "") } autocomplete="username" { ui.FieldAttrs(ctx, "username")... }/>
+			@ui.FieldError("username", ui.Class(errText))
+		</label>
+		<label class={ labelText }>
+			Email
+			<input class={ field } name="email" type="email" value={ ui.FieldValue(ctx, "email", "") } autocomplete="email" { ui.FieldAttrs(ctx, "email")... }/>
+			@ui.FieldError("email", ui.Class(errText))
+		</label>
+		<label class={ labelText }>
+			Plan
+			<select class={ field } name="plan" { ui.FieldAttrs(ctx, "plan")... }>
+				<option value="">choose…</option>
+				for _, p := range props.Plans {
+					<option value={ p } selected?={ ui.FieldValue(ctx, "plan", "") == p }>{ p }</option>
+				}
+			</select>
+			@ui.FieldError("plan", ui.Class(errText))
+		</label>
+		<p><button class={ button } type="submit">Sign up</button></p>
+	}
+}

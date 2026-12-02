@@ -237,6 +237,9 @@ type Output struct {
 	CSS string
 	// Inputs are the sorted root-relative source files that fed this output.
 	Inputs []string
+	// code: an input wrote into this output or it imports one. Not Bytes > 0:
+	// dev writes a sourcemap comment into an empty file.
+	code bool
 }
 
 // Result is what OnDone hooks receive: everything one bundle produced.

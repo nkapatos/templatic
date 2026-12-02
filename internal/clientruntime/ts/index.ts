@@ -7,7 +7,7 @@ export { cell, on, onReady, onSessionEnd } from "./tc";
 export type { Cell, LiveEvent, LiveRecord, TcEvents, TcState, Unsubscribe } from "./tc";
 export { collection } from "./data";
 export type { Collection, DataOp } from "./data";
-export { CommandError } from "./commands";
+export { CommandError, submitKey } from "./commands";
 export type { IslandContext } from "./context";
 export { defineHook } from "./hooks";
 export type { HookCallbacks, HookContext } from "./hooks";
@@ -22,8 +22,6 @@ export interface SendOptions {
 export function send<R = unknown>(action: string, args?: unknown, opts?: SendOptions): Promise<R | null> {
 	return rawSend(action, args, opts?.once ? { submit: opts.once } : undefined) as Promise<R | null>;
 }
-
-export { submitKey } from "./commands";
 
 /** State returns the runtime's window.tcState() snapshot. */
 export function state(): TcState {

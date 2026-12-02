@@ -79,8 +79,12 @@ func Boot(o BootOptions) templ.Component {
 				return err
 			}
 		}
+		nonce := ""
+		if n := templ.GetNonce(ctx); n != "" {
+			nonce = ` nonce="` + markup.EscapeAttr(n) + `"`
+		}
 		if o.Prefetch {
-			if err := markup.WriteStrings(w, `<script type="speculationrules"`, nonceAttr(ctx), `>{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>`); err != nil {
+			if err := markup.WriteStrings(w, `<script type="speculationrules"`, nonce, `>{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>`); err != nil {
 				return err
 			}
 		}
@@ -97,7 +101,7 @@ func Boot(o BootOptions) templ.Component {
 			bootFile = o.Manifest.Modules["boot"].File
 		}
 		if _, err := fmt.Fprintf(w, `</script><script type="module" src=%q%s async></script>`,
-			templ.EscapeString(assets+"/"+bootFile), nonceAttr(ctx)); err != nil {
+			templ.EscapeString(assets+"/"+bootFile), nonce); err != nil {
 			return err
 		}
 		return nil

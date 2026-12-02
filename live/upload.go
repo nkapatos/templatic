@@ -10,19 +10,18 @@ func (w *World) SessionFor(r *http.Request) *Session {
 	if w == nil || r == nil {
 		return nil
 	}
-	sid := r.Header.Get(SidHeader)
+	return w.sessionByID(r.Header.Get(SidHeader), r)
+}
+
+// sessionByID returns the session sid and records r as its command request, or nil.
+func (w *World) sessionByID(sid string, r *http.Request) *Session {
 	if sid == "" {
 		return nil
 	}
-	return w.sessionByID(sid, r)
-}
-
-// sessionByID returns the live session sid with r recorded as its command request, or nil.
-func (w *World) sessionByID(sid string, r *http.Request) *Session {
 	w.mu.RLock()
 	s, ok := w.sessions[sid]
 	w.mu.RUnlock()
-	if !ok || s.isRetired() {
+	if !ok {
 		return nil
 	}
 	info := w.captureRequest(r, s.params)

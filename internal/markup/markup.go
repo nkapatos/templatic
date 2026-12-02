@@ -9,16 +9,6 @@ import (
 	"strings"
 )
 
-// WriteStrings writes each part to w in order, so callers need not concatenate first.
-func WriteStrings(w io.Writer, parts ...string) error {
-	for _, p := range parts {
-		if _, err := io.WriteString(w, p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // EscapeAttr escapes a value for a double-quoted HTML attribute context.
 func EscapeAttr(s string) string {
 	var b strings.Builder
@@ -90,4 +80,14 @@ func RenderCellValue(v any) string {
 		}
 	}
 	return s
+}
+
+// WriteStrings writes parts to w in order and returns the first error.
+func WriteStrings(w io.Writer, parts ...string) error {
+	for _, p := range parts {
+		if _, err := io.WriteString(w, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }

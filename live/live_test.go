@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -255,22 +256,6 @@ func TestAtDeclaresPushURL(t *testing.T) {
 	}
 }
 
-func TestReplaceAnswersWithAReplacingURL(t *testing.T) {
-	w := NewWorld()
-	w.Command("search", func(*Session, Args) (any, error) { return Replace("/search?q=ke"), nil })
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "rp-sid")
-	defer r.Close()
-	r.discardUntilReady(t)
-	body, _ := io.ReadAll(postCommand(t, ts, "rp-sid", "search", nil).Body)
-	if got := strings.TrimSpace(string(body)); got != `{"url":"/search?q=ke","replace":true}` {
-		t.Fatalf("got %s", got)
-	}
-	if got := sessionOf(w, "rp-sid").URL(); got.RawQuery != "q=ke" {
-		t.Fatalf("Session.URL() must follow Replace, got %v", got)
-	}
-}
-
 func TestAtRejectsNonRelativeURL(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -321,43 +306,24 @@ func TestTopicValidation(t *testing.T) {
 	_ = w
 }
 
-// serveWorld serves w with sessions that use every topic, as if each page showed them all; serveStrict does not.
 func serveWorld(t *testing.T, w *World) *httptest.Server {
-	t.Helper()
-	w.OnConnect(func(s *Session) {
-		s.topicsMu.Lock()
-		s.allTopics = true
-		s.topicsMu.Unlock()
-	})
-	return serveStrict(t, w)
-}
-
-func serveStrict(t *testing.T, w *World) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	w.Mount(mux, "/live")
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	servedWorlds.Store(ts.URL, w)
-	t.Cleanup(func() {
-		servedWorlds.Delete(ts.URL)
-	})
+	t.Cleanup(func() { servedWorlds.Delete(ts.URL) })
 	return ts
 }
 
 var (
 	servedWorlds sync.Map
-	testTokens   sync.Map // tokenKey → the page's newest token
+	testTokens   sync.Map
 )
 
-// tokenKey holds the world itself, not its address, so a later world cannot find another's tokens.
-type tokenKey struct {
-	w   *World
-	sid string
-}
-
 func tokenFor(w *World, sid string) string {
-	key := tokenKey{w, sid}
+	key := fmt.Sprintf("%p/%s", w, sid)
 	if tok, ok := testTokens.Load(key); ok {
 		return tok.(string)
 	}
@@ -370,19 +336,11 @@ func tokenFor(w *World, sid string) string {
 }
 
 type stream struct {
-	body     io.Closer
-	sc       *bufio.Scanner
-	tokenKey any // where the page's newest token is kept, as the client keeps it
+	body io.Closer
+	sc   *bufio.Scanner
 }
 
 func (s *stream) Close() { _ = s.body.Close() }
-
-// latestToken is the newest token the stream has sent so far, or "".
-func (s *stream) latestToken() string {
-	v, _ := testTokens.Load(s.tokenKey)
-	tok, _ := v.(string)
-	return tok
-}
 
 func openStream(t *testing.T, ts *httptest.Server, sid string) *stream {
 	t.Helper()
@@ -420,7 +378,7 @@ func openStreamQuery(t *testing.T, ts *httptest.Server, sid, extra string, heade
 	t.Cleanup(func() { resp.Body.Close() })
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	return &stream{body: resp.Body, sc: sc, tokenKey: tokenKey{wOf, sid}}
+	return &stream{body: resp.Body, sc: sc}
 }
 
 func (s *stream) next(t *testing.T, timeout time.Duration) (string, bool) {
@@ -436,13 +394,7 @@ func (s *stream) next(t *testing.T, timeout time.Duration) (string, bool) {
 			line := s.sc.Text()
 			if line == "" {
 				if len(lines) > 0 {
-					frame := strings.Join(lines, "\n")
-					if tok, ok := tokenOf(frame); ok {
-						testTokens.Store(s.tokenKey, tok)
-						lines = nil
-						continue
-					}
-					ch <- res{frame, true}
+					ch <- res{strings.Join(lines, "\n"), true}
 					return
 				}
 				continue
@@ -491,19 +443,4 @@ func postCommand(t *testing.T, ts *httptest.Server, sid, action string, args jso
 func itoa(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
-}
-
-// tokenOf returns the token a token frame carries.
-func tokenOf(frame string) (string, bool) {
-	_, data, ok := strings.Cut(frame, "data: ")
-	if !ok || !strings.Contains(data, `"kind":"token"`) {
-		return "", false
-	}
-	var v struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal([]byte(data), &v); err != nil {
-		return "", false
-	}
-	return v.Token, true
 }

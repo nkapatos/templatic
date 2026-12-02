@@ -283,7 +283,7 @@ func TestRegionMorphRemountsIslandHostsAtomically(t *testing.T) {
 		t.Fatal("runtime live.ts must pin island hosts out before morphing so hosts remount as units")
 	}
 	// The pin must run before the morph call, or the soft-matched host is mangled.
-	pinIdx := strings.Index(live, `host.replaceWith(mark)`)
+	pinIdx := strings.Index(live, `host.replaceWith(document.createComment("tc-island"))`)
 	morphIdx := strings.Index(live, `Idiomorph.morph(region, html`)
 	if pinIdx == -1 || morphIdx == -1 || pinIdx > morphIdx {
 		t.Fatal("runtime live.ts must pin island hosts out before the morph call")
@@ -802,13 +802,13 @@ func dyn(n string) { live.NewCommand[Add]("todo." + n) }
 	}
 	got := read(t, filepath.Join(dir, ".templatic", "commands.ts"))
 	for _, want := range []string{
-		`import { send as rawSend, type SendOptions } from "templatic";`,
+		`import { send as rawSend } from "templatic";`,
 		"export declare namespace todo {\n\tinterface Add {\n\t\ttext: string;\n\t\ttags: string[];\n\t}\n}",
 		"export declare namespace ui {\n\tinterface Open {\n\t\tid: string;\n\t}\n}",
 		`"todo.add": todo.Add;`,
 		`"todo.open": ui.Open;`,
 		`"todo.reset": Record<string, never>;`,
-		"export function send<K extends CommandName, R = unknown>(name: K, args: Commands[K], opts?: SendOptions): Promise<R | null>",
+		"export function send<K extends CommandName, R = unknown>(name: K, args: Commands[K]): Promise<R | null>",
 		"// note: todo/todo.go:16 (computed name)",
 	} {
 		if !strings.Contains(got, want) {
@@ -1015,21 +1015,5 @@ func TestStubsWithoutIslandsDir(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(opts.Root, "client", "islands", isl.Tag+".ts")); err != nil {
 			t.Error(err)
 		}
-	}
-}
-
-func TestADuplicateIslandTagFailsNamingBothFiles(t *testing.T) {
-	opts := testAppOpts(t)
-	card := filepath.Join(opts.Root, "widgets", "card.templ")
-	src := strings.Replace(read(t, card), "templ UserCard(", "templ UserCard2(", 1)
-	if err := os.WriteFile(filepath.Join(opts.Root, "widgets", "card2.templ"), []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err := Run(opts)
-	if err == nil || !strings.Contains(err.Error(), `island tag "user-card" is declared twice: widgets/card.templ (UserCard) and widgets/card2.templ (UserCard2)`) {
-		t.Fatalf("got %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(opts.Root, "widgets", "card2_templ.go")); err == nil {
-		t.Fatal("the second file must not have been written")
 	}
 }

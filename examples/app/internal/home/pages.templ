@@ -1,0 +1,173 @@
+package home
+
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card     = "mt-8 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button   = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	button2  = "rounded-md border border-indigo-600 px-4 py-2 font-semibold text-indigo-700 dark:text-indigo-300"
+	linkText = "text-indigo-700 underline dark:text-indigo-300"
+)
+
+// homePage shows the tank, the count and the tip card; failed is nil on a
+// plain render and ui.Failed after a refused no-JS Add.
+templ homePage(st *state, tip int, failed ui.Option) {
+	@page.Layout("Home") {
+		<h1 class="text-3xl font-bold tracking-tight">templatic</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			Server-rendered pages kept live. Every value below is shared by every open page.
+		</p>
+		<section class={ card }>
+			<h2 class="text-xl font-semibold">One shared tank</h2>
+			<p class="mt-1 text-slate-600 dark:text-slate-300">The server drains it by one every second. Anyone can fill it.</p>
+			<p class="mt-3 text-5xl font-semibold tabular-nums">
+				// Text: the runtime replaces the span's text on every change.
+				@ui.Cell(st.tank)
+				<span class="ml-1 text-xl font-normal text-slate-500">/ { strconv.Itoa(Capacity) }</span>
+			</p>
+			// Attribute: the same value drives the meter's value attribute.
+			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } { ui.CellAttr(st.tank, "value")... }></meter>
+			// Each button is a one-button form with a fixed input, so a press works without JavaScript too.
+			<div class="mt-4 flex gap-2">
+				@ui.PostButton(Fill, FillIn{Amount: 10}, "/tank/fill", ui.Class(button)) {
+					Fill 10
+				}
+				@ui.PostButton(Fill, FillIn{Amount: 50}, "/tank/fill", ui.Class(button)) {
+					Fill 50
+				}
+				@ui.PostButton(Empty, struct{}{}, "/tank/empty", ui.Class(button2)) {
+					Empty
+				}
+			</div>
+		</section>
+		<section class={ card }>
+			<h2 class="text-xl font-semibold">A count with a goal</h2>
+			<p class="mt-3 text-lg">
+				Count:
+				<strong class="font-mono text-4xl text-indigo-600 dark:text-indigo-300">
+					@ui.Cell(st.count)
+				</strong>
+			</p>
+			<div class="mt-3">
+				@st.level
+			</div>
+			@ui.FormFor(Add, "/count/add", failed, ui.Class("mt-4 flex items-end gap-3")) {
+				<label class="flex flex-col text-sm font-medium">
+					Step
+					<input
+						name="n"
+						type="number"
+						value={ ui.FieldValue(ctx, "n", "1") }
+						class="mt-1 w-28 rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+						{ ui.FieldAttrs(ctx, "n")... }
+					/>
+					@ui.FieldError("n", ui.Class("mt-1 text-red-700"))
+				</label>
+				<button type="submit" class={ button }>Add</button>
+			}
+		</section>
+		// Without JS the link opens the help page; with JS the hook opens
+		// the same content as a modal dialog.
+		<p class="mt-8"><a class={ linkText } href="/help" { ui.Hook("dialog", DialogArgs{ID: "help-dialog"})... }>Open help</a></p>
+		// Render paints the region marker with the tip inside.
+		@TipCardRegion.Render(tip)
+		// No padding on the dialog itself: a click with the dialog as its
+		// target is on the backdrop.
+		<dialog id="help-dialog" aria-labelledby="help-title" class="m-auto max-w-lg rounded-lg border border-slate-200 bg-white p-0 text-slate-900 backdrop:bg-black/40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+			<div class="px-6 py-4">
+				<h2 id="help-title" class="text-xl font-semibold">Help</h2>
+				@helpBody()
+				<form method="dialog" class="mt-4">
+					<button class={ button2 }>Close</button>
+				</form>
+			</div>
+		</dialog>
+	}
+}
+
+// level is the count region's markup: the green badge is rendered only
+// once the count reaches Goal, so a page loaded below it gets its classes
+// by a swap.
+templ level(n int) {
+	if n >= Goal {
+		<p class="inline-block rounded-full bg-emerald-600 px-3 py-1 text-sm font-semibold text-white ring-4 ring-emerald-200">
+			Goal reached
+		</p>
+	} else {
+		<p class="inline-block rounded-full bg-slate-200 px-3 py-1 text-sm text-slate-700">
+			{ strconv.Itoa(Goal-n) } to go
+		</p>
+	}
+}
+
+// helpPage is the help dialog's content as a page, for a browser without JS.
+templ helpPage() {
+	@page.Layout("Help") {
+		<h1 class="text-2xl font-bold">Help</h1>
+		@helpBody()
+		<p class="mt-4"><a class={ linkText } href="/">Back home</a></p>
+	}
+}
+
+templ helpBody() {
+	<ul class="mt-2 list-disc space-y-1 pl-5">
+		<li><strong>Menu</strong>: click it, press Escape or click outside to close.</li>
+		<li><strong>Theme</strong>: the choice is a cookie; the server reads it before the page paints.</li>
+		<li><strong>Help dialog</strong>: Escape, the Close button or a click on the backdrop closes it.</li>
+	</ul>
+}
+
+// TipCard is tip n's card. The id differs per tip, so a swap inserts a new
+// card instead of morphing the old one: the menu hook mounts on it.
+//templatic:region topic-of=tipTopic
+templ TipCard(n int) {
+	<article class={ card } id={ "tip-" + strconv.Itoa(n) }>
+		<header class="flex items-center justify-between">
+			<h2 class="text-lg font-semibold">{ tips[n].Title }</h2>
+			<details class="relative" { ui.Hook("menu", nil)... }>
+				<summary class={ page.SummaryClass }>More</summary>
+				<ul class={ page.MenuClass + " right-0" }>
+					<li><a class={ page.MenuItemClass } href={ templ.SafeURL(tipURL(n)) }>Link to this tip</a></li>
+					<li><a class={ page.MenuItemClass } href="/help">Help</a></li>
+				</ul>
+			</details>
+		</header>
+		<p class="mt-2">{ tips[n].Body }</p>
+		@ui.Link(ShowTip, TipIn{N: next(n)}, tipURL(next(n)), ui.Class("mt-3 inline-block "+linkText)) {
+			Next tip
+		}
+	</article>
+}
+
+// Static is the home page with no live state: plain templ and the
+// bundle's hashed CSS and images.
+templ Static() {
+	@page.StaticLayout("Home") {
+		<h1 class="text-3xl font-bold tracking-tight">Plain pages</h1>
+		<p class="mt-2">
+			Every page here is a templ component rendered by a plain
+			<code>net/http</code> handler. templatic adds one thing: the
+			bundled, fingerprinted CSS and images, linked from the manifest.
+		</p>
+		<figure class="mt-6">
+			// Asset resolves a bundled file by its source path to its hashed URL.
+			<img class="w-32" src={ templatic.Asset(ctx, "client/logo.svg") } alt="The logo, served from the bundle"/>
+			<figcaption class="mt-2 text-sm text-slate-500">This image's URL carries its content hash.</figcaption>
+		</figure>
+	}
+}
+
+// About is the second page with no live state.
+templ About() {
+	@page.StaticLayout("About") {
+		<h1 class="text-2xl font-bold">About</h1>
+		<p class="mt-2">A hashed file never changes, so it is cached for a year. A deploy that changes it gets a new name.</p>
+	}
+}

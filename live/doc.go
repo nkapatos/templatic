@@ -27,17 +27,17 @@
 //
 // A [Cell] is a typed, versioned value shared by every session. [NewCell]
 // declares it; [Cell.Set] and [Cell.Update] store a new value and publish
-// it to the sessions whose page uses it. A [CellFamily] is a keyed set of such cells
-// under one topic prefix, for one cell per entity.
+// it to the sessions whose page uses it. A [CellFamily] is a keyed set of
+// such cells under one topic prefix, for one cell per entity.
 //
-// A page uses a cell or region when its markup shows it, one of its islands
-// binds it, or client code reads it with cell(); the page lists them when
-// its stream connects, and markup that arrives later adds its own. Nothing
-// else reaches the page. A cell is published whole: each change sends the
-// entire value to each page that uses it. That suits small values, such as a
-// count, a status or a short list. A dataset that changes item by item
-// belongs in a [Collection], whose changes cost the changed items and reach
-// only the pages that show it.
+// A cell is published whole: each change sends the entire value to the
+// sessions whose page uses the cell, and a new stream starts with the world
+// cells its page uses. A page uses a cell when its markup shows it, an island
+// binds it or its script reads it. A page lists what it uses when its stream
+// connects, and markup that arrives later adds its own. That suits small
+// values, such as a count, a status or a short list. A dataset that changes
+// item by item belongs in a [Collection], whose changes cost the changed items
+// and reach only the pages that show it.
 //
 // A [Region] is a server-rendered fragment. [World.Region] declares it with a
 // render function, and [World.Redraw] re-renders it and pushes the markup to
@@ -68,8 +68,8 @@
 //   - [DeclareSessionCell] is a cell published only to its session. A
 //     page token can seed its first value with [SessionCellDecl.Seed].
 //   - [DeclareSessionRegion] is a region rendered from a per-session view
-//     model, pushed with [SessionRegion.Swap] or to all sessions with
-//     [SessionRegion.Refresh].
+//     model, pushed with [SessionRegion.Swap] or to the sessions whose page
+//     shows it with [SessionRegion.Refresh].
 //   - [DeclareSessionValue] is a server-only value that is never published.
 //
 // [World.OnConnect], [World.OnResume] and [World.OnDisconnect] register
@@ -106,16 +106,13 @@
 // is [World.Command] with a [CommandHandler]; [Handle] adapts a typed
 // function to it.
 //
-// A form's command is served at the form's own action URL, with and without
-// JavaScript, by one function: [Command.Form] returns the
-// [net/http.Handler]. It decodes the fields and runs the function with the
-// request and, when the page has one, its live session. With JavaScript the
-// runtime posts the form there with [FormHeader] and the session id
-// ([SidHeader]) and gets 204 or the error; without JavaScript the browser is
-// sent 303 to the URL the function returns, and errors go to a callback that
-// usually renders the page again, where ui.Failed shows them. A repeated
-// submission with the same submission id ([World.SubmitID]) is answered with
-// the first outcome and does not run again.
+// [Command.Form] returns an [net/http.Handler] that serves the command at the
+// form's own action URL, with and without JavaScript. It decodes the fields,
+// runs the function and answers [At] or [Redirect] (303 without JavaScript).
+// Without JavaScript every error goes to a callback that usually renders the
+// page again, where ui.Failed shows input errors; [HTTPStatus] gives its
+// status. A repeated submission with the same submission id ([World.SubmitID])
+// is answered with the first outcome and does not run again.
 //
 // # Input and validation
 //
@@ -126,8 +123,9 @@
 // [errors.Join]; [InputErrors] lists the ones in an error. The client gets a
 // 400 response naming each field. Other handler errors may use [Status] or
 // [NotFound] to choose an HTTP status. [DecodeForm] and [Command.Decode]
-// decode and validate a form POST by hand. [World.SessionFor] finds the
-// session a runtime POST names and [WriteInvalid] answers a refused field.
+// decode and validate a form POST by hand. A handler that
+// reads a form POST itself finds the page's session with [World.SessionFor]
+// and answers a refused field with [WriteInvalid].
 //
 // # Page tokens
 //
@@ -146,21 +144,29 @@
 //
 // The stream carries events of the kinds KindCell, KindSwap, KindOps,
 // KindReset, KindReady, KindResync, KindToken and KindDev. Cell events carry
-// a value and swap events markup; ops and reset events carry a collection's
-// changes or its whole set at a version, as markup or as JSON items. Bursts
-// of publishes are coalesced into one flush. Cells and swaps are latest-wins
-// per topic: a page never receives one older than the last it got (a swap's
-// age is when its state was read), and a slow page holds one pending value
-// per topic, not one per write.
+// a value and swap events markup; ops and reset events carry a collection's changes or
+// its whole set at a version, as markup or as JSON items. Bursts of publishes
+// are coalesced into one flush. Cells and swaps are latest-wins per topic: a
+// page is never sent one older than the last it got, and a slow page holds one
+// pending value per topic, not one per write. A swap is ordered from when
+// [World.Swap] or [World.Redraw] is called; [SessionRegion.Refresh] orders it
+// before calling model. A session that loses its connection keeps its place
+// for the resume grace; a client that reconnects too late, whose session the
+// server no longer holds, or that cannot keep up receives a resync event
+// instead of incremental updates.
 //
-// A session that loses its connection keeps its place for the resume grace.
-// Each attach sends the page a fresh token (KindToken) for its next
-// reconnect. A client that reconnects too late, whose session the server no
-// longer holds, that cannot keep up, or whose session the app ended
-// ([WithAdmit], [World.EndSessions], [WithMaxSessionAge]) receives a resync
-// event with the reason ([ReasonLost] and the other Reason constants) instead
-// of incremental updates. [World.Dev] sends a development notice to every
-// session and is for the dev loop only.
+// A resync carries a reason: [ReasonLost], [ReasonOverflow], or one of the
+// reasons for a session the app ended, [ReasonRefused] ([WithAdmit]),
+// [ReasonRevoked] ([World.EndSessions]) and [ReasonMaxAge]
+// ([WithMaxSessionAge]).
+//
+// Each attach and every half token TTL the stream sends a KindToken event
+// with a fresh token, so a connected page always holds one that has not
+// expired. A token expires: it no longer reattaches a session. A reattach takes
+// only the newest or the previous token, and a page token creates its session
+// once, so a token seen in a URL soon stops working and an ended session
+// cannot be recreated from it. [World.Dev] sends a development notice to
+// every session and is for the dev loop only.
 //
 // Test code can drive a world without a network using
 // [github.com/nkapatos/templatic/live/livetest].

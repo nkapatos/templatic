@@ -1,0 +1,34 @@
+package ticker
+
+import (
+	"github.com/nkapatos/templatic/ui"
+
+	"examples/app/internal/page"
+)
+
+const (
+	muted = "text-sm text-slate-500 tabular-nums dark:text-slate-400"
+	// row colors follow data-dir, which follows the direction cell.
+	row = "group flex justify-between rounded border border-slate-200 px-2 py-0.5 tabular-nums dark:border-slate-700 " +
+		"data-[dir=up]:bg-green-50 data-[dir=up]:text-green-800 dark:data-[dir=up]:bg-green-950 dark:data-[dir=up]:text-green-300 " +
+		"data-[dir=down]:bg-red-50 data-[dir=down]:text-red-800 dark:data-[dir=down]:bg-red-950 dark:data-[dir=down]:text-red-300"
+	price = "group-data-[dir=up]:after:content-['_▲'] group-data-[dir=down]:after:content-['_▼']"
+)
+
+// tickerPage is the board: every price and direction is its own cell.
+templ tickerPage(b *board) {
+	@page.Layout("Ticker") {
+		<h1 class="text-2xl font-bold">Ticker</h1>
+		<p class={ "mt-1", muted }>As of @ui.Cell(b.asOf)</p>
+		<ol class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-1">
+			for _, sym := range b.symbols {
+				<li class={ row } { ui.CellAttr(b.dir.Get(sym), "data-dir")... }>
+					<span class="font-semibold">{ sym }</span>
+					<span class={ price }>
+						@ui.Cell(b.price.Get(sym))
+					</span>
+				</li>
+			}
+		</ol>
+	}
+}

@@ -26,11 +26,11 @@ export function connect(): EventSource {
 		throw new Error("tc: live disabled: the page has no token; pass world.PageToken(r) as templatic.BootOptions.Token");
 	}
 	let torn = false;
+	let stopped = false;
 	let awaitingFirstFrame = false;
 	let delay = BASE_DELAY_MS;
 	let current: EventSource | undefined;
 	let retry: ReturnType<typeof setTimeout> | undefined;
-	let stopped = false; // the session ended and the app handles it: never reconnect
 
 	// drop closes the stream and records the outage once, however many drops it spans
 	const drop = (): void => {

@@ -5,8 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
+	"reflect"
 
 	"github.com/a-h/templ"
 
@@ -113,35 +112,32 @@ func ActionLink(name string, args any, href string, opts ...LinkOption) templ.Co
 	})
 }
 
-// PostTo makes a Button a one-button form that POSTs its input to action, where cmd.Form serves it with and
-// without JavaScript.
-func PostTo(action string) Option {
-	return func(c *elemConfig) { c.postTo = action }
+// Button renders a trigger button that raises cmd with in.
+func Button[In any](cmd *live.Command[In], in In, opts ...Option) templ.Component {
+	return Action(cmd.Name(), in, opts...)
 }
 
-// Button renders a trigger button that raises cmd with in; with PostTo it is a one-button form that POSTs in to
-// the action URL, with and without JavaScript. It panics when PostTo is given and In has a field no form can fill.
-func Button[In any](cmd *live.Command[In], in In, opts ...Option) templ.Component {
-	cfg := buildConfig(opts)
-	if cfg.postTo == "" {
-		return Action(cmd.Name(), in, opts...)
-	}
+// PostButton renders a one-button form that POSTs in to action, where cmd.Form serves it with and without
+// JavaScript; it panics when in cannot be encoded as a form.
+func PostButton[In any](cmd *live.Command[In], in In, action string, opts ...Option) templ.Component {
 	fields, err := form.Encode(in)
 	if err != nil {
-		panic("templatic: ui.Button(" + cmd.Name() + ") with PostTo: " + err.Error())
+		panic("templatic: ui.PostButton(" + cmd.Name() + "): " + err.Error())
 	}
-	names := slices.Sorted(maps.Keys(fields))
+	names := form.Names(reflect.TypeFor[In]())
+	cfg := buildConfig(opts)
+	f := Form(cmd.Name(), action) // checks name and action now, not at render
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		label := templ.GetChildren(ctx) // the caller's content, before the form replaces the children
-		button := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		children := templ.GetChildren(ctx)
+		inner := templ.ComponentFunc(func(ictx context.Context, w io.Writer) error {
 			for _, name := range names {
-				for _, v := range fields[name] {
-					if err := markup.WriteStrings(w, `<input type="hidden" name="`, markup.EscapeAttr(name), `" value="`, markup.EscapeAttr(v), `">`); err != nil {
+				for _, val := range fields[name] {
+					if err := markup.WriteStrings(w, `<input type="hidden" name="`, markup.EscapeAttr(name),
+						`" value="`, markup.EscapeAttr(val), `">`); err != nil {
 						return err
 					}
 				}
 			}
-			// the options style the button; the form is bare
 			if _, err := io.WriteString(w, `<button type="submit"`); err != nil {
 				return err
 			}
@@ -151,15 +147,15 @@ func Button[In any](cmd *live.Command[In], in In, opts ...Option) templ.Componen
 			if _, err := io.WriteString(w, `>`); err != nil {
 				return err
 			}
-			if label != nil {
-				if err := label.Render(templ.ClearChildren(ctx), w); err != nil {
+			if children != nil {
+				if err := children.Render(templ.ClearChildren(ictx), w); err != nil {
 					return err
 				}
 			}
 			_, err := io.WriteString(w, `</button>`)
 			return err
 		})
-		return Form(cmd.Name(), cfg.postTo).Render(templ.WithChildren(ctx, button), w)
+		return f.Render(templ.WithChildren(ctx, inner), w)
 	})
 }
 

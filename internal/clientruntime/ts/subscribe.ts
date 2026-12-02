@@ -3,35 +3,62 @@ import { isReady, onReady, readConfig, sessionID } from "./tc";
 // Topics this connection is subscribed to; a new connection starts from what the page holds.
 const subscribed = new Set<string>();
 
-// Each source reports topics the page holds, at their versions (-1: no known version): collections, cells, regions.
+// Each form reports the topics the page holds (collections, cells and regions) at their versions (-1: none known).
 const sources: Array<() => Map<string, number>> = [];
+const collectionSources: Array<() => Map<string, number>> = [];
 
-/** holdsFrom adds a source of the topics the page holds and their versions. */
-export function holdsFrom(fn: () => Map<string, number>): void {
-	sources.push(fn);
+// The stream's URL has room for about this many bytes of c=; the topics left out are subscribed after ready.
+const MAX_HELD_BYTES = 4096;
+
+/** holdsFrom adds a source of the topics the page holds and their versions; collections lead in the stream's c=. */
+export function holdsFrom(fn: () => Map<string, number>, collections = false): void {
+	(collections ? collectionSources : sources).push(fn);
 }
 
-function held(): Map<string, number> {
-	const out = new Map<string, number>();
-	for (const fn of sources) {
+function mergeInto(out: Map<string, number>, list: Array<() => Map<string, number>>): void {
+	for (const fn of list) {
 		for (const [topic, v] of fn()) {
 			const prev = out.get(topic);
-			// a known version beats -1: an island's bind can name a collection the page holds at a version
-			out.set(topic, prev === undefined || prev < 0 ? v : v < 0 ? prev : Math.min(prev, v));
+			if (prev === undefined || prev < 0) out.set(topic, v);
+			else if (v >= 0) out.set(topic, Math.min(prev, v));
 		}
 	}
+}
+
+// Collection topics come first, so the c= cap leaves out cells and regions before collections.
+function held(): Map<string, number> {
+	const out = new Map<string, number>();
+	mergeInto(out, collectionSources);
+	mergeInto(out, sources);
 	return out;
 }
+
+let leftOut = false;
 
 /** heldParam returns the c= value a new stream carries (topic:ver pairs) and marks those topics subscribed. */
 export function heldParam(): string {
 	subscribed.clear();
 	const pairs: string[] = [];
+	let size = 0;
+	leftOut = false;
 	for (const [topic, v] of held()) {
+		const pair = v < 0 ? topic : `${topic}:${v}`;
+		// +3 for the encoded comma
+		const cost = encodeURIComponent(pair).length + 3;
+		if (size + cost > MAX_HELD_BYTES) {
+			leftOut = true;
+			continue;
+		}
+		size += cost;
 		subscribed.add(topic);
-		pairs.push(v < 0 ? topic : `${topic}:${v}`);
+		pairs.push(pair);
 	}
 	return pairs.join(",");
+}
+
+/** resubscribeLeftOut subscribes the topics the last stream's c= had no room for; call it when a stream is ready. */
+export function resubscribeLeftOut(): void {
+	if (leftOut) subscribeMissing(held());
 }
 
 let recheckOnReady = false;

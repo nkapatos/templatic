@@ -75,7 +75,7 @@ describe("resume", () => {
 	test("the stream URL carries the collections the page shows, at the versions it holds", async () => {
 		document.body.insertAdjacentHTML("beforeend", `<ol data-tc-collection="feed" data-tc-ver="7"></ol><ol data-tc-collection="feed" data-tc-ver="5"></ol><ul data-tc-collection="fresh"></ul>`);
 		const first = connected();
-		expect(new URL(first.url, "http://x").searchParams.get("c")).toBe("drops.list:1,feed:5,fresh,note.open,panel");
+		expect(new URL(first.url, "http://x").searchParams.get("c")).toBe("drops.list:1,feed:5,fresh");
 		first.open();
 		first.frame({ kind: "ready" });
 		document.querySelector('[data-tc-collection="drops.list"]')!.setAttribute("data-tc-ver", "3");
@@ -258,55 +258,5 @@ describe("backoff", () => {
 
 		vi.mocked(Math.random).mockReturnValue(0);
 		await reconnectsAfter(es, 1000);
-	});
-});
-
-describe("session end", () => {
-	test("a token frame is the token the next reconnect proves the session with", async () => {
-		const first = connected();
-		first.open();
-		first.frame({ kind: "token", token: "next.tok" });
-		first.frame({ kind: "ready" });
-		const es = await tear(first);
-		expect(es.url).toContain("t=next.tok");
-		expect(es.url).not.toContain(encodeURIComponent(TOKEN));
-	});
-
-	test("the resync event carries the reason; without a handler the page reloads", () => {
-		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
-		const reasons: string[] = [];
-		tc.on("resync", (d) => reasons.push(d.reason));
-		const es = connected();
-		es.open();
-		es.frame({ kind: "resync", reason: "revoked" });
-		expect(reasons).toEqual(["revoked"]);
-		expect(reload).toHaveBeenCalledTimes(1);
-	});
-
-	test("with onSessionEnd the page keeps its DOM, gets the reason and never reconnects", async () => {
-		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
-		const ended: string[] = [];
-		tc.onSessionEnd((reason) => ended.push(reason));
-		const es = connected();
-		es.open();
-		es.frame({ kind: "ready" });
-		const n = FakeEventSource.instances.length;
-		es.frame({ kind: "resync", reason: "max-age" });
-		expect(ended).toEqual(["max-age"]);
-		expect(reload).not.toHaveBeenCalled();
-		expect(es.closed).toBe(true);
-		window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-		await vi.advanceTimersByTimeAsync(20000);
-		expect(FakeEventSource.instances).toHaveLength(n);
-	});
-});
-
-describe("topics the page uses", () => {
-	test("the stream URL lists the cells, attribute cells, regions, island binds and cell() reads of the page", () => {
-		document.body.insertAdjacentHTML("beforeend", `<a data-tc-a data-tc-a-class="theme"></a><x-chart data-tc-island="x-chart"></x-chart>`);
-		tc.registerBinds({ version: 2, modules: {}, binds: { "x-chart": [{ topic: "traffic.series", field: "points" }] } } as never);
-		tc.cell("clock");
-		const c = new URL(connected().url, "http://x").searchParams.get("c")!.split(",");
-		for (const topic of ["note.open", "panel", "theme", "traffic.series", "clock"]) expect(c).toContain(topic);
 	});
 });

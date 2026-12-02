@@ -103,7 +103,7 @@ const stores = new Map<string, Store>();
 // collection() subscribers whose topic no bound island has seeded yet
 const waiting = new Map<Listener, { topic: string; attach: (s: Store) => void }>();
 
-holdsFrom(() => new Map([...stores].map(([topic, s]) => [topic, s.ver])));
+holdsFrom(() => new Map([...stores].map(([topic, s]) => [topic, s.ver])), true);
 
 /** isSnapshot reports whether v is a live.Snapshot's wire form. */
 export function isSnapshot(v: unknown): v is SnapshotWire {

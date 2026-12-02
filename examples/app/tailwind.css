@@ -1,0 +1,29 @@
+/* source(none): only the @source globs below are scanned. */
+@import "tailwindcss" source(none);
+@source "./internal/**/*.{templ,go}";
+@source "./client/**/*.ts";
+
+/* The theme is a data attribute on <html>, painted by the server from the
+   cookie; the theme hook changes it in place. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@layer base {
+	:root[data-theme="dark"] {
+		color-scheme: dark;
+	}
+	/* Relative to client/tailwind.out.css: the bundle hashes logo.svg. */
+	.brand::before {
+		content: "";
+		width: 1.5rem;
+		height: 1.5rem;
+		background: url(./logo.svg) center / contain no-repeat;
+	}
+	place-map {
+		display: block;
+	}
+	form[data-tc-error]::after {
+		content: attr(data-tc-error);
+		display: block;
+		color: var(--color-red-700);
+	}
+}

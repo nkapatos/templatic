@@ -12,9 +12,8 @@ templ Home(count *live.Cell[int], failed ui.Option) {
 		<h1>{{.Name}}</h1>
 		// A cell binding: every open page updates in place when it changes.
 		<p>Count: <strong>@ui.Cell(count)</strong></p>
-		// One command, two transports: with JS the runtime sends the
-		// fields to Add; without JS the browser POSTs them to /add. Both
-		// decode into AddIn the same way.
+		// The form POSTs to /add, where Add.Form takes it with and without
+		// JS: the fields decode into AddIn the same way.
 		@ui.FormFor(Add, "/add", failed) {
 			<label>
 				Step

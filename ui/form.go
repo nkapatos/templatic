@@ -7,9 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
-	"strconv"
 	"strings"
-	"sync/atomic"
+	"unicode"
 
 	"github.com/a-h/templ"
 
@@ -24,33 +23,36 @@ import (
 //
 // Deprecated: use FormFor.
 func Form(name string, action string, opts ...FormOption) templ.Component {
+	return renderForm(name, action, buildConfig(opts))
+}
+
+func renderForm(name, action string, cfg elemConfig) templ.Component {
 	if !markup.ValidName(name) {
 		panic("templatic: form command must match [A-Za-z0-9_.-]+: " + name)
 	}
 	if action == "" {
 		panic("templatic: form needs a no-JS fallback action URL")
 	}
-	cfg := buildConfig(opts)
+	if cfg.swaps != "" && !markup.ValidName(cfg.swaps) {
+		panic("templatic: swap target must match [A-Za-z0-9_.-]+: " + cfg.swaps)
+	}
 	extra := ""
 	if cfg.multipart {
 		extra = ` enctype="multipart/form-data" data-tc-multipart`
 	}
-	if cfg.swaps != "" {
-		if !markup.ValidName(cfg.swaps) {
-			panic("templatic: swap target must match [A-Za-z0-9_.-]+: " + cfg.swaps)
-		}
-		// where the page lacks the region, the runtime lets the browser post natively
-		extra += ` data-tc-swaps="` + cfg.swaps + `"`
-	}
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if cfg.failed != nil {
-			ctx = context.WithValue(ctx, failedKey{}, cfg.failed)
+			ctx = context.WithValue(ctx, failedKey{}, failedRender{form: cfg.failed, cmd: name})
 		}
-		ctx = context.WithValue(ctx, formKey{}, formSeq.Add(1))
 		if _, err := fmt.Fprintf(w,
 			`<form method="POST" action=%q data-tc-form=%q%s`,
 			templ.EscapeString(action), name, extra); err != nil {
 			return err
+		}
+		if cfg.swaps != "" {
+			if _, err := fmt.Fprintf(w, ` data-tc-swaps=%q`, cfg.swaps); err != nil {
+				return err
+			}
 		}
 		if err := cfg.writeExtras(w); err != nil {
 			return err
@@ -82,18 +84,17 @@ type FormOption = Option
 // Multipart makes a FormFor form post multipart/form-data, for file fields.
 func Multipart() FormOption { return func(c *elemConfig) { c.multipart = true } }
 
-// FormFor renders a form for cmd that POSTs to action, where cmd.Form serves
-// it with and without JavaScript; where the page lacks the region cmd
-// swaps, the browser posts natively. It panics when In has a field no form
-// can fill.
+// FormFor renders a form that POSTs to action, where cmd.Form serves it with and
+// without JavaScript. It panics when In has a field no form can fill.
 func FormFor[In any](cmd *live.Command[In], action string, opts ...Option) templ.Component {
 	if err := form.Check(reflect.TypeFor[In]()); err != nil {
 		panic("templatic: ui.FormFor(" + cmd.Name() + "): " + err.Error())
 	}
-	if t := cmd.SwapTopic(); t != "" {
-		opts = append([]Option{Swaps(t)}, opts...)
+	cfg := buildConfig(opts)
+	if cfg.swaps == "" {
+		cfg.swaps = cmd.SwapTopic()
 	}
-	return Form(cmd.Name(), action, opts...)
+	return renderForm(cmd.Name(), action, cfg)
 }
 
 // failedForm is a refused submission: what was sent and why.
@@ -105,24 +106,21 @@ type failedForm struct {
 
 type failedKey struct{}
 
-// formKey holds the form render's number, which prefixes its error slots' ids so two forms never share one.
-type formKey struct{}
+// failedRender is what a Form puts in the context of its children: the
+// refused submission and the form's command, which names the error slots.
+type failedRender struct {
+	form *failedForm
+	cmd  string
+}
 
-var formSeq atomic.Uint64
-
-// slotID is the id of field name's error slot in the form ctx renders, or "" outside a form.
-func slotID(ctx context.Context, name string) string {
-	n, ok := ctx.Value(formKey{}).(uint64)
-	if !ok {
-		return ""
-	}
-	clean := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			return r
+// slotID is the id of field's error slot in the form of command cmd.
+func slotID(cmd, field string) string {
+	return "tc-" + cmd + "-" + strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return '_'
 		}
-		return '_'
-	}, name)
-	return "tc-f" + strconv.FormatUint(n, 10) + "-" + clean
+		return r
+	}, field)
 }
 
 // Failed re-renders a form after a refused no-JS POST with the errors from
@@ -152,19 +150,13 @@ func Failed(r *http.Request, err error) Option {
 func FieldError(name string, opts ...Option) templ.Component {
 	cfg := buildConfig(opts)
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		msg := ""
-		if f, ok := ctx.Value(failedKey{}).(*failedForm); ok {
-			msg = f.fields[name]
-		}
-		if _, err := io.WriteString(w, `<span`); err != nil {
-			return err
-		}
-		if id := slotID(ctx, name); id != "" {
-			if err := markup.WriteStrings(w, ` id="`, id, `"`); err != nil {
-				return err
+		msg, id := "", ""
+		if fr, ok := ctx.Value(failedKey{}).(failedRender); ok {
+			if msg = fr.form.fields[name]; msg != "" {
+				id = ` id="` + templ.EscapeString(slotID(fr.cmd, name)) + `"`
 			}
 		}
-		if err := markup.WriteStrings(w, ` data-tc-field-error="`, templ.EscapeString(name), `" aria-live="polite"`); err != nil {
+		if err := markup.WriteStrings(w, `<span`, id, ` data-tc-field-error="`, templ.EscapeString(name), `" aria-live="polite"`); err != nil {
 			return err
 		}
 		if err := cfg.writeExtras(w); err != nil {
@@ -172,6 +164,16 @@ func FieldError(name string, opts ...Option) templ.Component {
 		}
 		return markup.WriteStrings(w, `>`, templ.EscapeString(msg), `</span>`)
 	})
+}
+
+// FieldAttrs returns the attributes field name's input takes after Failed refused it (aria-invalid, aria-describedby naming its FieldError), as the runtime sets them with JavaScript; otherwise none.
+func FieldAttrs(ctx context.Context, name string) templ.Attributes {
+	if fr, ok := ctx.Value(failedKey{}).(failedRender); ok && fr.form.fields[name] != "" {
+		id := slotID(fr.cmd, name)
+		// data-tc-described lets the runtime clear the link (internal/clientruntime/ts/forms.ts).
+		return templ.Attributes{"aria-invalid": "true", "aria-describedby": id, "data-tc-described": id}
+	}
+	return templ.Attributes{}
 }
 
 // FormError renders the error slot for errors that name no field. Class and Attrs style it.
@@ -179,10 +181,10 @@ func FormError(opts ...Option) templ.Component {
 	cfg := buildConfig(opts)
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		msg := ""
-		if f, ok := ctx.Value(failedKey{}).(*failedForm); ok {
-			msg = f.message
+		if fr, ok := ctx.Value(failedKey{}).(failedRender); ok {
+			msg = fr.form.message
 		}
-		if _, err := io.WriteString(w, `<span data-tc-form-error aria-live="polite"`); err != nil {
+		if err := markup.WriteStrings(w, `<span data-tc-form-error aria-live="polite"`); err != nil {
 			return err
 		}
 		if err := cfg.writeExtras(w); err != nil {
@@ -192,26 +194,10 @@ func FormError(opts ...Option) templ.Component {
 	})
 }
 
-// FieldAttrs returns the attributes field name's input takes after Failed refused it: aria-invalid and
-// aria-describedby naming its FieldError, as the runtime sets them with JavaScript. Otherwise it is empty.
-func FieldAttrs(ctx context.Context, name string) templ.Attributes {
-	f, ok := ctx.Value(failedKey{}).(*failedForm)
-	if !ok || f.fields[name] == "" {
-		return templ.Attributes{}
-	}
-	attrs := templ.Attributes{"aria-invalid": "true"}
-	if id := slotID(ctx, name); id != "" {
-		// data-tc-described lets the runtime clear the link once the field passes
-		attrs["aria-describedby"] = id
-		attrs["data-tc-described"] = id
-	}
-	return attrs
-}
-
 // FieldValue returns the value submitted for name after Failed, else fallback.
 func FieldValue(ctx context.Context, name, fallback string) string {
-	if f, ok := ctx.Value(failedKey{}).(*failedForm); ok {
-		if v, sent := f.values[name]; sent && len(v) > 0 {
+	if fr, ok := ctx.Value(failedKey{}).(failedRender); ok {
+		if v, sent := fr.form.values[name]; sent && len(v) > 0 {
 			return v[0]
 		}
 	}
@@ -221,8 +207,8 @@ func FieldValue(ctx context.Context, name, fallback string) string {
 // FieldValues returns every value submitted for name after Failed, else
 // fallback; a cleared group yields nil, not fallback.
 func FieldValues(ctx context.Context, name string, fallback []string) []string {
-	if f, ok := ctx.Value(failedKey{}).(*failedForm); ok {
-		return f.values[name]
+	if fr, ok := ctx.Value(failedKey{}).(failedRender); ok {
+		return fr.form.values[name]
 	}
 	return fallback
 }

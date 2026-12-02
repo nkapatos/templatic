@@ -17,13 +17,13 @@ import (
 	"time"
 )
 
-// DefaultTokenTTL bounds how old a page token may be at connect time.
+// DefaultTokenTTL bounds how old a page token may be when it is used; a connected page gets a fresh one every half TTL.
 const DefaultTokenTTL = 12 * time.Hour
 
-// MinKeyLen is the shortest key WithKey accepts.
+// MinKeyLen is the shortest key WithKey accepts, in bytes.
 const MinKeyLen = 32
 
-// WithKey sets the HMAC key that signs page tokens; it panics on a key shorter than MinKeyLen bytes.
+// WithKey sets the HMAC key that signs page tokens; it panics on a key shorter than MinKeyLen.
 func WithKey(key []byte) Option {
 	if len(key) < MinKeyLen {
 		panic(fmt.Sprintf("live: WithKey needs at least %d bytes, got %d", MinKeyLen, len(key)))
@@ -31,7 +31,7 @@ func WithKey(key []byte) Option {
 	return func(w *World) { w.key = append([]byte(nil), key...) }
 }
 
-// WithTokenTTL sets how long a page token stays valid (default DefaultTokenTTL).
+// WithTokenTTL sets how long a page token (and each reissue) stays valid (default DefaultTokenTTL).
 func WithTokenTTL(d time.Duration) Option {
 	return func(w *World) {
 		if d > 0 {
@@ -79,7 +79,8 @@ type tokenClaims struct {
 	Issued int64                     `json:"i"`
 	Params map[string]string         `json:"p,omitempty"`
 	Seeds  map[string]jsontext.Value `json:"c,omitempty"`
-	Gen    uint64                    `json:"g,omitzero"` // reissue count, so two reissues in one second differ
+	// Gen is the reissue count; non-zero marks a reissued token, which only reattaches.
+	Gen uint64 `json:"g,omitzero"`
 }
 
 // PageToken mints a session identity and returns the signed token that proves it.
@@ -91,28 +92,21 @@ func (w *World) PageToken(r *http.Request, opts ...TokenOption) string {
 	for _, opt := range opts {
 		opt(&claims)
 	}
+	return w.signClaims(claims)
+}
+
+// reissue signs a fresh token for a live session, without seeds.
+func (w *World) reissue(sid string, params map[string]string, gen uint64) string {
+	return w.signClaims(tokenClaims{SID: sid, Issued: w.clock().Unix(), Params: params, Gen: gen})
+}
+
+func (w *World) signClaims(claims tokenClaims) string {
 	payload, err := json.Marshal(claims, json.Deterministic(true))
 	if err != nil {
 		// Cannot fail for these types; fail closed anyway.
 		return ""
 	}
 	return w.sign(payload)
-}
-
-// reissue signs a fresh token for a live session: its sid and params, issued now, without seeds.
-func (w *World) reissue(sid string, params map[string]string, gen uint64) string {
-	payload, err := json.Marshal(tokenClaims{SID: sid, Issued: w.clock().Unix(), Params: params, Gen: gen}, json.Deterministic(true))
-	if err != nil {
-		return ""
-	}
-	return w.sign(payload)
-}
-
-func tokenBody(token string) jsontext.Value {
-	b, _ := json.Marshal(struct {
-		Token string `json:"token"`
-	}{token})
-	return b
 }
 
 var (

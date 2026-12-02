@@ -1,5 +1,6 @@
-// Package form decodes submitted forms into a command's input struct.
-// live uses it to decode form commands; ui uses it to check input types and list their field names.
+// Package form decodes submitted forms into a command's input struct and encodes such a struct back into form fields.
+// live uses it to decode form commands; ui uses it to check input types, list their field names and encode a
+// PostButton's input.
 package form
 
 import (
@@ -83,6 +84,86 @@ func Decode(vals url.Values, dst any) ([]FieldError, error) {
 		}
 	}
 	return errs, nil
+}
+
+// Encode returns the form fields that Decode reads back into a value equal to v,
+// a struct or a pointer to one; a nil pointer gives empty values.
+func Encode(v any) (url.Values, error) {
+	if v == nil {
+		return nil, fmt.Errorf("form: encode needs a struct, got nil")
+	}
+	rv := reflect.ValueOf(v)
+	p := planFor(rv.Type())
+	if p.err != nil {
+		return nil, p.err
+	}
+	out := url.Values{}
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return out, nil
+		}
+		rv = rv.Elem()
+	}
+	cp := reflect.New(rv.Type()).Elem()
+	cp.Set(rv)
+	for _, f := range p.fields {
+		fv := cp.FieldByIndex(f.index)
+		switch f.kind {
+		case scalar:
+			text, err := scalarText(fv)
+			if err != nil {
+				return nil, fmt.Errorf("form: field %s: %w", f.name, err)
+			}
+			out.Set(f.name, text)
+		case optional:
+			if fv.IsNil() {
+				continue
+			}
+			text, err := scalarText(fv.Elem())
+			if err != nil {
+				return nil, fmt.Errorf("form: field %s: %w", f.name, err)
+			}
+			out.Set(f.name, text)
+		case list:
+			for i := range fv.Len() {
+				text, err := scalarText(fv.Index(i))
+				if err != nil {
+					return nil, fmt.Errorf("form: field %s: %w", f.name, err)
+				}
+				out.Add(f.name, text)
+			}
+		}
+	}
+	return out, nil
+}
+
+// scalarText is the text setScalar reads back into v, which must be addressable.
+func scalarText(v reflect.Value) (string, error) {
+	if _, ok := v.Addr().Interface().(encoding.TextUnmarshaler); ok {
+		m, ok := v.Addr().Interface().(encoding.TextMarshaler)
+		if !ok {
+			return "", fmt.Errorf("%s has UnmarshalText but no MarshalText", v.Type())
+		}
+		b, err := m.MarshalText()
+		return string(b), err
+	}
+	switch v.Kind() {
+	case reflect.String:
+		return v.String(), nil
+	case reflect.Bool:
+		return strconv.FormatBool(v.Bool()), nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(v.Int(), 10), nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return strconv.FormatUint(v.Uint(), 10), nil
+	case reflect.Float32, reflect.Float64:
+		f := v.Float()
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return "", fmt.Errorf("%v cannot be a form value", f)
+		}
+		return strconv.FormatFloat(f, 'g', -1, v.Type().Bits()), nil
+	}
+	return "", fmt.Errorf("%s is not a form value", v.Type())
 }
 
 func planFor(t reflect.Type) *plan {
@@ -263,78 +344,6 @@ func setScalar(v reflect.Value, raw string) string {
 		v.SetFloat(n)
 	}
 	return ""
-}
-
-// Encode returns the form fields that Decode reads back into a value equal to v, a struct or a pointer to one.
-func Encode(v any) (url.Values, error) {
-	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
-			return url.Values{}, nil
-		}
-		rv = rv.Elem()
-	}
-	p := planFor(rv.Type())
-	if p.err != nil {
-		return nil, p.err
-	}
-	// an addressable copy, so a field whose MarshalText has a pointer receiver can call it
-	c := reflect.New(rv.Type()).Elem()
-	c.Set(rv)
-	rv = c
-	out := url.Values{}
-	for _, f := range p.fields {
-		fv, err := rv.FieldByIndexErr(f.index)
-		if err != nil {
-			continue // behind a nil embedded pointer: left empty, as Decode leaves it
-		}
-		switch f.kind {
-		case scalar:
-			s, err := scalarText(fv)
-			if err != nil {
-				return nil, fmt.Errorf("field %s: %w", f.name, err)
-			}
-			out.Set(f.name, s)
-		case optional:
-			if !fv.IsNil() {
-				s, err := scalarText(fv.Elem())
-				if err != nil {
-					return nil, fmt.Errorf("field %s: %w", f.name, err)
-				}
-				out.Set(f.name, s)
-			}
-		case list:
-			for i := range fv.Len() {
-				s, err := scalarText(fv.Index(i))
-				if err != nil {
-					return nil, fmt.Errorf("field %s: %w", f.name, err)
-				}
-				out.Add(f.name, s)
-			}
-		}
-	}
-	return out, nil
-}
-
-// scalarText is the text setScalar reads back into v; v is addressable.
-func scalarText(v reflect.Value) (string, error) {
-	if m, ok := v.Addr().Interface().(encoding.TextMarshaler); ok {
-		b, err := m.MarshalText()
-		return string(b), err
-	}
-	switch v.Kind() {
-	case reflect.String:
-		return v.String(), nil
-	case reflect.Bool:
-		return strconv.FormatBool(v.Bool()), nil
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return strconv.FormatInt(v.Int(), 10), nil
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return strconv.FormatUint(v.Uint(), 10), nil
-	case reflect.Float32, reflect.Float64:
-		return strconv.FormatFloat(v.Float(), 'g', -1, v.Type().Bits()), nil
-	}
-	return "", fmt.Errorf("%s has no form text", v.Type())
 }
 
 func numberMessage(err error, syntax string) string {

@@ -94,10 +94,10 @@ export function tcState(): TcState {
 /** LiveEvent is one recorded live-channel transition. */
 export interface LiveEvent {
 	type: "disconnect" | "resume" | "resync";
+	/** reason, on a resync, is why the session ended: "lost", "overflow", "revoked", "max-age" or "refused". */
+	reason?: string;
 	/** at is epoch ms. */
 	at: number;
-	/** reason is why the server resynced: "lost", "overflow", "revoked", "max-age" or "refused". */
-	reason?: string;
 }
 /** LiveRecord counts live-channel transitions and keeps the most recent. */
 export interface LiveRecord {
@@ -115,7 +115,8 @@ const liveListeners: Array<(ev: LiveEvent) => void> = [];
 
 /** recordLive records a live-channel transition and emits it on the bus. */
 export function recordLive(type: LiveEvent["type"], reason?: string): void {
-	const ev: LiveEvent = reason === undefined ? { type, at: Date.now() } : { type, at: Date.now(), reason };
+	const ev: LiveEvent = { type, at: Date.now() };
+	if (reason !== undefined) ev.reason = reason;
 	switch (type) {
 		case "disconnect":
 			live.disconnects++;
@@ -171,48 +172,21 @@ export function readConfig(): Config {
 	return config;
 }
 
-/** setPageToken replaces the token the next reconnect proves the session with. */
-export function setPageToken(token: string): void {
-	readConfig().token = token;
-}
-
-const sessionEndHandlers: Array<(reason: string) => void> = [];
-let stopLive: () => void = () => {};
-
-/** onSessionEnd handles an ended session instead of the reload: the stream stops, then fn gets the reason. */
-export function onSessionEnd(fn: (reason: string) => void): Unsubscribe {
-	sessionEndHandlers.push(fn);
-	return () => {
-		const i = sessionEndHandlers.indexOf(fn);
-		if (i >= 0) sessionEndHandlers.splice(i, 1);
-	};
-}
-
-/** setLiveStopper registers how endSession stops the stream. */
-export function setLiveStopper(fn: () => void): void {
-	stopLive = fn;
-}
-
-/** endSession stops the stream and runs the onSessionEnd handlers; false when there are none, so the caller reloads. */
-export function endSession(reason: string): boolean {
-	if (sessionEndHandlers.length === 0) return false;
-	stopLive();
-	for (const fn of [...sessionEndHandlers]) {
-		try {
-			fn(reason);
-		} catch (err) {
-			recordListenerError("sessionEnd", err);
-		}
-	}
-	return true;
-}
-
 /** pageToken returns the page token, or "" when none. */
 export function pageToken(): string {
 	try {
 		return readConfig().token ?? "";
 	} catch {
 		return "";
+	}
+}
+
+/** setPageToken replaces the page token the next reconnect sends. */
+export function setPageToken(token: string): void {
+	try {
+		readConfig().token = token;
+	} catch {
+		// no config, no stream to reconnect
 	}
 }
 
@@ -274,13 +248,13 @@ export interface TcEvents {
 	ready: undefined;
 	disconnect: undefined;
 	resume: undefined;
-	/** resync fires when the server ends the page's session; the page then reloads unless onSessionEnd handles it. */
+	/** resync fires when the server ends the session; reason says why. */
 	resync: { reason: string };
 	"swap:before": { topic: string; el: Element };
 	"swap:after": { topic: string; el: Element };
 	/** item fires per collection item changed; a reset fires once with the container as el and an empty key. */
 	item: { topic: string; key: string; el: Element; change: "insert" | "update" | "remove" | "reset" };
-	/** cell fires for the topics the page uses; on() does not make a topic used, cell(topic) does. */
+	/** cell fires for the cell topics the page uses; on() does not make a topic used, cell(topic) does. */
 	cell: { topic: string; value: unknown };
 	"island:mount": { tag: string; host: Element };
 	"island:unmount": { tag: string; host: Element };
@@ -339,7 +313,10 @@ export interface Cell<T> {
 
 /** cell returns the client view of a cell topic. */
 export function cell<T = unknown>(topic: string): Cell<T> {
-	want(topic);
+	if (!wanted.has(topic)) {
+		wanted.add(topic);
+		for (const fn of wantedListeners) fn(topic);
+	}
 	return {
 		get: () => lastCells.get(topic) as T | undefined,
 		subscribe(fn) {
@@ -358,24 +335,18 @@ export function cell<T = unknown>(topic: string): Cell<T> {
 	};
 }
 
-// Topics client code reads through cell(): the page uses them though its markup may not show them.
+// Cell topics client code asked for; the first ask for one is announced so the stream subscribes it.
 const wanted = new Set<string>();
-let wantedListener: (topic: string) => void = () => {};
+const wantedListeners: Array<(topic: string) => void> = [];
 
-function want(topic: string): void {
-	if (wanted.has(topic)) return;
-	wanted.add(topic);
-	wantedListener(topic);
-}
-
-/** wantedTopics returns the topics cell() was called for. */
-export function wantedTopics(): Iterable<string> {
+/** wantedCells returns the topics cell() was called for. */
+export function wantedCells(): ReadonlySet<string> {
 	return wanted;
 }
 
-/** onWanted registers what happens when cell() is first called for a topic. */
-export function onWanted(fn: (topic: string) => void): void {
-	wantedListener = fn;
+/** onCellWanted runs fn the first time cell() is called for a topic. */
+export function onCellWanted(fn: (topic: string) => void): void {
+	wantedListeners.push(fn);
 }
 
 type TopicBind = { tag: string; field: string };
@@ -422,4 +393,35 @@ export function setLatestCell(topic: string, v: unknown): void {
 export function latestCell(topic: string): { known: boolean; value: unknown } {
 	if (!lastCells.has(topic)) return { known: false, value: undefined };
 	return { known: true, value: lastCells.get(topic) };
+}
+
+const endHandlers: Array<(reason: string) => void> = [];
+let liveStopper: (() => void) | undefined;
+
+/** setLiveStopper sets what stops the live stream for good. */
+export function setLiveStopper(fn: () => void): void {
+	liveStopper = fn;
+}
+
+/** onSessionEnd handles an ended session instead of the reload: the stream stops, then fn gets the reason ("lost", "overflow", "revoked", "max-age" or "refused"). */
+export function onSessionEnd(fn: (reason: string) => void): Unsubscribe {
+	endHandlers.push(fn);
+	return () => {
+		const i = endHandlers.indexOf(fn);
+		if (i >= 0) endHandlers.splice(i, 1);
+	};
+}
+
+/** endSession hands an ended session to the onSessionEnd handlers; false when there is none, so the caller reloads. */
+export function endSession(reason: string): boolean {
+	if (endHandlers.length === 0) return false;
+	liveStopper?.();
+	for (const fn of [...endHandlers]) {
+		try {
+			fn(reason);
+		} catch (err) {
+			recordListenerError("session end handler", err);
+		}
+	}
+	return true;
 }

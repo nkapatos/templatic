@@ -33,19 +33,20 @@ func DevManifest(distDir string) (*ManifestSource, error) { return manifest.For(
 
 var defaultManifest atomic.Pointer[Manifest]
 
-// UseManifest sets the manifest Asset resolves against outside a request.
+// UseManifest sets the fallback manifest Asset uses for requests that did not pass through App.
 func UseManifest(m *Manifest) { defaultManifest.Store(m) }
 
-// Asset returns the content-hashed URL of the bundled asset at source path p, from the request's manifest (App or
-// WithAssets put it in ctx, and it follows dev rebuilds), else the one UseManifest set. It panics on an unknown
-// path in dev or when there is no manifest; in prod an unknown path logs an error and returns "".
+// Asset returns the content-hashed URL of the bundled asset at source path p,
+// from the request's manifest or else the UseManifest fallback. It panics when
+// neither exists or on an unknown path in dev; in prod an unknown path logs an
+// error and returns "".
 func Asset(ctx context.Context, p string) string {
 	m := pagestate.Manifest(ctx)
 	if m == nil {
 		m = defaultManifest.Load()
 	}
 	if m == nil {
-		panic("templatic: Asset(" + fmt.Sprintf("%q", p) + ") has no manifest: serve the page through App or WithAssets, or call UseManifest")
+		panic("templatic: Asset(" + fmt.Sprintf("%q", p) + ") called outside App and before UseManifest")
 	}
 	return m.Asset(p)
 }

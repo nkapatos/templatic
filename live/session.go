@@ -3,6 +3,7 @@ package live
 import (
 	"cmp"
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"maps"
@@ -24,6 +25,9 @@ const (
 // A session touching more topics than this while detached is marked stale and resyncs on reattach.
 const maxDetachedTopics = 256
 
+// A page naming more cell and region topics than this has the rest ignored.
+const maxUsedTopics = 4096
+
 // Session is one browser page connected to a world.
 type Session struct {
 	sid   string
@@ -39,48 +43,71 @@ type Session struct {
 	timerGen  uint64
 	connected bool
 	retired   bool
-	token     string // the newest token, sent to the page at its last attach
-	prevToken string // the one before, in case the page lost the frame that carried token
+	endReason string // why the session retired
+	token     string // the newest token, sent to the page at its last attach or refresh
+	prevToken string // the one before, in case the page lost the frame
 	tokenGen  uint64
 	created   time.Time
+	issued    time.Time // when the page token that created the session was issued
 	params    map[string]string
 	req       RequestInfo
 	pageURL   url.URL
 	cmdReq    RequestInfo
 
-	topicsMu  sync.Mutex
-	topics    map[string]struct{} // cell and region topics the page uses; cells and swaps of others are dropped
-	allTopics bool                // a livetest session has no markup and receives every topic
-
 	cellMu sync.Mutex
 	cells  map[string]cellView
 	subs   map[string]subscribable // collections the page shows; guarded by cellMu
 	values map[string]any          // SessionValue: server-only, never enumerated
+
+	usedMu sync.Mutex
+	used   map[string]struct{}
+	useAll bool // the session has no markup (livetest): every topic counts as used
 }
 
-// Each connection has its own inbox and overflow flag so a retired one's leftovers are not mistaken for the live one's.
+// Each connection has its own inbox and end reason so a retired one's leftovers are not mistaken for the live one's.
 type connState struct {
 	inbox    chan event
-	pending  map[string]event // latest cell or swap per topic, slotted once in inbox; guarded by Session.mu
-	overflow atomic.Bool
-	reason   atomic.Pointer[string] // why the connection ends with a resync; the first reason wins
+	reason   atomic.Pointer[string] // why the connection must end with a resync; the first reason wins
 	cancel   context.CancelFunc
 	done     chan struct{}
 	doneOnce sync.Once
+	pending  map[string]event // latest cell or swap per topic that holds an inbox slot; guarded by Session.mu
+}
+
+// takeLocked returns the pending event that ev's inbox slot stands for.
+func (c *connState) takeLocked(ev event) event {
+	if !latestWins(ev.kind) {
+		return ev
+	}
+	key := latestKey(ev)
+	if p, ok := c.pending[key]; ok {
+		delete(c.pending, key)
+		return p
+	}
+	return ev
+}
+
+// take is takeLocked for a caller that does not hold s.mu.
+func (s *Session) take(c *connState, ev event) event {
+	if !latestWins(ev.kind) {
+		return ev
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return c.takeLocked(ev)
 }
 
 func newConn(cancel context.CancelFunc) *connState {
 	return &connState{inbox: make(chan event, inboxSize), cancel: cancel, done: make(chan struct{})}
 }
 
-func (c *connState) finish() { c.doneOnce.Do(func() { close(c.done) }) }
-
-// end makes the writer send a resync with reason and stop.
+// end records why the connection must end (the first reason wins) and cancels it.
 func (c *connState) end(reason string) {
 	c.reason.CompareAndSwap(nil, &reason)
 	c.cancel()
 }
 
+// endReason returns why the connection ended, or "" while it has not.
 func (c *connState) endReason() string {
 	if r := c.reason.Load(); r != nil {
 		return *r
@@ -88,35 +115,9 @@ func (c *connState) endReason() string {
 	return ""
 }
 
-// end sends the page a resync with reason, if it is connected, and retires the session.
-func (s *Session) end(reason string) {
-	s.mu.Lock()
-	c := s.conn
-	s.mu.Unlock()
-	if c != nil {
-		c.end(reason)
-	}
-	s.retire()
-}
+func (c *connState) ended() bool { return c.reason.Load() != nil }
 
-// A reattach proves itself with the newest token or the one before.
-func (s *Session) knowsToken(token string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return token != "" && (tokensEqual(s.token, token) || (s.prevToken != "" && tokensEqual(s.prevToken, token)))
-}
-
-// rotateToken makes a fresh token the newest and returns it, or "" when signing fails.
-func (s *Session) rotateToken() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tokenGen++
-	next := s.world.reissue(s.sid, s.params, s.tokenGen)
-	if next != "" {
-		s.prevToken, s.token = s.token, next
-	}
-	return next
-}
+func (c *connState) finish() { c.doneOnce.Do(func() { close(c.done) }) }
 
 // attachWait bounds how long attach waits for a replaced writer to exit before it resyncs.
 var attachWait = 2 * time.Second
@@ -148,15 +149,14 @@ func (s *Session) setReportedURL(raw string) {
 // SID returns the session identifier.
 func (s *Session) SID() string { return s.sid }
 
-// A detached session keeps only the latest swap per topic: reattach resends cells and catches collections up by version.
+// A detached session keeps only the latest swap per topic: reattach resends cells and replays collections by state.
 func (s *Session) offer(ev event) {
+	if latestWins(ev.kind) && !s.uses(ev.topic) {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.retired {
-		return
-	}
-	// A page is sent only the cells and regions it uses.
-	if latestWins(ev.kind) && !s.uses(ev.topic) {
 		return
 	}
 	c := s.conn
@@ -166,7 +166,6 @@ func (s *Session) offer(ev event) {
 		}
 		return
 	}
-	// Latest-wins kinds take one inbox slot per topic, so a write stall fills it with topics, not with writes.
 	if latestWins(ev.kind) {
 		key := latestKey(ev)
 		if p, ok := c.pending[key]; ok {
@@ -183,79 +182,8 @@ func (s *Session) offer(ev event) {
 	select {
 	case c.inbox <- ev:
 	default:
-		c.overflow.Store(true)
 		c.end(ReasonOverflow)
 	}
-}
-
-// maxTopics bounds how many cell and region topics one page may use.
-const maxTopics = 4096
-
-// uses reports whether the page uses the cell or region topic.
-func (s *Session) uses(topic string) bool {
-	s.topicsMu.Lock()
-	defer s.topicsMu.Unlock()
-	if s.allTopics {
-		return true
-	}
-	_, ok := s.topics[topic]
-	return ok
-}
-
-// use records that the page uses topic and reports whether it is new.
-func (s *Session) use(topic string) bool {
-	s.topicsMu.Lock()
-	defer s.topicsMu.Unlock()
-	if _, ok := s.topics[topic]; ok || len(s.topics) >= maxTopics {
-		return false
-	}
-	if s.topics == nil {
-		s.topics = map[string]struct{}{}
-	}
-	s.topics[topic] = struct{}{}
-	return true
-}
-
-func latestWins(kind string) bool { return kind == KindCell || kind == KindSwap }
-
-func latestKey(ev event) string { return ev.topic + "\x00" + ev.kind }
-
-// takeLocked swaps an inbox slot for the latest event of its topic.
-func (c *connState) takeLocked(ev event) event {
-	if !latestWins(ev.kind) {
-		return ev
-	}
-	key := latestKey(ev)
-	if p, ok := c.pending[key]; ok {
-		delete(c.pending, key)
-		return p
-	}
-	return ev
-}
-
-func (s *Session) take(c *connState, ev event) event {
-	if !latestWins(ev.kind) {
-		return ev
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return c.takeLocked(ev)
-}
-
-// latestFilter tracks what one connection has sent: publishes can reach the inbox out of order, so per topic a
-// cell or swap older than the last one sent is dropped.
-type latestFilter map[string]uint64
-
-func (f latestFilter) newer(ev event) bool {
-	if !latestWins(ev.kind) {
-		return true
-	}
-	key := latestKey(ev)
-	if last, ok := f[key]; ok && ev.version <= last {
-		return false
-	}
-	f[key] = ev.version
-	return true
 }
 
 func (s *Session) stashLocked(ev event) {
@@ -309,7 +237,7 @@ func (s *Session) attach(c *connState) (cached []event, stale, resumed, retired 
 	}
 	if old != nil {
 		s.drainLocked(old)
-		if timedOut || old.overflow.Load() {
+		if timedOut || old.ended() {
 			s.stale = true
 		}
 	}
@@ -333,7 +261,8 @@ func (s *Session) drainLocked(c *connState) {
 	for {
 		select {
 		case ev := <-c.inbox:
-			if ev = c.takeLocked(ev); ev.kind == KindSwap {
+			ev = c.takeLocked(ev)
+			if ev.kind == KindSwap {
 				s.stashLocked(ev)
 			}
 		default:
@@ -365,7 +294,7 @@ func (s *Session) detach(c *connState) {
 	s.conn = nil
 	s.drainLocked(c)
 	grace := s.world.resumeGrace()
-	if grace <= 0 || c.overflow.Load() || s.retired {
+	if grace <= 0 || c.ended() || s.retired {
 		s.mu.Unlock()
 		s.retire()
 		return
@@ -386,14 +315,51 @@ func (s *Session) expire(gen uint64) {
 	s.retire()
 }
 
+// end ends the session for reason: a connected page gets a resync carrying it.
+func (s *Session) end(reason string) {
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c != nil {
+		c.end(reason)
+	}
+	s.retireAs(reason)
+}
+
+func (s *Session) retire() { s.retireAs(ReasonLost) }
+
+// knowsToken reports whether token is the session's newest or previous one.
+func (s *Session) knowsToken(token string) bool {
+	if token == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return tokensEqual(s.token, token) || (s.prevToken != "" && tokensEqual(s.prevToken, token))
+}
+
+// rotateToken signs the next token for the page and returns it, or "" when signing failed.
+func (s *Session) rotateToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.world.reissue(s.sid, s.params, s.tokenGen+1)
+	if next == "" {
+		return ""
+	}
+	s.tokenGen++
+	s.prevToken, s.token = s.token, next
+	return next
+}
+
 // Fires OnDisconnect exactly once, after the registry no longer holds the session.
-func (s *Session) retire() {
+func (s *Session) retireAs(reason string) {
 	s.mu.Lock()
 	if s.retired {
 		s.mu.Unlock()
 		return
 	}
 	s.retired = true
+	s.endReason = reason
 	s.cache = nil
 	if s.timer != nil {
 		s.timer.Stop()
@@ -415,6 +381,7 @@ func (s *Session) retire() {
 	w.mu.Lock()
 	if w.sessions[s.sid] == s {
 		delete(w.sessions, s.sid)
+		w.recordEndedLocked(s, reason)
 	}
 	fns := slices.Clone(w.onDisconnect)
 	w.mu.Unlock()
@@ -466,12 +433,34 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 		return err
 	}
 
-	newer := latestFilter{}.newer
+	rotate := time.NewTicker(max(s.world.tokenTTL/2, time.Millisecond))
+	defer rotate.Stop()
+	sendToken := func() error {
+		tok := s.rotateToken()
+		if tok == "" {
+			return nil
+		}
+		body, err := json.Marshal(struct {
+			Token string `json:"token"`
+		}{tok})
+		if err != nil {
+			return nil
+		}
+		if err := frame(KindToken, "", body); err != nil {
+			return err
+		}
+		flush()
+		return nil
+	}
+	if err := sendToken(); err != nil {
+		return err
+	}
 
-	initial := append(s.world.snapshot(), s.snapshot()...)
+	sent := latestFilter{}
+	initial := s.usedOnly(append(s.world.snapshot(), s.snapshot()...))
 	initial = append(initial, prelude...)
 	for i, ev := range initial {
-		if (ev.kind == KindCell && !s.uses(ev.topic)) || !newer(ev) {
+		if !sent.newer(ev) {
 			continue
 		}
 		if err := frame(ev.kind, ev.topic, ev.body); err != nil {
@@ -487,13 +476,17 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 	for {
 		select {
 		case <-ctx.Done():
-			if r := c.endReason(); r != "" {
-				_ = frame(KindResync, "", resyncBody(r))
+			if c.ended() {
+				_ = frame(KindResync, "", resyncBody(c.endReason()))
 				flush()
 			}
 			return nil
 		case <-heartbeat.C:
 			if err := keepalive(); err != nil {
+				return err
+			}
+		case <-rotate.C:
+			if err := sendToken(); err != nil {
 				return err
 			}
 		case ev := <-c.inbox:
@@ -511,9 +504,9 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 				case <-timer.C:
 					break drain
 				case <-ctx.Done():
-					// Write the resync here: ending cancels the context, and the next inbox read could lose it.
-					if r := c.endReason(); r != "" {
-						_ = frame(KindResync, "", resyncBody(r))
+					// Write the resync here: ending a connection cancels the context, and the next inbox read could lose it.
+					if c.ended() {
+						_ = frame(KindResync, "", resyncBody(c.endReason()))
 						flush()
 					}
 					timer.Stop()
@@ -522,14 +515,14 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 				}
 			}
 			timer.Stop()
-			if r := c.endReason(); r != "" {
-				_ = frame(KindResync, "", resyncBody(r))
+			if c.ended() {
+				_ = frame(KindResync, "", resyncBody(c.endReason()))
 				flush()
 				return nil
 			}
 			batch := out.events()
 			for i, fev := range batch {
-				if !newer(fev) {
+				if !sent.newer(fev) {
 					continue
 				}
 				if err := frame(fev.kind, fev.topic, fev.body); err != nil {
@@ -542,6 +535,26 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 	}
 }
 
+func latestWins(kind string) bool { return kind == KindCell || kind == KindSwap }
+
+func latestKey(ev event) string { return ev.topic + "\x00" + ev.kind }
+
+// latestFilter tracks the last version written per topic. Publishes can reach the inbox out of order, so per topic
+// a cell or swap no newer than the last one written is dropped.
+type latestFilter map[string]uint64
+
+func (f latestFilter) newer(ev event) bool {
+	if !latestWins(ev.kind) {
+		return true
+	}
+	key := latestKey(ev)
+	if last, ok := f[key]; ok && ev.version <= last {
+		return false
+	}
+	f[key] = ev.version
+	return true
+}
+
 // coalescer gathers a burst: cells and swaps are latest-wins per topic, in the slot of their first arrival; ops
 // and resets keep arrival order, so none is lost or reordered against another of its collection.
 type coalescer struct {
@@ -552,14 +565,14 @@ type coalescer struct {
 
 func (c *coalescer) add(ev event) {
 	c.n++
-	if ev.kind != KindCell && ev.kind != KindSwap {
+	if !latestWins(ev.kind) {
 		c.order = append(c.order, ev)
 		return
 	}
 	if c.byTopic == nil {
 		c.byTopic = map[string]int{}
 	}
-	key := ev.topic + "\x00" + ev.kind
+	key := latestKey(ev)
 	if i, ok := c.byTopic[key]; ok {
 		// offers can land out of order; keep the highest version
 		if ev.version >= c.order[i].version {
@@ -573,20 +586,87 @@ func (c *coalescer) add(ev event) {
 
 func (c *coalescer) events() []event { return c.order }
 
-// subscribe makes s receive the ops of each collection in held (topic → the version the page holds), with what the
-// page lacks first, and the cells and regions among the other topics. sendCells sends a newly used cell its value;
-// a connect does not, since its initial frames carry every used cell.
-func (s *Session) subscribe(held map[string]int64, sendCells bool) error {
+// uses reports whether the session's page uses the cell or region topic.
+func (s *Session) uses(topic string) bool {
+	s.usedMu.Lock()
+	defer s.usedMu.Unlock()
+	if s.useAll {
+		return true
+	}
+	_, ok := s.used[topic]
+	return ok
+}
+
+// usedOnly returns the cell events of evs whose topic the page uses.
+func (s *Session) usedOnly(evs []event) []event {
+	out := evs[:0]
+	for _, ev := range evs {
+		if s.uses(ev.topic) {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// useTopics records the topics in held that are not collections as used by the page and returns the newly used ones.
+func (s *Session) useTopics(held map[string]int64) (fresh []string) {
+	for topic := range held {
+		s.world.mu.RLock()
+		_, isCollection := s.world.collections[topic]
+		s.world.mu.RUnlock()
+		if isCollection || checkTopic(topic) != nil {
+			continue
+		}
+		s.usedMu.Lock()
+		_, known := s.used[topic]
+		if !known && len(s.used) < maxUsedTopics {
+			if s.used == nil {
+				s.used = map[string]struct{}{}
+			}
+			s.used[topic] = struct{}{}
+			fresh = append(fresh, topic)
+		}
+		s.usedMu.Unlock()
+	}
+	return fresh
+}
+
+// offerCells offers the current value of each cell in topics: the session's own cell, else the world's.
+func (s *Session) offerCells(topics []string) {
+	for _, topic := range topics {
+		s.cellMu.Lock()
+		c, ok := s.cells[topic]
+		s.cellMu.Unlock()
+		if !ok {
+			s.world.mu.RLock()
+			c, ok = s.world.cells[topic]
+			s.world.mu.RUnlock()
+		}
+		if !ok {
+			continue
+		}
+		if body, version := c.snapshot(); body != nil {
+			s.offer(event{kind: KindCell, topic: topic, body: body, version: version})
+		}
+	}
+}
+
+// subscribe records the cell and region topics in held (topic → the version the page holds) as used, sends the
+// current value of each newly used cell, and subscribes to the collections as subscribeCollections does.
+func (s *Session) subscribe(held map[string]int64) error {
+	s.offerCells(s.useTopics(held))
+	return s.subscribeCollections(held)
+}
+
+// subscribeCollections makes s receive the ops of each collection in held, with what the page lacks first;
+// other topics are ignored.
+func (s *Session) subscribeCollections(held map[string]int64) error {
 	var first error
 	for topic, ver := range held {
 		s.world.mu.RLock()
 		c, ok := s.world.collections[topic]
 		s.world.mu.RUnlock()
 		if !ok {
-			// a cell or region: a cell newly used is sent its value, which a frame the page already has drops
-			if s.use(topic) && sendCells {
-				s.sendCell(topic)
-			}
 			continue
 		}
 		s.cellMu.Lock()
@@ -600,22 +680,4 @@ func (s *Session) subscribe(held map[string]int64, sendCells bool) error {
 		}
 	}
 	return first
-}
-
-// sendCell offers the current value of s's cell topic, a session cell or else a world cell, if there is one.
-func (s *Session) sendCell(topic string) {
-	s.cellMu.Lock()
-	c, ok := s.cells[topic]
-	s.cellMu.Unlock()
-	if !ok {
-		s.world.mu.RLock()
-		c, ok = s.world.cells[topic]
-		s.world.mu.RUnlock()
-	}
-	if !ok {
-		return
-	}
-	if body, version := c.snapshot(); body != nil {
-		s.offer(event{kind: KindCell, topic: topic, body: body, version: version})
-	}
 }

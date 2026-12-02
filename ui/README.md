@@ -2,8 +2,7 @@
 
 The templ components and attribute builders that bind server-rendered markup
 to a `live.World`. They emit `data-tc-*` markers that the client runtime
-(started by `templatic.Boot`) reads to update elements, raise commands and
-post forms.
+(started by `templatic.Boot`) reads to update elements, raise commands and post forms.
 
 API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 
@@ -22,7 +21,7 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 | `cell.go` | `Cell`, `CellAttr`, `Bind`, `BindAttr`, deprecated `SessionCell` and `SessionCellAttr` |
 | `region.go` | `Region` |
 | `stream.go` | `Stream`, `StreamItem`, `Tail` |
-| `action.go` | `Button`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
+| `action.go` | `Button`, `PostButton`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
 | `form.go` | `FormFor`, `Multipart`, `Failed`, `FieldError`, `FormError`, `FieldValue`, `FieldValues`, deprecated `Form` |
 | `hook.go` | `Hook` |
 | `island.go` | `Island` |
