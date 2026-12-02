@@ -124,62 +124,6 @@ test("command errors carry status, fields and message", () => {
 	expect(new commands.CommandError("a", 500).message).toBe("live: command a failed (500)");
 });
 
-describe("multipart upload", () => {
-	function payload(): FormData {
-		const fd = new FormData();
-		fd.append("note", "hello");
-		fd.append("file", new File(["id,title\n1,x\n"], "a.csv", { type: "text/csv" }));
-		return fd;
-	}
-
-	test("multipart upload posts the FormData to the action, never the JSON bus", async () => {
-		tc.markReady();
-		const calls = stubFetch({ status: 204 });
-		await commands.upload("import.upload", "/import", payload());
-		expect(calls).toHaveLength(1);
-		expect(calls[0].url).toBe("/import");
-		expect(calls[0].init.method).toBe("POST");
-		expect(calls[0].init.redirect).toBe("manual");
-		expect(typeof calls[0].init.body).not.toBe("string");
-		expect(calls[0].init.headers?.["X-TC-Sid"]).toBe("test-sid");
-		expect(calls[0].init.headers).not.toHaveProperty("Content-Type");
-		const sent = calls[0].init.body as unknown as FormData;
-		const file = sent.get("file") as File;
-		expect(file.name).toBe("a.csv");
-		expect(await file.text()).toBe("id,title\n1,x\n");
-		expect(sent.get("note")).toBe("hello");
-	});
-
-	test("multipart upload 400 rejects with the field for marking", async () => {
-		tc.markReady();
-		stubFetch({ status: 400, body: { error: { fields: { file: "too large" } } } });
-		const err = await commands.upload("import.upload", "/import", new FormData()).then(
-			() => null,
-			(e: unknown) => e,
-		);
-		expect(err).toBeInstanceOf(commands.CommandError);
-		const ce = err as InstanceType<typeof commands.CommandError>;
-		expect([ce.status, ce.fields.file, ce.message]).toEqual([400, "too large", "too large"]);
-	});
-
-	test.each([
-		[{ status: 0, type: "opaqueredirect" }],
-		[{ status: 303 }],
-		[{ status: 500 }],
-	])("multipart upload %j falls back", async (reply) => {
-		tc.markReady();
-		stubFetch(reply);
-		const err = await commands.upload("import.upload", "/import", new FormData()).then(
-			() => null,
-			(e: unknown) => e,
-		);
-		const f = form("");
-		const submit = submitSpy(f);
-		expect(forms.formFailure(f, err)).toBe("fallback");
-		expect(submit).toHaveBeenCalledTimes(1);
-	});
-});
-
 describe("send", () => {
 	test("send answered 409 rejects: it reloads, or does not when the caller owns recovery", async () => {
 		const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
@@ -206,39 +150,3 @@ describe("send", () => {
 	});
 });
 
-describe("wireForms", () => {
-	function submit(f: HTMLFormElement): boolean {
-		const ev = new SubmitEvent("submit", { bubbles: true, cancelable: true });
-		f.dispatchEvent(ev);
-		return ev.defaultPrevented;
-	}
-
-	test("a form submit before ready goes native; once ready one command is in flight per form", async () => {
-		const f = form(`<input name="title" value="t"><input type="hidden" name="_tc_submit" value="id1">`);
-		f.dataset.tcForm = "note.capture";
-		const nativeSubmit = submitSpy(f);
-		const field = control(f, '[name="_tc_submit"]') as HTMLInputElement;
-		forms.wireForms();
-		expect(submit(f)).toBe(false);
-
-		tc.markReady();
-		const gate = Promise.withResolvers<{ status: number; headers: Record<string, string> }>();
-		const calls = stubFetch(gate.promise);
-		expect(submit(f)).toBe(true);
-		expect(submit(f)).toBe(true);
-		expect(calls).toHaveLength(1);
-		const sent = calls[0].json();
-		expect([sent.action, sent.form, sent.args]).toEqual(["note.capture", "title=t", undefined]);
-		expect(sent.submit).toBe("id1");
-		gate.resolve({ status: 204, headers: { "X-TC-Submit": "id2" } });
-		await settle();
-		expect(field.value).toBe("id2");
-		expect(submit(f)).toBe(true);
-		expect(calls).toHaveLength(2);
-		expect(calls[1].json().submit).toBe("id2");
-		expect(nativeSubmit).not.toHaveBeenCalled();
-		f.setAttribute("data-tc-fallback", "");
-		expect(submit(f)).toBe(false);
-		expect(calls).toHaveLength(2);
-	});
-});

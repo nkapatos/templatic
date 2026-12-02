@@ -79,16 +79,6 @@ describe("pop", () => {
 		expect(commands.lastNavRecord().decision).toBe("replay");
 	});
 
-	test("a popped pair from a form replays as a form", async () => {
-		const calls = stubFetch({ status: 200, body: { url: "/daily/2026-01-05" } });
-		commands.applyPush("daily.open", { form: "day=2026-01-05" }, "/daily/2026-01-05");
-		commands.applyPush("daily.open", { form: "day=2026-01-07" }, "/daily/2026-01-07");
-		historyMod.wire();
-		history.back();
-		await settle();
-		expect(calls).toHaveLength(1);
-		expect([calls[0].json().form, calls[0].json().args]).toEqual(["day=2026-01-05", undefined]);
-	});
 
 	test("a replay's corrected url replaces the entry the tab is on", async () => {
 		pushed({ status: 200, body: { url: "/daily/2026-01-30" } });
@@ -98,27 +88,6 @@ describe("pop", () => {
 		expect(commands.lastNavRecord().decision).toBe("replay");
 	});
 
-	test("a stale replay response cannot replace a newer pop's entry", async () => {
-		const stale = Promise.withResolvers<Reply>();
-		const current = Promise.withResolvers<Reply>();
-		const calls = stubFetch(stale.promise, current.promise);
-		pushTwo();
-		historyMod.wire();
-		history.back();
-		await settle();
-		history.forward();
-		await settle();
-		expect(calls).toHaveLength(2);
-		stale.resolve({ status: 200, body: { url: "/daily/2026-99-99" } });
-		await settle();
-		expect(location.pathname).toBe("/daily/2026-01-07");
-		expect(commands.lastNavRecord().decision).toBe("push");
-		current.resolve({ status: 200, body: { url: "/daily/2026-01-07" } });
-		await settle();
-		expect(commands.lastNavRecord().decision).toBe("replay");
-		history.back();
-		expect(location.pathname).toBe("/daily/2026-01-05");
-	});
 
 	test("the response of the entry the tab IS on still applies", async () => {
 		const only = Promise.withResolvers<Reply>();

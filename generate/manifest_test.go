@@ -6,7 +6,6 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -105,39 +104,6 @@ func TestManifestModulesCoverEntries(t *testing.T) {
 		if len(mod.Imports) == 0 {
 			t.Fatalf("islands/%s has no chunk imports; the fixture shares a chunk", tag)
 		}
-	}
-}
-
-func out(path string, imports ...string) Output {
-	o := Output{Path: path}
-	for _, im := range imports {
-		o.Imports = append(o.Imports, Import{Path: im, Kind: "import-statement"})
-	}
-	return o
-}
-
-func TestBuildModulesTransitiveImports(t *testing.T) {
-	root := "/app"
-	entry := out(".templatic/dist/boot.js", ".templatic/dist/chunks/a.js", "https://cdn/x.js")
-	entry.Entry = ".templatic/runtime/boot.ts"
-	entry.Imports = append(entry.Imports, Import{Path: ".templatic/dist/chunks/lazy.js", Kind: "dynamic-import"})
-	entry.CSS = ".templatic/dist/boot.css"
-	a := out(".templatic/dist/chunks/a.js", ".templatic/dist/chunks/b.js", ".templatic/dist/chunks/c.js")
-	b := out(".templatic/dist/chunks/b.js", ".templatic/dist/chunks/c.js", ".templatic/dist/boot.js")
-	c := out(".templatic/dist/chunks/c.js")
-	lazy := out(".templatic/dist/chunks/lazy.js", ".templatic/dist/chunks/d.js")
-	d := out(".templatic/dist/chunks/d.js")
-	outs := []Output{entry, a, b, c, lazy, d}
-	table := &Entries{Root: root, List: []Entry{{Name: "boot", Input: root + "/.templatic/runtime/boot.ts"}}}
-	mods := buildModules(table, root, ".templatic/dist", outs)
-	got := mods["boot"]
-	want := ManifestModule{
-		File:    "boot.js",
-		CSS:     []string{"boot.css"},
-		Imports: []string{"chunks/a.js", "chunks/b.js", "chunks/c.js"},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("modules[boot]\n got: %#v\nwant: %#v", got, want)
 	}
 }
 

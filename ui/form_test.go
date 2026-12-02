@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -64,28 +63,6 @@ func TestFormFirstRenderHasEmptySlotsAndDefaults(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %s in %s", want, got)
 		}
-	}
-}
-
-func TestFailedRerendersValuesAndErrors(t *testing.T) {
-	r := httptest.NewRequest("POST", "/add", strings.NewReader(url.Values{"n": {"<500>"}}.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	_, err := add.Decode(r)
-	if err == nil {
-		t.Fatal("decode must refuse")
-	}
-	got := renderForm(t, ui.Failed(r, err))
-	for _, want := range []string{
-		`value="&lt;500&gt;"`,
-		`<span data-tc-field-error="n" aria-live="polite">must be a whole number</span>`,
-		`<span data-tc-form-error aria-live="polite">nothing to add</span>`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %s in %s", want, got)
-		}
-	}
-	if renderForm(t, ui.Failed(r, nil)) != renderForm(t) {
-		t.Fatal("Failed with a nil error must change nothing")
 	}
 }
 

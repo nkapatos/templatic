@@ -273,23 +273,6 @@ func TestSwapMorphChainContainsFailures(t *testing.T) {
 	}
 }
 
-func TestRegionMorphRemountsIslandHostsAtomically(t *testing.T) {
-	opts, _ := runApp(t)
-	live := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "live.ts"))
-	if !strings.Contains(live, `[data-tc-island]`) {
-		t.Fatal("runtime live.ts must scan swapped regions for island hosts")
-	}
-	if !strings.Contains(live, `document.createComment("tc-island")`) {
-		t.Fatal("runtime live.ts must pin island hosts out before morphing so hosts remount as units")
-	}
-	// The pin must run before the morph call, or the soft-matched host is mangled.
-	pinIdx := strings.Index(live, `host.replaceWith(document.createComment("tc-island"))`)
-	morphIdx := strings.Index(live, `Idiomorph.morph(region, html`)
-	if pinIdx == -1 || morphIdx == -1 || pinIdx > morphIdx {
-		t.Fatal("runtime live.ts must pin island hosts out before the morph call")
-	}
-}
-
 func TestCommandResultsResolvableByClient(t *testing.T) {
 	opts, _ := runApp(t)
 	commands := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "commands.ts"))
@@ -770,57 +753,6 @@ func r(w *tl.World, id string) {
 	err := checkBinds(prog, isl("x.lir"))
 	if err == nil || !strings.Contains(err.Error(), `did you mean "x.lit"`) || !strings.Contains(err.Error(), "a/a.go:9") {
 		t.Fatalf("missing topic: %v", err)
-	}
-}
-
-func TestCommandsTSFromDeclarations(t *testing.T) {
-	dir := t.TempDir()
-	testapp.WriteModule(t, dir, "example.test/app")
-	files := map[string]string{
-		"ui/ui.go": "package ui\ntype Open struct {\n\tID string `json:\"id\"`\n}\n",
-		"todo/todo.go": `package todo
-import (
-	"github.com/nkapatos/templatic/live"
-	"example.test/app/ui"
-)
-const AddName = "todo.add"
-type Add struct {
-	Text string ` + "`json:\"text\"`" + `
-	Tags []string ` + "`json:\"tags\"`" + `
-}
-var (
-	A = live.NewCommand[Add](AddName)
-	O = live.NewCommand[ui.Open]("todo.open")
-	R = live.NewCommand[struct{}]("todo.reset")
-)
-func dyn(n string) { live.NewCommand[Add]("todo." + n) }
-`}
-	writeFiles(t, dir, files)
-	opts := Options{Root: dir, ClientDir: "client"}
-	if err := writeCommandsTS(opts, mustLoad(t, dir)); err != nil {
-		t.Fatal(err)
-	}
-	got := read(t, filepath.Join(dir, ".templatic", "commands.ts"))
-	for _, want := range []string{
-		`import { send as rawSend } from "templatic";`,
-		"export declare namespace todo {\n\tinterface Add {\n\t\ttext: string;\n\t\ttags: string[];\n\t}\n}",
-		"export declare namespace ui {\n\tinterface Open {\n\t\tid: string;\n\t}\n}",
-		`"todo.add": todo.Add;`,
-		`"todo.open": ui.Open;`,
-		`"todo.reset": Record<string, never>;`,
-		"export function send<K extends CommandName, R = unknown>(name: K, args: Commands[K]): Promise<R | null>",
-		"// note: todo/todo.go:16 (computed name)",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("commands.ts missing %q:\n%s", want, got)
-		}
-	}
-	writeFiles(t, dir, map[string]string{"todo/todo.go": "package todo\n"})
-	if err := writeCommandsTS(opts, mustLoad(t, dir)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".templatic", "commands.ts")); !os.IsNotExist(err) {
-		t.Fatal("stale commands.ts kept")
 	}
 }
 

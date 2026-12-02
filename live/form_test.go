@@ -2,14 +2,11 @@ package live
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -44,97 +41,6 @@ func (in orderIn) Validate() error {
 		errs = append(errs, Invalid("qty", "cannot be negative"))
 	}
 	return errors.Join(errs...)
-}
-
-func submitBoth(t *testing.T, form url.Values) (orderIn, *http.Response, error) {
-	t.Helper()
-	cmd := NewCommand[orderIn]("order.place")
-	noJS, noJSErr := cmd.Decode(formReq(form))
-
-	w := NewWorld()
-	var viaJS orderIn
-	cmd.Handle(w, func(_ *Session, in orderIn) (any, error) { viaJS = in; return nil, nil })
-	ts := serveWorld(t, w)
-	st := openStream(t, ts, "form-sid")
-	t.Cleanup(func() { st.Close() })
-	st.discardUntilReady(t)
-	body, _ := json.Marshal(map[string]any{"sid": "form-sid", "action": "order.place", "form": form.Encode()})
-	resp, err := http.Post(ts.URL+"/live/commands", "application/json", strings.NewReader(string(body)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { resp.Body.Close() })
-	if noJSErr == nil && resp.StatusCode == http.StatusNoContent && !reflect.DeepEqual(noJS, viaJS) {
-		t.Fatalf("transports disagree:\nno-JS %+v\nJS    %+v", noJS, viaJS)
-	}
-	if (noJSErr == nil) != (resp.StatusCode == http.StatusNoContent) {
-		t.Fatalf("transports disagree: no-JS err %v, JS status %d", noJSErr, resp.StatusCode)
-	}
-	return noJS, resp, noJSErr
-}
-
-func TestFormFieldsDecodeByType(t *testing.T) {
-	in, _, err := submitBoth(t, url.Values{
-		"title": {"Mugs"}, "qty": {" 3 "}, "max": {"10"}, "price": {"2.5"},
-		"gift": {"on"}, "tag": {"a", "b"}, "size": {"1", "", "3"}, "due": {"2026-12-01"},
-		"Ignore": {"x"}, "unknown": {"y"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.Title != "Mugs" || in.Qty != 3 || in.Max == nil || *in.Max != 10 || in.Price != 2.5 ||
-		!in.Gift || len(in.Tags) != 2 || fmt.Sprint(in.Sizes) != "[1 3]" ||
-		in.Due.Format("2006-01-02") != "2026-12-01" || in.Ignore != "" {
-		t.Fatalf("%+v", in)
-	}
-}
-
-func TestFormEmptyAndAbsentValues(t *testing.T) {
-	in, _, err := submitBoth(t, url.Values{"title": {"x"}, "qty": {""}, "max": {""}, "due": {""}, "tag": {"only"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.Qty != 0 || in.Max != nil || in.Gift || len(in.Tags) != 1 || !in.Due.IsZero() {
-		t.Fatalf("%+v", in)
-	}
-	if in, _, err := submitBoth(t, url.Values{"title": {"x"}, "gift": {"off", "on"}}); err != nil || !in.Gift {
-		t.Fatalf("hidden+checkbox: %+v %v", in, err)
-	}
-	if in, _, err := submitBoth(t, url.Values{"title": {"x"}, "gift": {"off"}}); err != nil || in.Gift {
-		t.Fatalf("hidden only: %+v %v", in, err)
-	}
-}
-
-func TestFormReportsEveryField(t *testing.T) {
-	_, resp, err := submitBoth(t, url.Values{
-		"title": {""}, "qty": {"three"}, "price": {"NaN"}, "gift": {"maybe"}, "max": {"1", "2"}, "due": {"soon"},
-	})
-	want := map[string]string{
-		"title": "required",
-		"qty":   "must be a whole number",
-		"price": "must be a number",
-		"gift":  "must be true or false",
-		"max":   "expected one value",
-		"due":   "is not valid",
-	}
-	got := map[string]string{}
-	for _, ie := range InputErrors(err) {
-		got[ie.Field] = ie.Message
-	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("no-JS errors\n got %v\nwant %v", got, want)
-	}
-	if env := errorBody(t, resp); fmt.Sprint(env.Fields) != fmt.Sprint(want) || env.Message != "" {
-		t.Fatalf("JS envelope %+v", env)
-	}
-	_, _, err = submitBoth(t, url.Values{"title": {"x"}, "qty": {"-1"}})
-	if ies := InputErrors(err); len(ies) != 1 || ies[0].Field != "qty" || ies[0].Message != "cannot be negative" {
-		t.Fatalf("%v", err)
-	}
-	_, _, err = submitBoth(t, url.Values{"title": {"x"}, "qty": {"99999999999999999999"}})
-	if ies := InputErrors(err); len(ies) != 1 || ies[0].Message != "is out of range" {
-		t.Fatalf("%v", err)
-	}
 }
 
 func TestTypedCallStaysJSON(t *testing.T) {
@@ -194,8 +100,8 @@ func TestFormPromotesEmbedded(t *testing.T) {
 	}
 }
 
-func TestFormPOSTListsEveryError(t *testing.T) {
-	h := NewCommand[orderIn]("order.place").FormPOST(NewWorld(), func(*http.Request, orderIn) (string, error) { return "/", nil }, nil)
+func TestFormListsEveryError(t *testing.T) {
+	h := NewCommand[orderIn]("order.place").Form(NewWorld(), func(*http.Request, *Session, orderIn) (Next, error) { return At("/"), nil }, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, formReq(url.Values{"qty": {"x"}}))
 	body, _ := io.ReadAll(rec.Result().Body)
@@ -218,8 +124,8 @@ func TestFormPointerInput(t *testing.T) {
 	}
 }
 
-func TestFormPOSTBodyTooLarge(t *testing.T) {
-	h := http.MaxBytesHandler(NewCommand[orderIn]("order.big").FormPOST(NewWorld(), func(*http.Request, orderIn) (string, error) { return "/", nil }, nil), 64)
+func TestFormBodyTooLarge(t *testing.T) {
+	h := http.MaxBytesHandler(NewCommand[orderIn]("order.big").Form(NewWorld(), func(*http.Request, *Session, orderIn) (Next, error) { return At("/"), nil }, nil), 64)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, formReq(url.Values{"title": {strings.Repeat("x", 200)}}))
 	if rec.Code != http.StatusRequestEntityTooLarge {

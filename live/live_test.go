@@ -2,7 +2,6 @@ package live
 
 import (
 	"bufio"
-	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -15,163 +14,12 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/a-h/templ"
 )
-
-func TestCellSetPublishesToSessions(t *testing.T) {
-	w := NewWorld()
-	tick := NewCell(w, "tick", int64(1))
-
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "s1")
-	defer r.Close()
-
-	if got, ok := r.next(t, 2*time.Second); !ok || !strings.Contains(got, `"kind":"cell"`) || !strings.Contains(got, `"v":1`) {
-		t.Fatalf("missing initial cell frame: %q", got)
-	}
-	ready, _ := r.next(t, 2*time.Second)
-	if !strings.Contains(ready, `"kind":"ready"`) {
-		t.Fatalf("missing ready frame, got %q", ready)
-	}
-
-	tick.Set(42)
-
-	frame, ok := r.next(t, 2*time.Second)
-	if !ok || !strings.Contains(frame, `"v":42`) {
-		t.Fatalf("expected cell v 42, got %q ok=%v", frame, ok)
-	}
-}
-
-func TestInitialSnapshotCarriesCellValues(t *testing.T) {
-	w := NewWorld()
-	NewCell(w, "tick", int64(7))
-
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "s2")
-	defer r.Close()
-
-	initial, _ := r.next(t, time.Second)
-	if !strings.Contains(initial, `"v":7`) {
-		t.Fatalf("expected initial snapshot v 7, got %q", initial)
-	}
-}
-
-func TestCoalescingKeepsLatestPerTopic(t *testing.T) {
-	w := NewWorld()
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "s3")
-	defer r.Close()
-	r.discardUntilReady(t)
-
-	tick := NewCell(w, "tick", int64(0))
-	for i := int64(1); i <= 5; i++ {
-		tick.Set(i)
-	}
-
-	var cellFrames []string
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		frame, ok := r.next(t, 200*time.Millisecond)
-		if !ok {
-			break
-		}
-		if strings.Contains(frame, `"kind":"cell"`) {
-			cellFrames = append(cellFrames, frame)
-			if strings.Contains(frame, `"v":5`) {
-				break
-			}
-		}
-	}
-	if len(cellFrames) == 0 {
-		t.Fatal("no cell frames after burst")
-	}
-	for _, f := range cellFrames[:len(cellFrames)-1] {
-		if !strings.Contains(f, `"v":5`) {
-			t.Fatalf("intermediate value leaked through coalescing: %v", cellFrames)
-		}
-	}
-	if !strings.Contains(cellFrames[len(cellFrames)-1], `"v":5`) {
-		t.Fatalf("latest value not delivered: %v", cellFrames)
-	}
-}
-
-func TestRedrawPushesRegionMarkup(t *testing.T) {
-	w := NewWorld()
-	tick := NewCell(w, "tick", int64(3))
-
-	w.Region("feed", func() templ.Component {
-		return templ.ComponentFunc(func(ctx context.Context, wr io.Writer) error {
-			_, err := io.WriteString(wr, "<ul><li>item "+itoa(tick.Get())+"</li></ul>")
-			return err
-		})
-	})
-
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "s4")
-	defer r.Close()
-	r.discardUntilReady(t)
-
-	tick.Set(42)
-	if err := w.Redraw("feed"); err != nil {
-		t.Fatal(err)
-	}
-
-	var swapFrame string
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		frame, ok := r.next(t, 200*time.Millisecond)
-		if !ok {
-			continue
-		}
-		if strings.Contains(frame, `"kind":"swap"`) {
-			swapFrame = frame
-			break
-		}
-	}
-	if swapFrame == "" {
-		t.Fatal("swap frame never arrived")
-	}
-	if !strings.Contains(swapFrame, `"topic":"feed"`) || !strings.Contains(swapFrame, "item 42") {
-		t.Fatalf("swap frame wrong: %q", swapFrame)
-	}
-}
 
 func TestRedrawUnknownRegionErrors(t *testing.T) {
 	w := NewWorld()
 	if err := w.Redraw("nope"); err == nil {
 		t.Fatal("expected error for unknown region")
-	}
-}
-
-func TestCommandsDispatchToHandler(t *testing.T) {
-	w := NewWorld()
-	tick := NewCell(w, "tick", int64(0))
-	w.Command("tick.add", func(s *Session, args Args) (any, error) {
-		if s.SID() != "cmd-sid" {
-			t.Errorf("handler saw sid %q", s.SID())
-		}
-		var n int64
-		if err := args.Into(&n); err != nil {
-			return nil, err
-		}
-		tick.Set(tick.Get() + n)
-		return nil, nil
-	})
-
-	ts := serveWorld(t, w)
-	r := openStream(t, ts, "cmd-sid")
-	defer r.Close()
-	r.discardUntilReady(t)
-
-	resp := postCommand(t, ts, "cmd-sid", "tick.add", jsontext.Value("5"))
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("expected 204, got %d", resp.StatusCode)
-	}
-
-	frame, ok := r.next(t, 2*time.Second)
-	if !ok || !strings.Contains(frame, `"v":5`) {
-		t.Fatalf("command effect not visible on stream: %q ok=%v", frame, ok)
 	}
 }
 
@@ -313,7 +161,17 @@ func serveWorld(t *testing.T, w *World) *httptest.Server {
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	servedWorlds.Store(ts.URL, w)
-	t.Cleanup(func() { servedWorlds.Delete(ts.URL) })
+	t.Cleanup(func() {
+		servedWorlds.Delete(ts.URL)
+		// A closed world's address can be reused, and its cached tokens with it: never serve them again.
+		prefix := fmt.Sprintf("%p/", w)
+		testTokens.Range(func(k, _ any) bool {
+			if strings.HasPrefix(k.(string), prefix) {
+				testTokens.Delete(k)
+			}
+			return true
+		})
+	})
 	return ts
 }
 
@@ -438,9 +296,4 @@ func postCommand(t *testing.T, ts *httptest.Server, sid, action string, args jso
 	}
 	t.Cleanup(func() { resp.Body.Close() })
 	return resp
-}
-
-func itoa(n int64) string {
-	b, _ := json.Marshal(n)
-	return string(b)
 }

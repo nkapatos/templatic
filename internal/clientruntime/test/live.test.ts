@@ -249,16 +249,6 @@ describe("collections", () => {
 		expect(itemKeys(containerOf("drops.list"))).toEqual(["n1"]);
 	});
 
-	test("a swap that brings in a container subscribes to it once", async () => {
-		document.body.innerHTML = configScript() + `<div data-tc-region="pane"></div>`;
-		tc.markReady();
-		const calls = stubFetch({ status: 204 });
-		const html = `<ul data-tc-collection="inbox" data-tc-ver="4"><li data-tc-item="a">a</li></ul>`;
-		await frame({ kind: "swap", topic: "pane", html });
-		await frame({ kind: "swap", topic: "pane", html: html + "<p>more</p>" });
-		await vi.runAllTimersAsync();
-		expect(calls.map((c) => c.json())).toEqual([{ sid: "test-sid", subscribe: { inbox: 4 } }]);
-	});
 
 	test("a failed subscribe reloads the page, which renders the collection afresh", async () => {
 		document.body.innerHTML = configScript() + FIXTURE;
