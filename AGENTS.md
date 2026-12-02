@@ -45,6 +45,9 @@ commit first, then run it. CI runs the same `mise run check`.
   complete; a comment that needs a paragraph belongs in the design document.
   Fix a wrong comment when you see it, and delete a stale one rather than
   correcting it.
+- **Examples are apps, not library code.** Each example is its own app with its
+  own `mise.toml` and `check` task (typecheck plus `go vet`); the library never
+  imports them, and they carry no Go unit tests.
 - **Imports:** standard library in one group, then other modules.
 - **TypeScript runtime API:** an intended change to `internal/clientruntime`'s
   exports updates the report with `npm run api:update` and commits it with
