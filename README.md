@@ -229,6 +229,11 @@ func main() {
 
 How templatic is put together, the rules it keeps and why: [design.md](design.md).
 
+## Examples
+
+[`examples/`](examples) has apps built with templatic — start with
+[`examples/app`](examples/app).
+
 ## Develop templatic
 
 ```sh
