@@ -122,7 +122,6 @@ func dominantField(fs []jsonField) (jsonField, bool) {
 }
 
 // collectFields walks st and its embedded structs breadth-first as v2 does: a struct type reached again is read, but its own embedded structs are not followed twice.
-// collectFields walks st as json/v2 does; bad lists the fields it refuses to marshal.
 func collectFields(st *types.Struct) (all []jsonField, bad []string) {
 	type entry struct {
 		st    *types.Struct
