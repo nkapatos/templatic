@@ -39,20 +39,31 @@ func (c *Cache) Get(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	mod, size := info.ModTime().UnixNano(), info.Size()
+
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.entries == nil {
 		c.entries = map[string]entry{}
 	}
-	if e, ok := c.entries[path]; ok && e.modUnixNano == info.ModTime().UnixNano() && e.size == info.Size() {
+	if e, ok := c.entries[path]; ok && e.modUnixNano == mod && e.size == size {
+		c.mu.Unlock()
 		return e.hash, nil
 	}
+	c.mu.Unlock()
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])[:10]
-	c.entries[path] = entry{modUnixNano: info.ModTime().UnixNano(), size: info.Size(), hash: hash}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Re-check: another goroutine may have filled the entry while we hashed.
+	if e, ok := c.entries[path]; ok && e.modUnixNano == mod && e.size == size {
+		return e.hash, nil
+	}
+	c.entries[path] = entry{modUnixNano: mod, size: size, hash: hash}
 	return hash, nil
 }
