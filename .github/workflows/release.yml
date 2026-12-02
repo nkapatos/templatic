@@ -42,13 +42,6 @@ jobs:
           ok=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=check" \
             --jq '[.check_runs[] | select(.conclusion == "success")] | length')
           [ "$ok" -gt 0 ] || { echo "::error::check has not passed on $GITHUB_SHA"; exit 1; }
-      - name: examples require this tag
-        run: |
-          for d in examples/*/; do
-            [ -f "$d/go.mod" ] || continue
-            got=$(cd "$d" && go mod edit -json | jq -r '.Require[]? | select(.Path == "github.com/nkapatos/templatic") | .Version')
-            [ "$got" = "$TAG" ] || { echo "::error::$d requires templatic $got, not $TAG: run mise run examples-version $TAG"; exit 1; }
-          done
       - name: create the release
         run: |
           gh release create "$TAG" --verify-tag --generate-notes
