@@ -86,8 +86,8 @@ const FormHeader = "X-TC-Form"
 // the JSON envelope, 204 or the 400 input envelope, 409 when the session is gone. Without,
 // the session is the one the form's submission id names (s may be nil), success answers
 // 303 to fn's Next (the Referer when nil) and every error goes to invalid, or to plain text
-// when invalid is nil. A repeat of a form's submission id answers the first run's outcome
-// without calling fn again.
+// when invalid is nil. A repeat of a successful submission id answers the first run's
+// outcome without calling fn again; a failed run releases its id so a retry calls fn.
 func (c *Command[In]) Form(
 	w *World,
 	fn func(r *http.Request, s *Session, in In) (Next, error),

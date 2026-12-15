@@ -24,7 +24,7 @@
 //     pragma). Both sit next to the .templ file. Check that every package
 //     qualifier the glue uses is imported or declared.
 //  4. Type-check the module's packages with golang.org/x/tools/go/packages.
-//     Check that each island bind names a cell topic that exists.
+//     Check that each island bind names a cell or collection topic that exists.
 //  5. Write .templatic/commands.ts from the live.NewCommand calls found in
 //     the program, so client code can call commands with their Go types.
 //  6. For each island, write the props types, hooks and base modules and the
@@ -68,9 +68,11 @@
 //   - variant: "hooks" (the default) or "lit". A hooks island keeps its
 //     server-rendered markup and is wired with onMount; a lit island is a
 //     LitElement subclass.
-//   - bind, repeatable, lit only: field:topic pushes the value of the cell
-//     named topic into the props field. The field is the props struct's json
-//     name; the topic uses letters, digits, underscore, dash and dot.
+//   - bind, repeatable, lit only: field:topic pushes the value of the cell or
+//     collection named topic into the props field. The field is the props
+//     struct's json name; the topic uses letters, digits, underscore, dash
+//     and dot. A collection bind fills a field of type live.Snapshot[T],
+//     whose client type is T[].
 //
 // For example, a lit island with two bound props:
 //

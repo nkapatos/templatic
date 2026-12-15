@@ -1,4 +1,4 @@
-// Package templatic provides server-rendered, reactive UIs built on templ.
+// Package templatic provides server-rendered, live UIs built on templ.
 //
 // A templatic app is plain net/http. The app owns its main function, its
 // [net/http.ServeMux] and its pages; this package supplies the handlers and

@@ -8,7 +8,7 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 
 ## Neighbours
 
-- `live` declares the cells, regions, streams and commands these components
+- `live` declares the cells, regions, collections and commands these components
   take as arguments.
 - The root package provides `Head` and `Boot`, which load the client runtime
   that these markers depend on.
@@ -20,7 +20,6 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 | --- | --- |
 | `cell.go` | `Cell`, `CellAttr`, `Bind`, `BindAttr`, deprecated `SessionCell` and `SessionCellAttr` |
 | `region.go` | `Region` |
-| `stream.go` | `Stream`, `StreamItem`, `Tail` |
 | `action.go` | `Button`, `PostButton`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
 | `form.go` | `FormFor`, `Multipart`, `Failed`, `FieldError`, `FormError`, `FieldValue`, `FieldValues`, deprecated `Form` |
 | `hook.go` | `Hook` |

@@ -118,7 +118,7 @@ func Assemble(cmd *cli.Command, cfg Config) (generate.Options, error) {
 }
 
 func printSummary(stdout io.Writer, summary *generate.Summary, dist string) {
-	fmt.Fprintf(stdout, "templ:  %d file(s) → *_templ.go\n", len(summary.Emitted))
+	fmt.Fprintf(stdout, "templ:  %d file(s) → *_templ.go, *_tc.go\n", len(summary.Emitted))
 	for _, isl := range summary.Islands {
 		variant := isl.Variant
 		if variant == "" {

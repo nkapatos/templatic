@@ -10,5 +10,10 @@ before a large change to agree on the approach.
    fails on an uncommitted change.
 4. Open a pull request against `main`.
 
+A `templatic` binary built from a checkout of this repository has no release
+version. To try it in an app, point the app at the checkout instead:
+`templatic init -replace /path/to/templatic myapp`.
+
 Conventions (what is public, comments, tests, dependencies) are in
 [AGENTS.md](AGENTS.md). Security issues: see [SECURITY.md](SECURITY.md).
+

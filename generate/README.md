@@ -23,7 +23,7 @@ Plugins that ship with templatic are in [`plugins/`](../plugins).
 | `region_pragma.go` | the `//templatic:region` pragma and the region declaration it emits |
 | `gen_go.go` | the `_tc.go` writer: island constructors, imports, unresolved qualifier check |
 | `program.go` | type-checks the module with `go/packages` and collects calls into `live` |
-| `cells.go` | checks island `bind=` topics against declared cells |
+| `cells.go` | checks island `bind=` topics against declared cells and collections |
 | `commands.go` | writes `.templatic/commands.ts` from `live.NewCommand` calls |
 | `props.go` | converts a props struct to TypeScript interfaces, following `encoding/json/v2` rules |
 | `ts.go` | writes the generated island modules and the first-time define module |

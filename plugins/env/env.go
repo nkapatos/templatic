@@ -1,8 +1,9 @@
 // Package env exposes environment variables with an explicit prefix to client code as esbuild defines.
 //
-// Each variable whose name starts with the prefix becomes a define
-// "process.env.NAME" whose value is the variable's value as a string
-// literal, so client code can read process.env.TC_PUBLIC_API at build time.
+// Each variable whose name starts with the prefix becomes two defines,
+// "process.env.NAME" and "import.meta.env.NAME", whose value is the
+// variable's value as a string literal, so client code can read
+// process.env.TC_PUBLIC_API or import.meta.env.TC_PUBLIC_API at build time.
 // The prefix is required: an empty prefix is an error, so the whole
 // environment is never exposed. A variable that equals the prefix exactly is
 // skipped. Defines set in [generate.Options.Defines] win over these.

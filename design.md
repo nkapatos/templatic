@@ -9,18 +9,28 @@ documentation.
 A Go library on [templ](https://templ.guide) for server-rendered pages that
 stay live.
 
-- **templ stays the template language.** templatic reads templ's syntax tree
-  and emits through templ's own generator. It does not fork templ or re-parse
-  its output, and an app does not run templ separately.
+- **templ stays the template language.** templatic uses templ's own parser
+  and generator to turn `.templ` files into Go; it does not fork templ, and
+  an app does not run templ separately.
 - **State lives on the server.** Values, server-rendered fragments and keyed
-  lists are pushed to every open page that shows them. User intents come
-  back as commands with typed, validated input.
+  lists are pushed to every open page that shows them; user actions come back
+  as commands with typed, validated input.
 - **Client code is opt-in.** Islands are client components for the parts of
   a page that need them; hooks attach client behavior to server-rendered
   markup. Everything else is plain HTML from the server.
-- **Go declarations are the contract.** The client-side types of island
-  props and command input are generated from the Go types, so the two sides
-  cannot disagree silently.
+- **Go declarations are the contract.** Island props and command input get
+  their client-side types generated from the Go types, so the two sides always
+  agree.
+
+## The building blocks
+
+| Name | What it is | Example |
+|---|---|---|
+| **Cell** | one live value; every page showing it updates when it changes | a visitor count |
+| **Region** | a piece of HTML the server redraws and sends whole | a cart summary |
+| **Collection** | a keyed, ordered list the server holds; changes carry an item's HTML or JSON | a chat or activity feed |
+| **Command** | an action from the page, with typed, validated input | "add 3 to the count" |
+| **Island** | a client component for the parts that need browser code | a chart |
 
 ## Rules
 
@@ -28,15 +38,15 @@ stay live.
    is an `http.Handler`, a standard `func(http.Handler) http.Handler`
    middleware, a templ component or a function. The app owns `main`, the
    server, the router, the middleware order and its package layout.
-2. **Standard `net/http`.** No web-framework or CSS-tool integration; other
-   stacks are recipes. A dependency of the library needs a reason that holds
-   for every app that imports it.
+2. **Standard `net/http`.** No integration with a specific router, CSS tool
+   or build tool. A dependency of the library needs a reason that holds for
+   every app that imports it.
 3. **HTTP policy is the app's.** Compression, page caching and the app's own
    static files belong to the app or its proxy. templatic sets headers only
    on what it serves itself: the client bundle and the live channel.
 4. **The generator reads the app; it does not shape it.** No required
-   directories, package names or registries. Every binding it generates is a
-   call to a public API the app could write by hand.
+   directory layout, package names or registration. Every binding it
+   generates is a call to a public API the app could write by hand.
 5. **Generated files are never edited, and the app's files are never
    overwritten.** Generated Go sits beside its `.templ` file and is committed,
    as with templ. Everything else templatic generates lives in one directory
@@ -62,7 +72,7 @@ serve    app's mux, wrapped in templatic's middleware
            ├─ the live channel: an event stream down, commands up
            └─ the client bundle
 
-browser  templatic runtime ◄── events: values, fragments, list items
+browser  templatic runtime ◄── events: values, fragments, collection ops
                            ──► commands
 ```
 
@@ -89,10 +99,11 @@ contracts apps rely on:
   markup shows it, an island binds it, or client code reads it.
 - **Islands are units.** A server fragment that contains an island never
   morphs into the island's live DOM; the island remounts.
-- **Forms degrade, and run once.** A form posts to its own URL with or
-  without JavaScript, so a page without JavaScript still works. A form submission runs at
-  most once per session: a resubmission, by the runtime after a failure or
-  by a user without JavaScript, gets the first run's outcome.
+- **Forms degrade, and run once on success.** A form posts to its own URL
+  with or without JavaScript, so it works even with JavaScript off. A
+  repeat of a successful submission gets the first run's outcome without
+  running the handler again; a failed submission releases its id, so a
+  retry runs again.
 
 ## Decisions
 
@@ -126,7 +137,7 @@ contracts apps rely on:
   with the next version; a limit bounds it on the server and in the page. A
   collection is either rendered by the server (its ops carry an item's HTML
   and apply to its container) or data for islands (its ops carry JSON and a
-  bound field gets the items); it replaces the append-only streams. A page
+  bound field gets the items). A page
   subscribes to the collections its markup shows, with the version it
   rendered, when its stream connects and when a swap brings one in. The
   server answers with the ops since that version from a bounded history, or
@@ -146,7 +157,8 @@ contracts apps rely on:
   (tabs share it, sessions are per page, and templatic sets no headers on
   the app's pages, rule 3) or in localStorage (open to any script, outlives
   the page). An ended page gets a resync with the reason and reloads through
-  the app's own handler, unless it handles the end itself (`onSessionEnd`).
+  the app's own handler, unless it handles the end itself (`onSessionEnd`);
+  a refusal does not reload, because reconnecting would be refused again.
 - **The generator reads Go through the type checker**, after templ's
   generation: real types across packages, aliases, embedded fields,
   constants and build tags, instead of resolving syntax by hand.
@@ -158,3 +170,18 @@ contracts apps rely on:
   app that wants plugins builds its own binary around it with its plugins.
   Plugins come in only that way, never through flags. The CLI's argument
   library stays behind `cli`'s API, so it can change without an API change.
+
+## Packages
+
+| Package | Role |
+|---|---|
+| `templatic` | handlers and middleware, asset manifest, `Head`, `Boot` |
+| `ui` | components used in templ markup (`ui.Cell`, `ui.FormFor`, `ui.Island`, …) |
+| `live` | server state: cells, regions, collections, commands, sessions |
+| `live/livetest` | test helpers |
+| `generate` | the build step and the plugin API |
+| `plugins/*` | first-party plugins: `budget`, `env`, `sri` |
+| `cli` | the command line: `generate`, `dev`, `init`, `check-ts`, `clean` |
+| `cmd/templatic` | the `templatic` binary |
+| `experimental/pages`, `experimental/routes` | optional pages router |
+
