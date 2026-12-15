@@ -1,7 +1,7 @@
 # live
 
 The server-side state of a templatic app. A `World` holds cells, regions,
-streams, commands and sessions; browsers connect over Server-Sent Events and
+collections, commands and sessions; browsers connect over Server-Sent Events and
 send commands back as POST requests.
 
 API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/live
@@ -29,7 +29,7 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/live
 | `handle.go` | `InputError`, `Invalid`, `StatusError`, `Validator`, typed `Handle` |
 | `input.go` | `Args`, decoding of JSON and form input, `InputErrors`, `WriteInputError` |
 | `at.go` | `At` and `Push`, the "command moved the session to a URL" receipt |
-| `submit.go` | submission ids that make a repeated form POST answer the first outcome |
+| `submit.go` | submission ids that replay a successful form POST and let a failed one retry |
 | `upload.go` | `SessionFor`, `WriteInvalid` for multipart uploads |
 | `session.go` | `Session`, event queueing, attach, detach, resume, the send loop |
 | `stream.go` | the SSE handler behind `World.SSE`, and the collections a connecting page shows |

@@ -29,7 +29,7 @@ var scaffold embed.FS
 const templaticModule = "github.com/nkapatos/templatic"
 
 // goVersion is templatic's minimum Go version (its go.mod directive): the floor of the scaffold's go line.
-const goVersion = "1.27.4"
+const goVersion = "1.27.5"
 
 // replaceVersion is the placeholder require version of a -replace checkout.
 const replaceVersion = "v0.0.0"

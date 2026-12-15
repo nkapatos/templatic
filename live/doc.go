@@ -45,14 +45,13 @@
 // one session.
 //
 // A [Collection] is a keyed, ordered set of items the world holds.
-// [NewCollection] declares it with a key function;
-// [Collection.Upsert] and [Collection.Remove] change it, and each change is
-// published once, as a numbered op, to the sessions whose page shows the
-// collection. The page carries the version it was rendered at, in the
-// container or the snapshot below, so a page that missed ops, between render and connect or while its stream
-// was down, gets them from a bounded history ([Collection.History]), or the
-// whole set once the history no longer reaches back. A [CollectionFamily]
-// holds one collection per entity.
+// [NewCollection] declares it with a key function; [Collection.Upsert] and
+// [Collection.Remove] change it, and each change is published once, as a
+// numbered op, to the sessions whose page shows the collection. A page
+// carries the version it was rendered at, so ops it missed between render
+// and connect, or while its stream was down, come from a bounded history
+// ([Collection.History]), or the whole set once the history no longer
+// reaches back. A [CollectionFamily] holds one collection per entity.
 //
 // A collection with [Collection.Renders] is rendered by the server: its
 // container comes from [Collection.Render] and its ops carry each item's
@@ -111,10 +110,11 @@
 // runs the function and answers [At] or [Redirect] (303 without JavaScript).
 // Without JavaScript every error goes to a callback that usually renders the
 // page again, where ui.Failed shows input errors; [HTTPStatus] gives its
-// status. A repeated submission with the same submission id ([World.SubmitID])
-// is answered with the first outcome and does not run again; the first
-// response is retained for replay up to 1 MiB, and a larger response is
-// answered without its body.
+// status. A repeat of a successful submission with the same submission id
+// ([World.SubmitID]) is answered with the first outcome and does not run
+// again; the first response is retained for replay up to 1 MiB, and a larger
+// response is answered without its body. A failed submission releases its
+// id, so a retry runs the handler again.
 //
 // # Input and validation
 //

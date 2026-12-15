@@ -6,7 +6,7 @@
 //
 // # Commands
 //
-// Every command takes the global flag --root (module root, default ".").
+// The global flag --root (module root, default ".") applies to generate, dev, clean and check-ts; init takes its target directory as a positional argument.
 //
 // generate renders Go glue for .templ files, generates island TypeScript,
 // copies the client runtime and bundles. See [github.com/nkapatos/templatic/generate]

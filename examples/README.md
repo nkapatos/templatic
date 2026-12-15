@@ -9,13 +9,17 @@ graph stays free of `lit`, chi, echo, Tailwind and Caddy.
 | [`bootstrap`](bootstrap) | Bootstrap from npm, with its tooltip and modal hooks |
 | [`templui`](templui) | the copied component set |
 
-Run one from its own directory:
+Run one from its own directory. `mise` is optional; the `npm run` scripts
+below are what it wraps:
 
 ```sh
 cd examples/app
-mise run dev      # generate, watch and serve
-mise run check    # typecheck the client and vet the server
+npm install
+npm run dev        # generate, watch and serve
 ```
+
+`mise run dev` and `mise run check` do the same. `check` — `npm run check-ts`
+plus `go vet ./...` — needs a prior `npm run generate`.
 
 ## Copying an example into your own project
 
@@ -26,10 +30,11 @@ replace github.com/nkapatos/templatic => ../..
 ```
 
 which only resolves inside this repository, and the `require` line above it names
-no real release. Delete the `replace` and let Go pick the version:
+no real release. Drop both the `replace` and the placeholder `require`, then let
+Go pick the version:
 
 ```sh
-go mod edit -dropreplace=github.com/nkapatos/templatic
+go mod edit -dropreplace=github.com/nkapatos/templatic -droprequire=github.com/nkapatos/templatic
 go get github.com/nkapatos/templatic@latest
 go mod tidy
 ```

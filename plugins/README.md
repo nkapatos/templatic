@@ -6,7 +6,7 @@ package; each plugin is its own package below it.
 | Package | What it does | Hook |
 |---|---|---|
 | [`budget`](budget) | prints each JS entry's gzip size and fails the build when an entry is over its limit (`budget.Limit`) | `OnDone` |
-| [`env`](env) | exposes environment variables that start with a prefix to client code as `process.env.NAME` defines | `OnConfig` |
+| [`env`](env) | exposes environment variables that start with a prefix to client code as `process.env.NAME` and `import.meta.env.NAME` defines | `OnConfig` |
 | [`sri`](sri) | records a sha384 Subresource Integrity hash for every `.js` and `.css` output in `tc.json` | `OnManifest` |
 
 API docs: [budget](https://pkg.go.dev/github.com/nkapatos/templatic/plugins/budget),

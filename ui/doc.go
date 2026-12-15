@@ -10,8 +10,8 @@
 // elements with data-tc-* attributes. The client runtime, started by
 // [github.com/nkapatos/templatic.Boot], finds those markers and keeps the
 // elements in step with a [github.com/nkapatos/templatic/live.World]: it
-// updates a cell's text, replaces a region's contents, adds stream items and
-// turns clicks into commands and posts forms to their action. The components
+// updates a cell's text, replaces a region's contents, applies collection
+// ops and turns clicks into commands and posts forms to their action URLs. The components
 // do not talk to the world themselves, so each takes the live declaration it
 // binds to, or its topic name. Components that name a topic or an action
 // panic on a name outside [A-Za-z0-9_.-]+.
@@ -66,7 +66,7 @@
 // # Options
 //
 // Components that render an element accept [Option] values: [Class] adds
-// classes, [Attrs] adds attributes, and the options above ([Swaps], [Tail],
+// classes, [Attrs] adds attributes, and the options above ([Swaps],
 // [Multipart], [Failed]) apply where the component supports them. Attrs panics
 // on data-tc-* attributes and on attributes the element owns.
 //

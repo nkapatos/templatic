@@ -59,7 +59,7 @@ func WriteModule(t testing.TB, dir, module string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := "module " + module + "\n\ngo 1.27.4\n\nrequire (\n\tgithub.com/a-h/templ " + strings.TrimSpace(string(ver)) +
+	mod := "module " + module + "\n\ngo 1.27.5\n\nrequire (\n\tgithub.com/a-h/templ " + strings.TrimSpace(string(ver)) +
 		"\n\tgithub.com/nkapatos/templatic v0.0.0\n)\n\nreplace github.com/nkapatos/templatic => " + repo + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o644); err != nil {
 		t.Fatal(err)

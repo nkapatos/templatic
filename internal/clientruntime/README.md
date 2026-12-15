@@ -14,7 +14,11 @@ app's `.templatic/runtime`, and the app's bundle includes them. The Go API is on
 | `boot.ts` | Entry point: reads config, loads the manifest, wires the other modules. |
 | `tc.ts` | Shared state: config, manifest types, boot phases, `tcState`, ready state, event bus, cells. |
 | `connect.ts` | The live-channel EventSource with manual reconnect. |
-| `live.ts` | Applies wire events: cell, swap and append updates, morphing, cell attributes. |
+| `collections.ts` | Applies collection ops and reset to server-rendered collections. |
+| `data.ts` | Data collections for islands: `DataOp`, apply/reset and delivery. |
+| `subscribe.ts` | Tracks the topics a connection holds; catch-up and subscribeMissing. |
+| `uses.ts` | Maps the cells and regions a page uses to their topics. |
+| `live.ts` | Applies wire events: cell, swap, collection ops/reset and data updates; morphing; cell attributes. |
 | `commands.ts` | Sends commands and form posts; `CommandError`; history replay receipts. |
 | `actions.ts` | Click delegation for `data-tc-action` triggers. |
 | `forms.ts` | Form submission and error marking. |
