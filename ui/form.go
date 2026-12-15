@@ -31,7 +31,7 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 	if !markup.ValidName(name) {
 		panic("templatic: form command must match [A-Za-z0-9_.-]+: " + name)
 	}
-	if action == "" {
+	if action == "" && !cfg.actionless {
 		panic("templatic: form needs an action URL")
 	}
 	if cfg.swaps != "" && !markup.ValidName(cfg.swaps) {
@@ -41,13 +41,17 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 	if cfg.multipart {
 		extra = ` enctype="multipart/form-data" data-tc-multipart`
 	}
+	actionAttr := ""
+	if action != "" {
+		actionAttr = fmt.Sprintf(` action=%q`, templ.EscapeString(action))
+	}
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if cfg.failed != nil {
 			ctx = context.WithValue(ctx, failedKey{}, failedRender{form: cfg.failed, cmd: name})
 		}
 		if _, err := fmt.Fprintf(w,
-			`<form method="POST" action=%q data-tc-form=%q%s`,
-			templ.EscapeString(action), name, extra); err != nil {
+			`<form method="POST"%s data-tc-form=%q%s`,
+			actionAttr, name, extra); err != nil {
 			return err
 		}
 		if cfg.swaps != "" {
@@ -85,15 +89,20 @@ type FormOption = Option
 // Multipart makes a FormFor form post multipart/form-data, for file fields.
 func Multipart() FormOption { return func(c *elemConfig) { c.multipart = true } }
 
-// FormFor renders a form that POSTs to action, where cmd.Form serves it using
-// the handler registered with cmd.Handle: the runtime enhances it with
-// JavaScript and the same form posts natively without it. It panics when In has
-// a field no form can fill.
-func FormFor[In any](cmd *live.Command[In], action string, opts ...Option) templ.Component {
+// FormFor renders a form enhanced by the runtime, using the handler registered
+// with cmd.Handle. With [PostTo] the same form also posts natively to that
+// action URL through cmd.Form; without it the runtime posts to the command
+// endpoint and there is no native fallback. It panics when In has a field no
+// form can fill.
+func FormFor[In any](cmd *live.Command[In], opts ...Option) templ.Component {
 	if err := form.Check(reflect.TypeFor[In]()); err != nil {
 		panic("templatic: ui.FormFor(" + cmd.Name() + "): " + err.Error())
 	}
 	cfg := buildConfig(opts)
+	action := cfg.postTo
+	if action == "" {
+		cfg.actionless = true
+	}
 	if cfg.swaps == "" {
 		cfg.swaps = cmd.SwapTopic()
 	}

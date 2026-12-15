@@ -111,11 +111,13 @@
 // JavaScript the same form posts natively, success answers [At], [Replace] or
 // [Redirect] with 303 (or returns to the submitting page), and errors go to a
 // callback that usually renders the page again, where ui.Failed shows input
-// errors; [HTTPStatus] gives its status. A repeat of a successful submission
-// with the same submission id ([World.SubmitID]) is answered with the first
-// outcome and does not run again; the first response is retained for replay up
-// to 1 MiB, and a larger response is answered without its body. A failed
-// submission releases its id, so a retry runs the handler again.
+// errors; [HTTPStatus] gives its status. A runtime form with no action URL
+// posts to the command endpoint with [FormHeader] and [FormActionHeader]
+// instead. A repeat of a successful submission with the same submission id
+// ([World.SubmitID]) is answered with the first outcome and does not run
+// again; the first response is retained for replay up to 1 MiB, and a larger
+// response is answered without its body. A failed submission releases its id,
+// so a retry runs the handler again.
 //
 // # Input and validation
 //

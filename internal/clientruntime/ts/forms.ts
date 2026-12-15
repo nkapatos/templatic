@@ -1,6 +1,6 @@
 import { swapTargetMissing } from "./actions";
 import { applyPush, CommandError, postForm, recordNav, submitKey } from "./commands";
-import { isReady } from "./tc";
+import { isReady, readConfig } from "./tc";
 
 /** formBody encodes entries as a native submit would: CRLF line breaks, file fields as their name. */
 export function formBody(entries: Iterable<[string, FormDataEntryValue]>): string {
@@ -129,7 +129,7 @@ function pushWithoutReplay(url: string, replace?: boolean): void {
 // forms with a command in flight; a repeat submit is swallowed until it settles
 const inflight = new WeakSet<object>();
 
-/** wireForms posts data-tc-form forms to their action URL through postForm, or leaves the post native. */
+/** wireForms posts data-tc-form forms to their action URL, or to the command endpoint when it is absent, or leaves the post native. */
 export function wireForms(): void {
 	document.addEventListener("submit", (ev) => {
 		if (ev.defaultPrevented) return;
@@ -161,9 +161,10 @@ export function wireForms(): void {
 		const fallbackSubmitter = (): HTMLElement | null =>
 			submitter && submitter.isConnected && (submitter as HTMLButtonElement).form === form ? submitter : null;
 		const actionURL = form.getAttribute("action") ?? "";
+		const target = actionURL || readConfig().commands;
 		const multipart = form.hasAttribute("data-tc-multipart");
 		const urlencoded = (): string => formBody([...data.entries()]);
-		const sent = postForm(action, actionURL, multipart ? data : urlencoded(), {
+		const sent = postForm(action, target, multipart ? data : urlencoded(), {
 			onSubmit: (id) => {
 				const field = form.querySelector<HTMLInputElement>(`input[name="${SUBMIT}"]`);
 				if (field) field.value = id;
@@ -177,7 +178,7 @@ export function wireForms(): void {
 				return;
 			}
 			const replay = formBody([...data.entries()].filter(([name]) => name !== SUBMIT));
-			applyPush(action, { form: replay }, envelope.url, actionURL, envelope.replace);
+			applyPush(action, { form: replay }, envelope.url, target, envelope.replace);
 		});
 		void sent
 			.catch((err) => {

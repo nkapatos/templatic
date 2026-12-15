@@ -31,7 +31,7 @@ templ card(s Service) {
 		<div class="card-body">
 			// One form, one submit button per status: the pressed button's
 			// value is the input's status, with or without JS.
-			@ui.FormFor(Set, "/set") {
+			@ui.FormFor(Set, ui.PostTo("/set")) {
 				<input type="hidden" name="service" value={ s.ID }/>
 				<div class="btn-group btn-group-sm" role="group" aria-label={ "Set " + s.Name + " status" }>
 					for _, st := range Statuses {

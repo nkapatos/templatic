@@ -578,7 +578,7 @@ func roomPage(u User, room string, chat *live.Collection[Message], activity *liv
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.FormFor(Post, roomURL(room)+"/messages", postFailed, ui.Class("mt-4 grid gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var21), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -718,7 +718,7 @@ func roomPage(u User, room string, chat *live.Collection[Message], activity *liv
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = ui.FormFor(PostNotice, roomURL(room)+"/notice", noticeFailed, ui.Class("mt-2 grid gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var27), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.FormFor(PostNotice, ui.PostTo(roomURL(room)+"/notice"), noticeFailed, ui.Class("mt-2 grid gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var27), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -782,7 +782,7 @@ func roomPage(u User, room string, chat *live.Collection[Message], activity *liv
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.FormFor(Wave, roomURL(room)+"/wave", ui.Class("mt-4")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.FormFor(Wave, ui.PostTo(roomURL(room)+"/wave"), ui.Class("mt-4")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var33), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -981,7 +981,7 @@ func messageView(m Message) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.FormFor(Like, messageURL(m)+"/like", ui.Class("ml-auto")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var42), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.FormFor(Like, ui.PostTo(messageURL(m)+"/like"), ui.Class("ml-auto")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var42), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1039,7 +1039,7 @@ func messageView(m Message) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.FormFor(Delete, messageURL(m)+"/delete").Render(templ.WithChildren(ctx, templ_7745c5c3_Var46), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.FormFor(Delete, ui.PostTo(messageURL(m)+"/delete")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var46), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

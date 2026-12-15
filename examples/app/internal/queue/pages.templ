@@ -40,7 +40,7 @@ templ tasksView(tasks []Task) {
 			<li class={ taskLi } id={ "task-" + t.ID } data-id={ t.ID }>
 				<span class={ "grip cursor-grab select-none", muted } aria-hidden="true">⠿</span>
 				<span class="flex-1">{ t.Title }</span>
-				@ui.FormFor(Move, "/queue/move", ui.Class("flex gap-1")) {
+				@ui.FormFor(Move, ui.PostTo("/queue/move"), ui.Class("flex gap-1")) {
 					<input type="hidden" name="id" value={ t.ID }/>
 					<button class={ arrow } type="submit" name="to" value={ strconv.Itoa(i - 1) } disabled?={ i == 0 } aria-label={ "Move " + t.Title + " up" }>↑</button>
 					<button class={ arrow } type="submit" name="to" value={ strconv.Itoa(i + 1) } disabled?={ i == len(tasks)-1 } aria-label={ "Move " + t.Title + " down" }>↓</button>

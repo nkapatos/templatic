@@ -14,7 +14,7 @@ templ Home(count *live.Cell[int], failed ui.Option) {
 		<p>Count: <strong>@ui.Cell(count)</strong></p>
 		// The runtime enhances this form; without JavaScript it posts natively
 		// to /add through Add.Form and the same handler.
-		@ui.FormFor(Add, "/add", failed) {
+		@ui.FormFor(Add, ui.PostTo("/add"), failed) {
 			<label>
 				Step
 				<input name="n" type="number" value={ ui.FieldValue(ctx, "n", "1") } { ui.Hook("autofocus", nil)... }/>

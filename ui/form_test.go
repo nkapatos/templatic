@@ -47,7 +47,7 @@ func renderForm(t *testing.T, opts ...ui.Option) string {
 	t.Helper()
 	var buf bytes.Buffer
 	ctx := templ.WithChildren(context.Background(), fields)
-	if err := ui.FormFor(add, "/add", opts...).Render(ctx, &buf); err != nil {
+	if err := ui.FormFor(add, append([]ui.Option{ui.PostTo("/add")}, opts...)...).Render(ctx, &buf); err != nil {
 		t.Fatal(err)
 	}
 	return buf.String()
@@ -75,7 +75,7 @@ func TestFormForRefusesNonFormInput(t *testing.T) {
 			t.Fatalf("panic = %v", r)
 		}
 	}()
-	_ = ui.FormFor(live.NewCommand[nested]("x.nested"), "/x")
+	_ = ui.FormFor(live.NewCommand[nested]("x.nested"), ui.PostTo("/x"))
 }
 
 func TestFieldValuesKeepsTheSubmittedSelection(t *testing.T) {
@@ -88,7 +88,7 @@ func TestFieldValuesKeepsTheSubmittedSelection(t *testing.T) {
 		t.Helper()
 		got = nil
 		ctx := templ.WithChildren(context.Background(), tags)
-		if err := ui.FormFor(add, "/add", opts...).Render(ctx, io.Discard); err != nil {
+		if err := ui.FormFor(add, append([]ui.Option{ui.PostTo("/add")}, opts...)...).Render(ctx, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		return got
@@ -103,5 +103,17 @@ func TestFieldValuesKeepsTheSubmittedSelection(t *testing.T) {
 		if v := render(ui.Failed(r, err)); strings.Join(v, ",") != want {
 			t.Fatalf("%s: got %v, want %q", body, v, want)
 		}
+	}
+}
+
+func TestFormForWithoutActionUsesTheCommandEndpoint(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := templ.WithChildren(context.Background(), fields)
+	if err := ui.FormFor(add).Render(ctx, &buf); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	if !strings.Contains(got, `<form method="POST" data-tc-form="count.add">`) || strings.Contains(got, ` action=`) {
+		t.Fatalf("actionless form: %s", got)
 	}
 }

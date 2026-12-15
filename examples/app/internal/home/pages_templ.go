@@ -404,7 +404,7 @@ func homePage(st *state, tip int, failed ui.Option) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.FormFor(Add, "/count/add", failed, ui.Class("mt-4 flex items-end gap-3")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var13), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.FormFor(Add, ui.PostTo("/count/add"), failed, ui.Class("mt-4 flex items-end gap-3")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var13), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

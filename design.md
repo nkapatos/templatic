@@ -100,11 +100,11 @@ contracts apps rely on:
 - **Islands are units.** A server fragment that contains an island never
   morphs into the island's live DOM; the island remounts.
 - **Forms are enhanced first and run once on success.** The runtime
-  enhances a form, and the same form posts natively to its action URL when
-  JavaScript is unavailable or fails; one command declaration and handler
-  serves both. A repeat of a successful submission gets the first run's
-  outcome without running the handler again; a failed submission releases
-  its id, so a retry runs again.
+  enhances a form, and when it has an action URL the same form posts natively
+  there if JavaScript is unavailable or fails; one command declaration and
+  handler serves both. A repeat of a successful submission gets the first
+  run's outcome without running the handler again; a failed submission
+  releases its id, so a retry runs again.
 
 ## Decisions
 

@@ -73,7 +73,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 				<h1 class="text-2xl font-bold">#{ room }</h1>
 				@chat.With(templ.Attributes{"class": listClass})
 				<div { ui.Hook("reset-on-ok", Post.Name())... }>
-					@ui.FormFor(Post, roomURL(room)+"/messages", postFailed, ui.Class("mt-4 grid gap-2")) {
+					@ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2")) {
 						@ui.FormError(ui.Class(errText))
 						<label>
 							Message
@@ -90,7 +90,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 					@ui.Cell(notice)
 				</p>
 				if u.Admin {
-					@ui.FormFor(PostNotice, roomURL(room)+"/notice", noticeFailed, ui.Class("mt-2 grid gap-2")) {
+					@ui.FormFor(PostNotice, ui.PostTo(roomURL(room)+"/notice"), noticeFailed, ui.Class("mt-2 grid gap-2")) {
 						<label class="text-sm">
 							New notice
 							<input class={ field } name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
@@ -101,7 +101,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 				} else {
 					<p class="mt-2 text-sm text-slate-500">Only admins can post a notice or delete a message.</p>
 				}
-				@ui.FormFor(Wave, roomURL(room)+"/wave", ui.Class("mt-4")) {
+				@ui.FormFor(Wave, ui.PostTo(roomURL(room)+"/wave"), ui.Class("mt-4")) {
 					<button class={ plainButton } type="submit">Wave</button>
 				}
 				<h2 class="mt-6 text-lg font-semibold">Board</h2>
@@ -119,10 +119,10 @@ templ messageView(m Message) {
 	<time class={ timeClass }>{ m.At.Format("15:04:05") }</time>
 	<strong>{ m.Author }</strong>
 	<span>{ m.Text }</span>
-	@ui.FormFor(Like, messageURL(m)+"/like", ui.Class("ml-auto")) {
+	@ui.FormFor(Like, ui.PostTo(messageURL(m)+"/like"), ui.Class("ml-auto")) {
 		<button class={ actClass } type="submit" aria-label="Like">♥ { strconv.Itoa(m.Likes) }</button>
 	}
-	@ui.FormFor(Delete, messageURL(m)+"/delete") {
+	@ui.FormFor(Delete, ui.PostTo(messageURL(m)+"/delete")) {
 		<button class={ actClass } type="submit" aria-label="Delete">✕</button>
 	}
 }

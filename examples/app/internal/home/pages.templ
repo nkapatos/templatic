@@ -58,7 +58,7 @@ templ homePage(st *state, tip int, failed ui.Option) {
 			<div class="mt-3">
 				@st.level
 			</div>
-			@ui.FormFor(Add, "/count/add", failed, ui.Class("mt-4 flex items-end gap-3")) {
+			@ui.FormFor(Add, ui.PostTo("/count/add"), failed, ui.Class("mt-4 flex items-end gap-3")) {
 				<label class="flex flex-col text-sm font-medium">
 					Step
 					<input

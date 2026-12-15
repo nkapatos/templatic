@@ -263,7 +263,7 @@ func Home(tasks *live.Region, failed ui.Option) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = ui.FormFor(Add, "/add", failed, ui.Class("flex items-start gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.FormFor(Add, ui.PostTo("/add"), failed, ui.Class("flex items-start gap-2")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -891,7 +891,7 @@ func taskRows(ts []Task, empty string) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.FormFor(Toggle, "/toggle").Render(templ.WithChildren(ctx, templ_7745c5c3_Var42), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.FormFor(Toggle, ui.PostTo("/toggle")).Render(templ.WithChildren(ctx, templ_7745c5c3_Var42), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

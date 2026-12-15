@@ -27,6 +27,10 @@ func tooLarge(err error) bool {
 type commandsHandler struct{ world *World }
 
 func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(FormHeader) != "" {
+		h.serveForm(w, r)
+		return
+	}
 	var req commandRequest
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxCommandBytes), &req); err != nil {
 		if tooLarge(err) {
@@ -84,6 +88,34 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.run(w, r, s, fn, args)
+}
+
+// serveForm answers a runtime form POST sent to the command endpoint when the
+// form has no action URL of its own.
+func (h *commandsHandler) serveForm(w http.ResponseWriter, r *http.Request) {
+	action := r.Header.Get(FormActionHeader)
+	if action == "" {
+		http.Error(w, "live: form action required", http.StatusBadRequest)
+		return
+	}
+	s := h.world.SessionFor(r)
+	if s == nil || s.isRetired() {
+		http.Error(w, "live: unknown session; (re)connect the stream first", http.StatusConflict)
+		return
+	}
+	args, err := formBodyArgs(r)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	h.world.mu.RLock()
+	fn, ok := h.world.commands[action]
+	h.world.mu.RUnlock()
+	if !ok {
+		http.Error(w, (&MissingCommandError{Action: action}).Error(), http.StatusNotFound)
+		return
+	}
+	h.world.serveRuntimeForm(w, r, s, fn, args)
 }
 
 func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session, fn CommandHandler, args Args) {

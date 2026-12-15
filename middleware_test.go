@@ -93,7 +93,7 @@ func TestFormForCarriesASubmissionIDPerRender(t *testing.T) {
 	}]("note.add")
 	var ids []string
 	h := templatic.WithPageTokens(w)(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		page := renderString(t, r.Context(), ui.FormFor(cmd, "/notes"))
+		page := renderString(t, r.Context(), ui.FormFor(cmd, ui.PostTo("/notes")))
 		_, rest, ok := strings.Cut(page, `<input type="hidden" name="_tc_submit" value="`)
 		id, _, _ := strings.Cut(rest, `"`)
 		if !ok || id == "" {
@@ -106,7 +106,7 @@ func TestFormForCarriesASubmissionIDPerRender(t *testing.T) {
 	if ids[0] == ids[1] {
 		t.Fatal("each render mints its own id")
 	}
-	if page := renderString(t, context.Background(), ui.FormFor(cmd, "/notes")); strings.Contains(page, "_tc_submit") {
+	if page := renderString(t, context.Background(), ui.FormFor(cmd, ui.PostTo("/notes"))); strings.Contains(page, "_tc_submit") {
 		t.Fatalf("outside WithPageTokens there is no id: %s", page)
 	}
 }

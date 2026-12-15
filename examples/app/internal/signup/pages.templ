@@ -43,7 +43,7 @@ templ signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 //
 //templatic:island tag=signup-form props=FormProps variant=lit
 templ Form(props FormProps, failed ui.Option) {
-	@ui.FormFor(SignUp, "/signup", failed, ui.Class(formClass)) {
+	@ui.FormFor(SignUp, ui.PostTo("/signup"), failed, ui.Class(formClass)) {
 		@ui.FormError(ui.Class(errText))
 		<label class={ labelText }>
 			Username

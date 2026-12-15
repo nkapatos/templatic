@@ -37,11 +37,12 @@
 //   - [Link] renders an anchor that raises the command and, without
 //     JavaScript, follows its href. [Swaps] names the region it swaps and
 //     overrides the one the command declared.
-//   - [FormFor] renders a form that POSTs to its action URL; the runtime
-//     enhances it and the same form posts natively when JavaScript is absent.
-//     [live.Command.Form] serves both with the handler registered by
-//     [live.Command.Handle]. It panics when the input type has a field a form
-//     cannot fill. [Multipart] makes it an upload form.
+//   - [FormFor] renders a form that the runtime enhances with the handler
+//     registered by [live.Command.Handle]. With [PostTo] the same form posts
+//     natively to that action URL when JavaScript is absent, served by
+//     [live.Command.Form]; without it the runtime posts to the command
+//     endpoint and there is no native fallback. It panics when the input type
+//     has a field a form cannot fill. [Multipart] makes it an upload form.
 //
 // Button, Link and FormFor take their content as templ children.
 //

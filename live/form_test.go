@@ -242,3 +242,45 @@ func TestFormWithoutHandlerIsNotFound(t *testing.T) {
 		t.Fatalf("got %d, want 404", rec.Code)
 	}
 }
+
+func TestRuntimeFormAtCommandEndpoint(t *testing.T) {
+	w := NewWorld()
+	runs := 0
+	cmd := NewCommand[tagIn]("note.tag")
+	cmd.Handle(w, func(_ *Session, in tagIn) (any, error) {
+		runs++
+		if in.ID == "bad" {
+			return nil, Invalid("id", "bad")
+		}
+		return At("/tag/" + in.ID), nil
+	})
+	ts := serveWorld(t, w)
+	st := openStream(t, ts, "formsid")
+	defer st.Close()
+	st.discardUntilReady(t)
+	post := func(vals url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/live/commands", strings.NewReader(vals.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set(SidHeader, "formsid")
+		r.Header.Set(FormHeader, "1")
+		r.Header.Set(FormActionHeader, "note.tag")
+		rec := httptest.NewRecorder()
+		w.Commands().ServeHTTP(rec, r)
+		return rec
+	}
+	id := w.mintSubmit("formsid")
+	vals := url.Values{"id": {"n1"}, "tag": {"a", "b"}, SubmitField: {id}}
+	first := post(vals)
+	body, _ := io.ReadAll(first.Result().Body)
+	if first.Code != http.StatusOK || !strings.Contains(string(body), `"/tag/n1"`) || runs != 1 {
+		t.Fatalf("first: %d %q runs %d", first.Code, body, runs)
+	}
+	repeat := post(vals)
+	if repeat.Code != first.Code || runs != 1 {
+		t.Fatalf("repeat: %d runs %d", repeat.Code, runs)
+	}
+	bad := post(url.Values{"id": {"bad"}})
+	if bad.Code != http.StatusBadRequest || runs != 2 {
+		t.Fatalf("refused: %d runs %d", bad.Code, runs)
+	}
+}

@@ -16,12 +16,13 @@ import (
 type Option func(*elemConfig)
 
 type elemConfig struct {
-	swaps     string
-	postTo    string
-	multipart bool
-	class     string
-	attrs     templ.Attributes
-	failed    *failedForm
+	swaps      string
+	postTo     string
+	actionless bool
+	multipart  bool
+	class      string
+	attrs      templ.Attributes
+	failed     *failedForm
 }
 
 func buildConfig(opts []Option) elemConfig {
@@ -34,9 +35,9 @@ func buildConfig(opts []Option) elemConfig {
 	return c
 }
 
-// PostTo gives a Button a native fallback action URL: it renders a one-button
-// form that posts the input there without JavaScript, while the runtime
-// enhances the same form. It panics on an empty URL.
+// PostTo gives a Button or FormFor a native fallback action URL: the runtime
+// enhances the same form, and without JavaScript it posts the input there. It
+// panics on an empty URL.
 func PostTo(action string) Option {
 	if action == "" {
 		panic("templatic: PostTo needs an action URL")
