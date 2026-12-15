@@ -13,7 +13,7 @@ func writePkg(t *testing.T, src string) string {
 	if strings.Contains(src, templaticImport) {
 		testapp.WriteModule(t, dir, "example.test/app")
 	} else {
-		writeFiles(t, dir, map[string]string{"go.mod": "module example.test/app\n\ngo 1.27.4\n"})
+		writeFiles(t, dir, map[string]string{"go.mod": "module example.test/app\n\ngo 1.27.5\n"})
 	}
 	writeFiles(t, dir, map[string]string{"fixture.go": src})
 	return dir

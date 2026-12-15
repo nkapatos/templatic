@@ -1,6 +1,6 @@
 module examples/templui
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/Oudwins/tailwind-merge-go v0.2.2

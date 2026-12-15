@@ -140,7 +140,7 @@ func TestCommandInputTypeFromAnotherPackage(t *testing.T) {
 	gomod := read(t, filepath.Join(dir, "go.mod"))
 	writeFiles(t, dir, map[string]string{
 		"go.mod":         gomod + "\nrequire example.test/dep v0.0.0\n\nreplace example.test/dep => ./dep\n",
-		"dep/go.mod":     "module example.test/dep\n\ngo 1.27.4\n",
+		"dep/go.mod":     "module example.test/dep\n\ngo 1.27.5\n",
 		"dep/dep.go":     "package dep\n\ntype Ext struct {\n\tID int `json:\"id\"`\n}\n",
 		"model/model.go": "package model\n\ntype Add struct {\n\tText string `json:\"text\"`\n}\n",
 		"todo/todo.go": `package todo

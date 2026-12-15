@@ -43,7 +43,7 @@ func TestRoutePatternRejectsBrackets(t *testing.T) {
 func writeModule(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/app\n\ngo 1.27.4\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/app\n\ngo 1.27.5\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for name, body := range files {

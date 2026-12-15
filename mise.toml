@@ -2,7 +2,7 @@
 # they stay out of the module graph of apps that depend on templatic
 # (staticcheck, exhaustive and templ stay in go.mod's tool block).
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "26.13.1"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 actionlint = "1.7.12"

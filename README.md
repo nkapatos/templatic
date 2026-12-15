@@ -11,7 +11,7 @@ It is not a server or app framework, and not a front-end framework: your program
 
 ## Quick start
 
-You need [Go](https://go.dev/dl/) 1.27.4 or newer and [Node.js](https://nodejs.org/) with npm.
+You need [Go](https://go.dev/dl/) 1.27.5 or newer and [Node.js](https://nodejs.org/) with npm.
 
 ```sh
 go install github.com/nkapatos/templatic/cmd/templatic@latest
