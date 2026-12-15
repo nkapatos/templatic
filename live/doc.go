@@ -101,9 +101,10 @@
 //
 // The handler's result is sent to the client; nil answers 204, and [At]
 // tells the client that the command moved the session to a new URL.
-// [Command.Swaps] names the session region a command swaps. The untyped form
-// is [World.Command] with a [CommandHandler]; [Handle] adapts a typed
-// function to it.
+// [Command.Swaps] names the session region a command swaps. [Command.HandleRequest]
+// also passes the HTTP request that carried the command or form post. The
+// untyped form is [World.Command] with a [CommandHandler]; [Handle] adapts a
+// typed function to it.
 //
 // [Command.Form] returns an [net/http.Handler] that serves the command at its
 // form action URL with the handler registered through [Command.Handle]. With

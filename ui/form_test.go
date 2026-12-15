@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -115,5 +116,36 @@ func TestFormForWithoutActionUsesTheCommandEndpoint(t *testing.T) {
 	got := buf.String()
 	if !strings.Contains(got, `<form method="POST" data-tc-form="count.add">`) || strings.Contains(got, ` action=`) {
 		t.Fatalf("actionless form: %s", got)
+	}
+}
+
+func TestHiddenRendersAHiddenInput(t *testing.T) {
+	var buf bytes.Buffer
+	if err := ui.Hidden("item_id", `a"b`).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	if !strings.Contains(got, `type="hidden"`) || !strings.Contains(got, `name="item_id"`) || !strings.Contains(got, `a&quot;b`) {
+		t.Fatalf("hidden input: %s", got)
+	}
+}
+
+func TestRefusedRendersInputErrorsAndStatusErrors(t *testing.T) {
+	cb := ui.Refused(func(_ *http.Request, failed ui.Option) templ.Component {
+		return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+			return ui.FormFor(add, failed, ui.PostTo("/add")).Render(templ.WithChildren(ctx, fields), w)
+		})
+	})
+	r := httptest.NewRequest("POST", "/add", strings.NewReader("n=101"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	cb(rec, r, live.Invalid("n", "at most 100"))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "at most 100") {
+		t.Fatalf("refused input: %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	cb(rec, r, live.NotFound("gone"))
+	if rec.Code != http.StatusNotFound || rec.Body.String() != "Not Found\n" {
+		t.Fatalf("status error: %d %q", rec.Code, rec.Body.String())
 	}
 }

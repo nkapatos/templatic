@@ -54,14 +54,9 @@ func main() {
 		count.Update(func(v int) int { return v + in.N })
 		return live.Redirect("/"), nil
 	})
-	mux.Handle("POST /add", components.Add.Form(w,
-		func(rw http.ResponseWriter, r *http.Request, err error) {
-			if len(live.InputErrors(err)) == 0 {
-				http.Error(rw, "could not add", live.HTTPStatus(err))
-				return
-			}
-			templ.Handler(components.Home(count, ui.Failed(r, err)), templ.WithStatus(http.StatusUnprocessableEntity)).ServeHTTP(rw, r)
-		}))
+	mux.Handle("POST /add", components.Add.Form(w, ui.Refused(func(_ *http.Request, failed ui.Option) templ.Component {
+		return components.Home(count, failed)
+	})))
 	w.Mount(mux, "/live")
 	// The app's own static files, served by the app.
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("public"))))

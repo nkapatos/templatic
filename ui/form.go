@@ -135,6 +135,28 @@ func slotID(cmd, field string) string {
 	}, field)
 }
 
+// Hidden renders a hidden input carrying name's value; use it in a form whose
+// action URL is omitted to supply input the runtime cannot take from a route.
+func Hidden(name, value string) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		return markup.WriteStrings(w, `<input type="hidden" name="`, markup.EscapeAttr(name),
+			`" value="`, markup.EscapeAttr(value), `">`)
+	})
+}
+
+// Refused returns a Command.Form invalid callback: refused input renders
+// render(r, Failed(r, err)) with 422, and other errors answer their status.
+func Refused(render func(r *http.Request, failed Option) templ.Component) func(http.ResponseWriter, *http.Request, error) {
+	return func(rw http.ResponseWriter, r *http.Request, err error) {
+		if len(live.InputErrors(err)) == 0 {
+			status := live.HTTPStatus(err)
+			http.Error(rw, http.StatusText(status), status)
+			return
+		}
+		templ.Handler(render(r, Failed(r, err)), templ.WithStatus(http.StatusUnprocessableEntity)).ServeHTTP(rw, r)
+	}
+}
+
 // Failed re-renders a form after a refused native POST with the errors from
 // cmd.Decode; a nil err changes nothing.
 func Failed(r *http.Request, err error) Option {

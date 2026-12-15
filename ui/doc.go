@@ -41,8 +41,9 @@
 //     registered by [live.Command.Handle]. With [PostTo] the same form posts
 //     natively to that action URL when JavaScript is absent, served by
 //     [live.Command.Form]; without it the runtime posts to the command
-//     endpoint and there is no native fallback. It panics when the input type
-//     has a field a form cannot fill. [Multipart] makes it an upload form.
+//     endpoint and there is no native fallback; use [Hidden] for values a
+//     route would otherwise supply. It panics when the input type has a field a
+//     form cannot fill. [Multipart] makes it an upload form.
 //
 // Button, Link and FormFor take their content as templ children.
 //
@@ -50,7 +51,8 @@
 //
 // A native POST that fails validation renders the page again. Pass [Failed]
 // with the request and the error from [live.Command.Decode] (or from the
-// [live.Command.Form] callback) as the form's option. Inside the form, [FieldError]
+// [live.Command.Form] callback, built with [Refused]) as the form's option.
+// Inside the form, [FieldError]
 // shows the message for one field and [FormError] shows errors that name no
 // field. [FieldValue] and [FieldValues] return what the user typed, to put
 // back into the inputs, and fall back to a default on a plain render.

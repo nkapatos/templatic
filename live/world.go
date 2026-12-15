@@ -20,7 +20,7 @@ type World struct {
 	cells        map[string]cellView
 	regions      map[string]*Region
 	collections  map[string]subscribable
-	commands     map[string]CommandHandler
+	commands     map[string]commandFunc
 	sessions     map[string]*Session
 	onConnect    []func(*Session)
 	onDisconnect []func(*Session)
@@ -112,7 +112,7 @@ func NewWorld(opts ...Option) *World {
 		cells:        map[string]cellView{},
 		regions:      map[string]*Region{},
 		collections:  map[string]subscribable{},
-		commands:     map[string]CommandHandler{},
+		commands:     map[string]commandFunc{},
 		sessions:     map[string]*Session{},
 		ended:        map[string]tombstone{},
 		grace:        DefaultResumeGrace,
@@ -195,8 +195,17 @@ func (e *UnknownRegionError) Error() string {
 	return "live: unknown region " + e.Region
 }
 
+// commandFunc is a registered handler with the request that dispatched it.
+type commandFunc func(s *Session, r *http.Request, args Args) (any, error)
+
 // Command registers an untyped handler for action.
 func (w *World) Command(action string, fn CommandHandler) {
+	w.command(action, func(s *Session, _ *http.Request, args Args) (any, error) {
+		return fn(s, args)
+	})
+}
+
+func (w *World) command(action string, fn commandFunc) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.commands[action] = fn

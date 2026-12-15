@@ -1,9 +1,11 @@
 package live
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -282,5 +284,75 @@ func TestRuntimeFormAtCommandEndpoint(t *testing.T) {
 	bad := post(url.Values{"id": {"bad"}})
 	if bad.Code != http.StatusBadRequest || runs != 2 {
 		t.Fatalf("refused: %d runs %d", bad.Code, runs)
+	}
+}
+
+func TestHandleRequestSeesCommandAndFormRequests(t *testing.T) {
+	w := NewWorld()
+	cmd := NewCommand[tagIn]("note.req")
+	var calls []string
+	cmd.HandleRequest(w, func(r *http.Request, _ *Session, in tagIn) (any, error) {
+		calls = append(calls, r.Header.Get("X-Probe")+"|"+r.PathValue("id")+"|"+in.ID)
+		return nil, nil
+	})
+	ts := serveWorld(t, w)
+	st := openStream(t, ts, "reqsid")
+	defer st.Close()
+	st.discardUntilReady(t)
+	body := `{"sid":"reqsid","action":"note.req","args":{"id":"j1"}}`
+	req, err := http.NewRequest("POST", ts.URL+"/live/commands", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Probe", "cmd")
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("command status: %d", resp.StatusCode)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("POST /items/{id}", cmd.Form(w, nil))
+	if len(calls) != 1 || calls[0] != "cmd||j1" {
+		t.Fatalf("command call: %v", calls)
+	}
+	// Use the mux path so id is c1 and wins over the posted id.
+	reqForm := httptest.NewRequest("POST", "/items/c1", strings.NewReader(url.Values{"id": {"nope"}, "tag": {"a"}}.Encode()))
+	reqForm.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqForm.Header.Set("X-Probe", "form")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, reqForm)
+	if rec.Code != http.StatusNoContent || len(calls) != 2 || calls[1] != "form|c1|c1" {
+		t.Fatalf("form request: %d calls %v", rec.Code, calls)
+	}
+}
+
+func TestHandleRequestCanReadAnUploadedFile(t *testing.T) {
+	w := NewWorld()
+	cmd := NewCommand[struct{}]("note.upload")
+	var got string
+	cmd.HandleRequest(w, func(r *http.Request, _ *Session, _ struct{}) (any, error) {
+		f, _, err := r.FormFile("file")
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		b, err := io.ReadAll(f)
+		got = string(b)
+		return nil, err
+	})
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", "a.csv")
+	_, _ = fw.Write([]byte("id,title\n1,x\n"))
+	_ = mw.Close()
+	r := httptest.NewRequest("POST", "/upload", &body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	cmd.Form(w, nil).ServeHTTP(rec, r)
+	if rec.Code != http.StatusNoContent || got != "id,title\n1,x\n" {
+		t.Fatalf("upload: %d %q", rec.Code, got)
 	}
 }

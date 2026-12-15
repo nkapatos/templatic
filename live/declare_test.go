@@ -64,13 +64,13 @@ func TestCommandHandleRegistersTypedHandler(t *testing.T) {
 	}
 	var got tagIn
 	cmd.Handle(w, func(_ *Session, in tagIn) (any, error) { got = in; return nil, nil })
-	if _, err := w.commands["note.tag"](s, jsonArgs(jsontext.Value(`{"id":"x","tag":["p","q"]}`))); err != nil {
+	if _, err := w.commands["note.tag"](s, nil, jsonArgs(jsontext.Value(`{"id":"x","tag":["p","q"]}`))); err != nil {
 		t.Fatal(err)
 	}
 	if got.ID != "x" || len(got.Tags) != 2 {
 		t.Fatalf("%+v", got)
 	}
-	if _, err := w.commands["note.tag"](s, jsonArgs(jsontext.Value(`{}`))); err == nil {
+	if _, err := w.commands["note.tag"](s, nil, jsonArgs(jsontext.Value(`{}`))); err == nil {
 		t.Fatal("Validate must refuse")
 	}
 }

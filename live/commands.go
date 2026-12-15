@@ -118,13 +118,13 @@ func (h *commandsHandler) serveForm(w http.ResponseWriter, r *http.Request) {
 	h.world.serveRuntimeForm(w, r, s, fn, args)
 }
 
-func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session, fn CommandHandler, args Args) {
+func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session, fn commandFunc, args Args) {
 	info := h.world.captureRequest(r, s.params)
 	s.mu.Lock()
 	s.cmdReq = info
 	s.mu.Unlock()
 
-	result, err := fn(s, args)
+	result, err := fn(s, r, args)
 	if err != nil {
 		var mce *MissingCommandError
 		if errors.As(err, &mce) {

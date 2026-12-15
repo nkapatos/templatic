@@ -46,6 +46,19 @@ func (c *Command[In]) Handle(w *World, fn func(s *Session, in In) (any, error)) 
 	w.Command(c.name, Handle(fn))
 }
 
+// HandleRequest registers fn like Handle and also passes the HTTP request that
+// carried the command or form post. The request's form and path values are
+// already parsed; its body is consumed.
+func (c *Command[In]) HandleRequest(w *World, fn func(r *http.Request, s *Session, in In) (any, error)) {
+	w.command(c.name, func(s *Session, r *http.Request, args Args) (any, error) {
+		in, err := decodeInput[In](args)
+		if err != nil {
+			return nil, err
+		}
+		return fn(r, s, in)
+	})
+}
+
 // Decode reads the command's input from a form POST and runs Validate.
 func (c *Command[In]) Decode(r *http.Request) (In, error) { return DecodeForm[In](r) }
 
@@ -159,7 +172,7 @@ func (c *Command[In]) Form(w *World, invalid func(w http.ResponseWriter, r *http
 		}
 		// run answers on out and returns the 303 target a native repeat replays.
 		run := func(out http.ResponseWriter) (to string, err error) {
-			res, ferr := fn(s, args)
+			res, ferr := fn(s, r, args)
 			return answerForm(out, r, res, ferr, invalid), ferr
 		}
 		if !guarded {
@@ -186,14 +199,14 @@ func (c *Command[In]) Form(w *World, invalid func(w http.ResponseWriter, r *http
 
 // serveRuntimeForm answers a runtime form POST in session s, using the same
 // result and run-once path as runtime commands.
-func (w *World) serveRuntimeForm(rw http.ResponseWriter, r *http.Request, s *Session, fn CommandHandler, args Args) {
+func (w *World) serveRuntimeForm(rw http.ResponseWriter, r *http.Request, s *Session, fn commandFunc, args Args) {
 	rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
 	claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), s)
 	if guarded && claims.SID != s.sid {
 		guarded = false
 	}
 	run := func(out http.ResponseWriter) {
-		res, err := fn(s, args)
+		res, err := fn(s, r, args)
 		if err != nil {
 			writeFailure(out, err)
 			return
