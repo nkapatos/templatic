@@ -99,11 +99,12 @@ contracts apps rely on:
   markup shows it, an island binds it, or client code reads it.
 - **Islands are units.** A server fragment that contains an island never
   morphs into the island's live DOM; the island remounts.
-- **Forms degrade, and run once on success.** A form posts to its own URL
-  with or without JavaScript, so it works even with JavaScript off. A
-  repeat of a successful submission gets the first run's outcome without
-  running the handler again; a failed submission releases its id, so a
-  retry runs again.
+- **Forms are enhanced first and run once on success.** The runtime
+  enhances a form, and the same form posts natively to its action URL when
+  JavaScript is unavailable or fails; one command declaration and handler
+  serves both. A repeat of a successful submission gets the first run's
+  outcome without running the handler again; a failed submission releases
+  its id, so a retry runs again.
 
 ## Decisions
 
@@ -117,11 +118,10 @@ contracts apps rely on:
   templatic declares the range it supports, `init` writes the version it was
   tested with, and the build stops with the install command when an
   installed version is out of range.
-- **A command button is an enhancement; a posting button is a form.** `Button`
-  raises a command that swaps in place and needs the runtime. `PostButton`
-  renders the one-button form whose `action` the browser posts to, so the same
-  page works without JavaScript. The action is a required argument rather than
-  an option, because a button that cannot post has nothing to fall back to.
+- **A button is primary; a posting fallback is optional.** `Button` raises a
+  command through the runtime. `PostTo` gives it a native fallback form posting
+  the same input to an action URL when one is available, so the page does not
+  need a second button component or handler.
 - **No helpers that templ or the app already have.** Pages render with
   templ's own handler. There is no compression or cache-header middleware:
   that is the app's HTTP policy (rule 3). The live stream flushes every batch

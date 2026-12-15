@@ -102,12 +102,21 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 		writeFailure(w, err)
 		return
 	}
+	writeCommandResult(w, s, result)
+}
+
+// writeCommandResult answers a successful handler result.
+func writeCommandResult(w http.ResponseWriter, s *Session, result any) {
 	if result == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if push, ok := result.(Push); ok {
 		writePush(w, s, push)
+		return
+	}
+	if next, ok := result.(Next); ok {
+		writePush(w, s, Push{url: next.nextURL()})
 		return
 	}
 	payload, err := json.Marshal(struct {
@@ -118,9 +127,7 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if _, err := w.Write(append(payload, '\n')); err != nil {
-		return
-	}
+	_, _ = w.Write(append(payload, '\n'))
 }
 
 // writeFailure answers a handler's error: the input envelope, a StatusError's code, else a bare 500.

@@ -29,7 +29,7 @@
 //     directory: [ManifestFor] with the mode ("dev" follows rebuilds, any
 //     other value reads it once). Call Notify on the result with the world
 //     so that dev rebuilds reload open pages.
-//  3. Register the app's pages and no-JS form routes on a mux.
+//  3. Register the app's pages and form action routes on a mux.
 //  4. Mount the world with [live.World.Mount], which adds GET base/stream and
 //     POST base/commands.
 //  5. Serve the bundle with [Assets] on the path the layout names as its

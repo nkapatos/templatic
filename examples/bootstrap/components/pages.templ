@@ -38,7 +38,7 @@ templ Home(board *live.Region, services []Service) {
 	}
 }
 
-// ReportPage is the report form as a page: the no-JS path of the modal.
+// ReportPage is the report form as a page: the modal's plain fallback.
 // failed is nil on a plain render and ui.Failed after a refused POST.
 templ ReportPage(services []Service, failed ui.Option) {
 	@Layout("Report") {

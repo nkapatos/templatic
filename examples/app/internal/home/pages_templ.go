@@ -26,7 +26,7 @@ const (
 )
 
 // homePage shows the tank, the count and the tip card; failed is nil on a
-// plain render and ui.Failed after a refused no-JS Add.
+// plain render and ui.Failed after a refused native Add.
 func homePage(st *state, tip int, failed ui.Option) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -191,7 +191,7 @@ func homePage(st *state, tip int, failed ui.Option) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.PostButton(Fill, FillIn{Amount: 10}, "/tank/fill", ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Button(Fill, FillIn{Amount: 10}, ui.PostTo("/tank/fill"), ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -213,7 +213,7 @@ func homePage(st *state, tip int, failed ui.Option) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.PostButton(Fill, FillIn{Amount: 50}, "/tank/fill", ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Button(Fill, FillIn{Amount: 50}, ui.PostTo("/tank/fill"), ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -235,7 +235,7 @@ func homePage(st *state, tip int, failed ui.Option) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = ui.PostButton(Empty, struct{}{}, "/tank/empty", ui.Class(button2)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Button(Empty, struct{}{}, ui.PostTo("/tank/empty"), ui.Class(button2)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -3,7 +3,7 @@ package components
 import "github.com/nkapatos/templatic/live"
 
 // AddIn is the input of the Add command: the form's fields decode into it and
-// Validate runs, with and without JavaScript.
+// Validate runs, whether the runtime enhanced the submit or it posted natively.
 type AddIn struct {
 	// A form field decodes by the field's type: "3" becomes 3.
 	N int `json:"n"`

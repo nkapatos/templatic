@@ -47,6 +47,7 @@ type Feature struct {
 // items, so there is no store beside them.
 type feature struct {
 	w        *live.World
+	logins   *Logins
 	rooms    *live.CollectionFamily[Message]
 	activity *live.Collection[Event]
 	notice   *live.Cell[string]
@@ -63,7 +64,8 @@ type feature struct {
 // handlers; the world must admit with l.Admits.
 func Register(w *live.World, l *Logins) *Feature {
 	f := &feature{
-		w: w,
+		w:      w,
+		logins: l,
 		// Tail: a room reads top to bottom, new messages at the bottom.
 		rooms: live.NewCollectionFamily(w, "chat.room", Message.Key).
 			Renders(messageView).Elements("ol", "li").Tail().Limit(keepMessages).
@@ -128,6 +130,28 @@ func Register(w *live.World, l *Logins) *Feature {
 		page.ServeNotFound(rw, r, "That message is gone.")
 	}
 
+	Post.Handle(w, f.back(func(in PostIn) string { return in.Room }, f.post))
+	Like.Handle(w, f.back(func(in MessageIn) string { return in.Room }, f.like))
+	Delete.Handle(w, f.back(func(in MessageIn) string { return in.Room }, func(u User, in MessageIn) error {
+		if err := requireAdmin(u); err != nil {
+			return err
+		}
+		return f.remove(in)
+	}))
+	PostNotice.Handle(w, f.back(func(in NoticeIn) string { return in.Room }, func(u User, in NoticeIn) error {
+		if err := requireAdmin(u); err != nil {
+			return err
+		}
+		text := strings.TrimSpace(in.Text)
+		f.notice.Set(text)
+		f.add(Entry{Who: u.Name, What: "posted “" + text + "”"})
+		return nil
+	}))
+	Wave.Handle(w, f.back(func(in WaveIn) string { return in.Room }, func(u User, _ WaveIn) error {
+		f.add(Entry{Who: u.Name, What: "waved"})
+		return nil
+	}))
+
 	return &Feature{
 		Login: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			templ.Handler(loginPage("")).ServeHTTP(rw, r)
@@ -152,29 +176,13 @@ func Register(w *live.World, l *Logins) *Feature {
 		Room: l.signedIn(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			room(rw, r, nil, nil, http.StatusOK)
 		})),
-		// The forms POST to their action with and without JavaScript; the
-		// user is the cookie's, and with JavaScript also the page's.
-		Post: l.signedIn(Post.Form(w, back(f.post), postRefused)),
-		Like: l.signedIn(Like.Form(w, back(f.like), gone)),
-		Delete: l.signedIn(Delete.Form(w, back(func(u User, in MessageIn) error {
-			if err := requireAdmin(u); err != nil {
-				return err
-			}
-			return f.remove(in)
-		}), gone)),
-		Notice: l.signedIn(PostNotice.Form(w, back(func(u User, in NoticeIn) error {
-			if err := requireAdmin(u); err != nil {
-				return err
-			}
-			text := strings.TrimSpace(in.Text)
-			f.notice.Set(text)
-			f.add(Entry{Who: u.Name, What: "posted “" + text + "”"})
-			return nil
-		}), noticeRefused)),
-		Wave: l.signedIn(Wave.Form(w, back(func(u User, _ WaveIn) error {
-			f.add(Entry{Who: u.Name, What: "waved"})
-			return nil
-		}), nil)),
+		// The runtime enhances the forms; without JavaScript they post
+		// natively to the same action. The user is the cookie's and the page's.
+		Post:   l.signedIn(Post.Form(w, postRefused)),
+		Like:   l.signedIn(Like.Form(w, gone)),
+		Delete: l.signedIn(Delete.Form(w, gone)),
+		Notice: l.signedIn(PostNotice.Form(w, noticeRefused)),
+		Wave:   l.signedIn(Wave.Form(w, nil)),
 	}
 }
 
@@ -251,17 +259,16 @@ func (f *feature) tick(d time.Duration) {
 	}
 }
 
-// back runs do as the form's user and sends the browser back to the room,
-// the action's {room} wildcard.
-func back[In any](do func(User, In) error) func(*http.Request, *live.Session, In) (live.Next, error) {
-	return func(r *http.Request, s *live.Session, in In) (live.Next, error) {
-		u, err := formUser(r, s)
+// back runs do as the form's user and sends the browser back to the room.
+func (f *feature) back[In any](room func(In) string, do func(User, In) error) func(*live.Session, In) (any, error) {
+	return func(s *live.Session, in In) (any, error) {
+		u, err := f.logins.sessionUser(s)
 		if err != nil {
 			return nil, err
 		}
 		if err := do(u, in); err != nil {
 			return nil, err
 		}
-		return live.Redirect(roomURL(r.PathValue("room"))), nil
+		return live.Redirect(roomURL(room(in))), nil
 	}
 }

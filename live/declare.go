@@ -40,17 +40,28 @@ func (c *Command[In]) Name() string { return c.name }
 // SwapTopic returns the region declared with Swaps, or "".
 func (c *Command[In]) SwapTopic() string { return c.swaps }
 
-// Handle registers fn as the command's handler on w.
+// Handle registers fn as the command's handler on w; runtime commands and form
+// posts served through Form share it.
 func (c *Command[In]) Handle(w *World, fn func(s *Session, in In) (any, error)) {
 	w.Command(c.name, Handle(fn))
 }
 
-// Decode reads the command's input from a no-JS form POST and runs Validate.
+// Decode reads the command's input from a form POST and runs Validate.
 func (c *Command[In]) Decode(r *http.Request) (In, error) { return DecodeForm[In](r) }
 
 // DecodeForm decodes a form POST into In and runs In.Validate; route wildcards win
 // over form fields.
 func DecodeForm[In any](r *http.Request) (In, error) {
+	args, err := formRequestArgs[In](r)
+	if err != nil {
+		var zero In
+		return zero, err
+	}
+	return decodeInput[In](args)
+}
+
+// formRequestArgs reads the posted fields and route wildcards into Args.
+func formRequestArgs[In any](r *http.Request) (Args, error) {
 	// ParseForm first: for a urlencoded body ParseMultipartForm hides ParseForm's error.
 	err := r.ParseForm()
 	if err == nil {
@@ -59,11 +70,10 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 		}
 	}
 	if err != nil {
-		var in In
 		if tooLarge(err) {
-			return in, Status(http.StatusRequestEntityTooLarge, "request body too large")
+			return Args{}, Status(http.StatusRequestEntityTooLarge, "request body too large")
 		}
-		return in, &InputError{Message: "malformed form"}
+		return Args{}, &InputError{Message: "malformed form"}
 	}
 	vals := make(url.Values, len(r.PostForm))
 	for name, v := range r.PostForm {
@@ -75,24 +85,22 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 			vals[name] = []string{v}
 		}
 	}
-	return decodeInput[In](formArgs(vals))
+	return formArgs(vals), nil
 }
 
 // FormHeader marks a form POST the runtime sent with JavaScript.
 const FormHeader = "X-TC-Form"
 
-// Form serves the command at the form's own action URL, with and without JavaScript.
-// With JavaScript (FormHeader and SidHeader) it runs in the page's session and answers
-// the JSON envelope, 204 or the 400 input envelope, 409 when the session is gone. Without,
-// the session is the one the form's submission id names (s may be nil), success answers
-// 303 to fn's Next (the Referer when nil) and every error goes to invalid, or to plain text
-// when invalid is nil. A repeat of a successful submission id answers the first run's
-// outcome without calling fn again; a failed run releases its id so a retry calls fn.
-func (c *Command[In]) Form(
-	w *World,
-	fn func(r *http.Request, s *Session, in In) (Next, error),
-	invalid func(w http.ResponseWriter, r *http.Request, err error),
-) http.Handler {
+// Form serves the command at the form's own action URL with the handler
+// registered through Handle. With JavaScript (FormHeader and SidHeader) it
+// runs in the page's session and answers the command result or the 400 input
+// envelope, 409 when the session is gone. Without JavaScript the session is
+// the one the form's submission id names (s may be nil), success answers 303
+// to the result URL (the Referer when there is none) and every error goes to
+// invalid, or to plain text when invalid is nil. A repeat of a successful
+// submission id answers the first run's outcome without calling the handler
+// again; a failed run releases its id so a retry runs the handler.
+func (c *Command[In]) Form(w *World, invalid func(w http.ResponseWriter, r *http.Request, err error)) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		js := r.Header.Get(FormHeader) != ""
 		var s *Session
@@ -103,13 +111,20 @@ func (c *Command[In]) Form(
 			}
 			rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
 		}
-		in, err := c.Decode(r)
+		args, err := formRequestArgs[In](r)
 		if err != nil {
 			if js {
 				writeFailure(rw, err)
 			} else {
 				formFailure(rw, r, err, invalid)
 			}
+			return
+		}
+		w.mu.RLock()
+		fn, ok := w.commands[c.name]
+		w.mu.RUnlock()
+		if !ok {
+			http.Error(rw, (&MissingCommandError{Action: c.name}).Error(), http.StatusNotFound)
 			return
 		}
 		claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), s)
@@ -121,14 +136,18 @@ func (c *Command[In]) Form(
 		if js && guarded && claims.SID != s.sid {
 			guarded = false
 		}
-		// run answers on out and returns the 303 target a no-JS repeat replays.
+		// run answers on out and returns the 303 target a native repeat replays.
 		run := func(out http.ResponseWriter) (to string, err error) {
-			next, err := fn(r, s, in)
+			res, ferr := fn(s, args)
 			if js {
-				answerJS(out, s, next, err)
-				return "", err
+				if ferr != nil {
+					writeFailure(out, ferr)
+				} else {
+					writeCommandResult(out, s, res)
+				}
+				return "", ferr
 			}
-			return answerForm(out, r, next, err, invalid), err
+			return answerForm(out, r, res, ferr, invalid), ferr
 		}
 		if !guarded {
 			_, _ = run(rw)
@@ -165,28 +184,19 @@ func (c *Command[In]) Form(
 	})
 }
 
-func answerJS(w http.ResponseWriter, s *Session, next Next, err error) {
-	if err != nil {
-		writeFailure(w, err)
-		return
-	}
-	if push, ok := next.(Push); ok {
-		writePush(w, s, push)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// answerForm answers a no-JS POST and returns the 303 target, "" when it did not redirect.
-func answerForm(w http.ResponseWriter, r *http.Request, next Next, err error, invalid func(http.ResponseWriter, *http.Request, error)) string {
+// answerForm answers a native POST and returns the 303 target, "" when it did not redirect.
+func answerForm(w http.ResponseWriter, r *http.Request, result any, err error, invalid func(http.ResponseWriter, *http.Request, error)) string {
 	if err != nil {
 		formFailure(w, r, err, invalid)
 		return ""
 	}
 	var to string
-	if next != nil {
-		to = next.nextURL()
-	} else {
+	switch v := result.(type) {
+	case Push:
+		to = v.URL()
+	case Next:
+		to = v.nextURL()
+	default:
 		to = sameHostReferer(r)
 	}
 	if to == "" {

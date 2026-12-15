@@ -75,3 +75,29 @@ func TestBindDeclaredSessionCell(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+func TestButtonWithPostToRendersTheFallbackForm(t *testing.T) {
+	cmd := live.NewCommand[openArgs]("note.open")
+	got := renderString(t, context.Background(), Button(cmd, openArgs{ID: "n1"}, PostTo("/open"), Class("go")))
+	for _, want := range []string{
+		`<form method="POST" action="/open" data-tc-form="note.open">`,
+		`<input type="hidden" name="id" value="n1">`,
+		`<button type="submit" class="go">`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "data-tc-action") {
+		t.Fatalf("fallback button should use the form path: %s", got)
+	}
+}
+
+func TestPostToNeedsAnAction(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("PostTo must panic on an empty URL")
+		}
+	}()
+	_ = PostTo("")
+}

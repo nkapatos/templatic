@@ -47,7 +47,8 @@ func liveWorld(t *testing.T, sid string, fn func(*Session, noteIn) (any, error))
 func TestFormRepeatAnswersFirstOutcome(t *testing.T) {
 	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
+	cmd.Handle(w, func(*Session, noteIn) (any, error) { runs.Add(1); return nil, nil })
+	h := cmd.Form(w, nil)
 	id := w.mintSubmit("s1")
 	first := httptest.NewRecorder()
 	h.ServeHTTP(first, formReqJS("s1", id, url.Values{"title": {"a"}}))
@@ -69,12 +70,13 @@ func TestFormRepeatAnswersFirstOutcome(t *testing.T) {
 func TestFormFailureReleasesID(t *testing.T) {
 	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
+	cmd.Handle(w, func(*Session, noteIn) (any, error) {
 		if runs.Add(1) == 1 {
 			return nil, errors.New("store down")
 		}
 		return nil, nil
-	}, nil)
+	})
+	h := cmd.Form(w, nil)
 	id := w.mintSubmit("s1")
 	first := httptest.NewRecorder()
 	h.ServeHTTP(first, formReqJS("s1", id, nil))
@@ -88,7 +90,8 @@ func TestFormFailureReleasesID(t *testing.T) {
 func TestSubmitIDIsBoundToItsSession(t *testing.T) {
 	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
+	cmd.Handle(w, func(*Session, noteIn) (any, error) { runs.Add(1); return nil, nil })
+	h := cmd.Form(w, nil)
 	other := w.mintSubmit("s2")
 	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", other, nil))
 	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", other, nil))
@@ -118,7 +121,8 @@ func TestSubmitFieldIsNotInput(t *testing.T) {
 func TestFormNativeRepeatAfterRuntimeRunReturnsToPage(t *testing.T) {
 	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
 	var runs atomic.Int32
-	h := cmd.Form(w, func(*http.Request, *Session, noteIn) (Next, error) { runs.Add(1); return nil, nil }, nil)
+	cmd.Handle(w, func(*Session, noteIn) (any, error) { runs.Add(1); return nil, nil })
+	h := cmd.Form(w, nil)
 	id := w.mintSubmit("s1")
 	h.ServeHTTP(httptest.NewRecorder(), formReqJS("s1", id, url.Values{"title": {"a"}}))
 	rec := httptest.NewRecorder()
@@ -140,11 +144,13 @@ func formReqNative(id, referer string) *http.Request {
 func TestFormDoubleSubmitRunsOnce(t *testing.T) {
 	w := NewWorld()
 	var runs atomic.Int32
-	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
+	cmd := NewCommand[noteIn]("note.add")
+	cmd.Handle(w, func(*Session, noteIn) (any, error) {
 		runs.Add(1)
 		time.Sleep(50 * time.Millisecond)
 		return At("/notes/1"), nil
-	}, nil)
+	})
+	h := cmd.Form(w, nil)
 	id := w.mintSubmit("s1")
 	var wg sync.WaitGroup
 	recs := []*httptest.ResponseRecorder{httptest.NewRecorder(), httptest.NewRecorder()}
@@ -166,12 +172,14 @@ func TestFormDoubleSubmitRunsOnce(t *testing.T) {
 func TestFormRefusedInputReleasesID(t *testing.T) {
 	w := NewWorld()
 	var runs atomic.Int32
-	h := NewCommand[noteIn]("note.add").Form(w, func(*http.Request, *Session, noteIn) (Next, error) {
+	cmd := NewCommand[noteIn]("note.add")
+	cmd.Handle(w, func(*Session, noteIn) (any, error) {
 		if runs.Add(1) == 1 {
 			return nil, Invalid("title", "taken")
 		}
 		return At("/"), nil
-	}, nil)
+	})
+	h := cmd.Form(w, nil)
 	id := w.mintSubmit("s1")
 	for _, want := range []int{http.StatusBadRequest, http.StatusSeeOther} {
 		rec := httptest.NewRecorder()

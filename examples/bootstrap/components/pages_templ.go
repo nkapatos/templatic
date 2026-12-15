@@ -123,7 +123,7 @@ func Home(board *live.Region, services []Service) templ.Component {
 	})
 }
 
-// ReportPage is the report form as a page: the no-JS path of the modal.
+// ReportPage is the report form as a page: the modal's plain fallback.
 // failed is nil on a plain render and ui.Failed after a refused POST.
 func ReportPage(services []Service, failed ui.Option) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

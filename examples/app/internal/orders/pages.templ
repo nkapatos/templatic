@@ -145,7 +145,7 @@ templ tab(v View, status, label string) {
 }
 
 // newPage is the form for a new order; failed is nil on a plain render
-// and ui.Failed after a refused no-JS POST.
+// and ui.Failed after a refused native POST.
 templ newPage(failed ui.Option) {
 	@page.Layout("New order") {
 		<h1 class="text-2xl font-bold">New order</h1>

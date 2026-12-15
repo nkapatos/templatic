@@ -177,20 +177,19 @@ type askIn struct {
 
 func askHandler(w *World, got *askIn, invalid func(http.ResponseWriter, *http.Request, error)) http.Handler {
 	cmd := NewCommand[askIn]("brain.ask")
-	return cmd.Form(w,
-		func(_ *http.Request, _ *Session, in askIn) (Next, error) {
-			*got = in
-			switch in.Text {
-			case "":
-				return nil, Invalid("text", "empty")
-			case "boom":
-				return nil, errors.New("store down")
-			case "gone":
-				return nil, fmt.Errorf("lookup: %w", NotFound("no such conversation"))
-			}
-			return At("/brain/" + in.ID), nil
-		},
-		invalid)
+	cmd.Handle(w, func(_ *Session, in askIn) (any, error) {
+		*got = in
+		switch in.Text {
+		case "":
+			return nil, Invalid("text", "empty")
+		case "boom":
+			return nil, errors.New("store down")
+		case "gone":
+			return nil, fmt.Errorf("lookup: %w", NotFound("no such conversation"))
+		}
+		return At("/brain/" + in.ID), nil
+	})
+	return cmd.Form(w, invalid)
 }
 
 func askPost(mux http.Handler, form url.Values) *httptest.ResponseRecorder {

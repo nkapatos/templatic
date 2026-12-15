@@ -991,7 +991,7 @@ func tab(v View, status, label string) templ.Component {
 }
 
 // newPage is the form for a new order; failed is nil on a plain render
-// and ui.Failed after a refused no-JS POST.
+// and ui.Failed after a refused native POST.
 func newPage(failed ui.Option) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

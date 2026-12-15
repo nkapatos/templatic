@@ -33,7 +33,7 @@ templ queuePage(queue, stats *live.Region) {
 }
 
 // tasksView is the queue region. The sortable hook drags its items; the
-// forms move them without JavaScript.
+// forms carry the native fallback.
 templ tasksView(tasks []Task) {
 	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40" { ui.Hook("sortable", nil)... }>
 		for i, t := range tasks {

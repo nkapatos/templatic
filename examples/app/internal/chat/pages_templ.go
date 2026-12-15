@@ -230,7 +230,7 @@ func loginPage(failed string) templ.Component {
 
 // roomPage is a room: its chat and post form, the notice with the admin
 // form, the wave button, the board log and the activity log. postFailed and
-// noticeFailed are ui.Failed after a refused no-JS post or notice, else nil.
+// noticeFailed are ui.Failed after a refused native post or notice, else nil.
 func roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -817,7 +817,7 @@ func roomPage(u User, room string, chat *live.Collection[Message], activity *liv
 }
 
 // messageView is one chat line, inside the <li> its collection renders,
-// with a like and a delete form: both work with and without JavaScript.
+// with a like and a delete form, enhanced by the runtime with native fallback.
 func messageView(m Message) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

@@ -101,7 +101,10 @@ func TestFormPromotesEmbedded(t *testing.T) {
 }
 
 func TestFormListsEveryError(t *testing.T) {
-	h := NewCommand[orderIn]("order.place").Form(NewWorld(), func(*http.Request, *Session, orderIn) (Next, error) { return At("/"), nil }, nil)
+	w := NewWorld()
+	cmd := NewCommand[orderIn]("order.place")
+	cmd.Handle(w, func(*Session, orderIn) (any, error) { return At("/"), nil })
+	h := cmd.Form(w, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, formReq(url.Values{"qty": {"x"}}))
 	body, _ := io.ReadAll(rec.Result().Body)
@@ -125,7 +128,10 @@ func TestFormPointerInput(t *testing.T) {
 }
 
 func TestFormBodyTooLarge(t *testing.T) {
-	h := http.MaxBytesHandler(NewCommand[orderIn]("order.big").Form(NewWorld(), func(*http.Request, *Session, orderIn) (Next, error) { return At("/"), nil }, nil), 64)
+	w := NewWorld()
+	cmd := NewCommand[orderIn]("order.big")
+	cmd.Handle(w, func(*Session, orderIn) (any, error) { return At("/"), nil })
+	h := http.MaxBytesHandler(cmd.Form(w, nil), 64)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, formReq(url.Values{"title": {strings.Repeat("x", 200)}}))
 	if rec.Code != http.StatusRequestEntityTooLarge {
@@ -190,5 +196,49 @@ func TestJSONInputErrorFieldIsThePointerPath(t *testing.T) {
 		if len(ies) != 1 || ies[0].Field != c.field || ies[0].Message != c.msg {
 			t.Fatalf("%s: got %+v, want %q %q", c.raw, ies, c.field, c.msg)
 		}
+	}
+}
+
+func TestOneHandlerServesFormAndCommand(t *testing.T) {
+	w := NewWorld()
+	runs := 0
+	cmd := NewCommand[tagIn]("note.tag")
+	cmd.Handle(w, func(_ *Session, in tagIn) (any, error) {
+		runs++
+		return At("/tag/" + in.ID), nil
+	})
+	ts := serveWorld(t, w)
+	st := openStream(t, ts, "both")
+	defer st.Close()
+	st.discardUntilReady(t)
+	resp := postCommand(t, ts, "both", "note.tag", jsontext.Value(`{"id":"n1","tag":["a"]}`))
+	if resp.StatusCode != http.StatusOK || runs != 1 {
+		t.Fatalf("command path: %d runs %d", resp.StatusCode, runs)
+	}
+	rec := httptest.NewRecorder()
+	cmd.Form(w, nil).ServeHTTP(rec, formReq(url.Values{"id": {"n1"}, "tag": {"a"}}))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/tag/n1" || runs != 2 {
+		t.Fatalf("form path: %d %q runs %d", rec.Code, rec.Header().Get("Location"), runs)
+	}
+}
+
+func TestFormJSRedirectAnswersTheRuntime(t *testing.T) {
+	w := NewWorld()
+	newTestSession(t, w, "redir")
+	cmd := NewCommand[tagIn]("note.tag")
+	cmd.Handle(w, func(_ *Session, in tagIn) (any, error) { return Redirect("/tag/" + in.ID), nil })
+	rec := httptest.NewRecorder()
+	cmd.Form(w, nil).ServeHTTP(rec, formReqJS("redir", "", url.Values{"id": {"n2"}}))
+	body, _ := io.ReadAll(rec.Result().Body)
+	if rec.Code != http.StatusOK || !strings.Contains(string(body), `"/tag/n2"`) {
+		t.Fatalf("js redirect: %d %q", rec.Code, body)
+	}
+}
+
+func TestFormWithoutHandlerIsNotFound(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NewCommand[tagIn]("note.missing").Form(NewWorld(), nil).ServeHTTP(rec, formReq(url.Values{"id": {"n1"}}))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("got %d, want 404", rec.Code)
 	}
 }

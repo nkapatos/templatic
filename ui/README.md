@@ -20,7 +20,7 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 | --- | --- |
 | `cell.go` | `Cell`, `CellAttr`, `Bind`, `BindAttr`, deprecated `SessionCell` and `SessionCellAttr` |
 | `region.go` | `Region` |
-| `action.go` | `Button`, `PostButton`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
+| `action.go` | `Button`, `PostTo`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
 | `form.go` | `FormFor`, `Multipart`, `Failed`, `FieldError`, `FormError`, `FieldValue`, `FieldValues`, deprecated `Form` |
 | `hook.go` | `Hook` |
 | `island.go` | `Island` |

@@ -100,20 +100,20 @@ func main() {
 		home(rw, r, ui.Failed(r, err), http.StatusUnprocessableEntity)
 	}
 
+	components.Add.Handle(w, func(_ *live.Session, in components.AddIn) (any, error) {
+		s.add(in.Title)
+		return live.Redirect("/"), nil
+	})
+	components.Toggle.Handle(w, func(_ *live.Session, in components.ToggleIn) (any, error) {
+		if err := s.toggle(in.ID); err != nil {
+			return nil, err
+		}
+		return live.Redirect("/"), nil
+	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) { home(rw, r, nil, http.StatusOK) })
-	mux.Handle("POST /add", components.Add.Form(w,
-		func(_ *http.Request, _ *live.Session, in components.AddIn) (live.Next, error) {
-			s.add(in.Title)
-			return live.Redirect("/"), nil
-		}, refused))
-	mux.Handle("POST /toggle", components.Toggle.Form(w,
-		func(_ *http.Request, _ *live.Session, in components.ToggleIn) (live.Next, error) {
-			if err := s.toggle(in.ID); err != nil {
-				return nil, err
-			}
-			return live.Redirect("/"), nil
-		}, refused))
+	mux.Handle("POST /add", components.Add.Form(w, refused))
+	mux.Handle("POST /toggle", components.Toggle.Form(w, refused))
 	w.Mount(mux, "/live")
 	// public/ also holds templUI's script bundle under js/.
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("public"))))

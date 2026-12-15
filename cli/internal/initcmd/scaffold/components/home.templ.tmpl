@@ -6,14 +6,14 @@ import (
 )
 
 // failed is nil on a plain render, ui.Failed(r, err) after a refused
-// no-JS POST: the form then shows what was typed and why it was refused.
+// native POST: the form then shows what was typed and why it was refused.
 templ Home(count *live.Cell[int], failed ui.Option) {
 	@Layout("{{.Name}}") {
 		<h1>{{.Name}}</h1>
 		// A cell binding: every open page updates in place when it changes.
 		<p>Count: <strong>@ui.Cell(count)</strong></p>
-		// The form POSTs to /add, where Add.Form takes it with and without
-		// JS: the fields decode into AddIn the same way.
+		// The runtime enhances this form; without JavaScript it posts natively
+		// to /add through Add.Form and the same handler.
 		@ui.FormFor(Add, "/add", failed) {
 			<label>
 				Step

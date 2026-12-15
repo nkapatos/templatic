@@ -18,8 +18,9 @@ import (
 	"github.com/nkapatos/templatic/live"
 )
 
-// Form renders a form that POSTs to action, with JavaScript through the
-// runtime and without it natively; name labels the command for the runtime.
+// Form renders a form that POSTs to action, enhanced by the runtime with
+// JavaScript and posted natively without it; name labels the command for the
+// runtime.
 //
 // Deprecated: use FormFor.
 func Form(name string, action string, opts ...FormOption) templ.Component {
@@ -31,7 +32,7 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 		panic("templatic: form command must match [A-Za-z0-9_.-]+: " + name)
 	}
 	if action == "" {
-		panic("templatic: form needs a no-JS fallback action URL")
+		panic("templatic: form needs an action URL")
 	}
 	if cfg.swaps != "" && !markup.ValidName(cfg.swaps) {
 		panic("templatic: swap target must match [A-Za-z0-9_.-]+: " + cfg.swaps)
@@ -84,8 +85,10 @@ type FormOption = Option
 // Multipart makes a FormFor form post multipart/form-data, for file fields.
 func Multipart() FormOption { return func(c *elemConfig) { c.multipart = true } }
 
-// FormFor renders a form that POSTs to action, where cmd.Form serves it with and
-// without JavaScript. It panics when In has a field no form can fill.
+// FormFor renders a form that POSTs to action, where cmd.Form serves it using
+// the handler registered with cmd.Handle: the runtime enhances it with
+// JavaScript and the same form posts natively without it. It panics when In has
+// a field no form can fill.
 func FormFor[In any](cmd *live.Command[In], action string, opts ...Option) templ.Component {
 	if err := form.Check(reflect.TypeFor[In]()); err != nil {
 		panic("templatic: ui.FormFor(" + cmd.Name() + "): " + err.Error())
@@ -123,7 +126,7 @@ func slotID(cmd, field string) string {
 	}, field)
 }
 
-// Failed re-renders a form after a refused no-JS POST with the errors from
+// Failed re-renders a form after a refused native POST with the errors from
 // cmd.Decode; a nil err changes nothing.
 func Failed(r *http.Request, err error) Option {
 	ies := live.InputErrors(err)

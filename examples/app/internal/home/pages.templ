@@ -17,7 +17,7 @@ const (
 )
 
 // homePage shows the tank, the count and the tip card; failed is nil on a
-// plain render and ui.Failed after a refused no-JS Add.
+// plain render and ui.Failed after a refused native Add.
 templ homePage(st *state, tip int, failed ui.Option) {
 	@page.Layout("Home") {
 		<h1 class="text-3xl font-bold tracking-tight">templatic</h1>
@@ -34,15 +34,15 @@ templ homePage(st *state, tip int, failed ui.Option) {
 			</p>
 			// Attribute: the same value drives the meter's value attribute.
 			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } { ui.CellAttr(st.tank, "value")... }></meter>
-			// Each button is a one-button form with a fixed input, so a press works without JavaScript too.
+			// Buttons are enhanced by the runtime and carry a native fallback action.
 			<div class="mt-4 flex gap-2">
-				@ui.PostButton(Fill, FillIn{Amount: 10}, "/tank/fill", ui.Class(button)) {
+				@ui.Button(Fill, FillIn{Amount: 10}, ui.PostTo("/tank/fill"), ui.Class(button)) {
 					Fill 10
 				}
-				@ui.PostButton(Fill, FillIn{Amount: 50}, "/tank/fill", ui.Class(button)) {
+				@ui.Button(Fill, FillIn{Amount: 50}, ui.PostTo("/tank/fill"), ui.Class(button)) {
 					Fill 50
 				}
-				@ui.PostButton(Empty, struct{}{}, "/tank/empty", ui.Class(button2)) {
+				@ui.Button(Empty, struct{}{}, ui.PostTo("/tank/empty"), ui.Class(button2)) {
 					Empty
 				}
 			</div>

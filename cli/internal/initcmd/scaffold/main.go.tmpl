@@ -46,14 +46,15 @@ func main() {
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
 		templ.Handler(components.Home(count, nil)).ServeHTTP(rw, r)
 	})
-	// The form POSTs here, with and without JS: the fields decode into AddIn
-	// and Validate runs. Without JS the browser follows the redirect back. A
-	// refused input renders the page again with the errors and what was typed.
+	// One handler serves the runtime-enhanced form and its native fallback.
+	// The fields decode into AddIn and Validate runs; with JavaScript the
+	// runtime posts and updates in place, without it the browser follows the
+	// redirect. A refused input renders the page again with the errors.
+	components.Add.Handle(w, func(_ *live.Session, in components.AddIn) (any, error) {
+		count.Update(func(v int) int { return v + in.N })
+		return live.Redirect("/"), nil
+	})
 	mux.Handle("POST /add", components.Add.Form(w,
-		func(r *http.Request, _ *live.Session, in components.AddIn) (live.Next, error) {
-			count.Update(func(v int) int { return v + in.N })
-			return live.Redirect("/"), nil
-		},
 		func(rw http.ResponseWriter, r *http.Request, err error) {
 			if len(live.InputErrors(err)) == 0 {
 				http.Error(rw, "could not add", live.HTTPStatus(err))

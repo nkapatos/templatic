@@ -167,7 +167,7 @@ func queuePage(queue, stats *live.Region) templ.Component {
 }
 
 // tasksView is the queue region. The sortable hook drags its items; the
-// forms move them without JavaScript.
+// forms carry the native fallback.
 func tasksView(tasks []Task) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

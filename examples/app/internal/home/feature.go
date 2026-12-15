@@ -50,26 +50,27 @@ func Register(w *live.World) *Feature {
 		tip := tipIndex(r.URL.Query().Get("tip"))
 		templ.Handler(homePage(st, tip, failed), templ.WithStatus(status)).ServeHTTP(rw, r)
 	}
+	Fill.Handle(w, func(_ *live.Session, in FillIn) (any, error) {
+		st.tank.Update(func(v int) int { return min(v+in.Amount, Capacity) })
+		return nil, nil
+	})
+	Empty.Handle(w, func(_ *live.Session, _ struct{}) (any, error) {
+		st.tank.Set(0)
+		return nil, nil
+	})
+	Add.Handle(w, func(_ *live.Session, in AddIn) (any, error) {
+		st.count.Update(func(v int) int { return v + in.N })
+		if err := w.Redraw(st.level.Name()); err != nil {
+			log.Printf("home: redraw: %v", err)
+		}
+		return live.Redirect("/"), nil
+	})
 	return &Feature{
-		Home: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { home(rw, r, nil, http.StatusOK) }),
-		Help: templ.Handler(helpPage()),
-		Fill: Fill.Form(w, func(_ *http.Request, _ *live.Session, in FillIn) (live.Next, error) {
-			st.tank.Update(func(v int) int { return min(v+in.Amount, Capacity) })
-			return nil, nil
-		}, nil),
-		Empty: Empty.Form(w, func(_ *http.Request, _ *live.Session, _ struct{}) (live.Next, error) {
-			st.tank.Set(0)
-			return nil, nil
-		}, nil),
-		Add: Add.Form(w,
-			func(_ *http.Request, _ *live.Session, in AddIn) (live.Next, error) {
-				st.count.Update(func(v int) int { return v + in.N })
-				if err := w.Redraw(st.level.Name()); err != nil {
-					log.Printf("home: redraw: %v", err)
-				}
-				return live.Redirect("/"), nil
-			},
-			page.Refused(home)),
+		Home:  http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { home(rw, r, nil, http.StatusOK) }),
+		Help:  templ.Handler(helpPage()),
+		Fill:  Fill.Form(w, nil),
+		Empty: Empty.Form(w, nil),
+		Add:   Add.Form(w, page.Refused(home)),
 	}
 }
 

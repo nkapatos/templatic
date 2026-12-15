@@ -32,22 +32,22 @@
 // # Raising commands
 //
 //   - [Button] renders a button that raises a [live.Command] with a value of
-//     its input type.
-//   - [PostButton] renders a one-button form that POSTs the command's input
-//     to an action URL, so it works without JavaScript too.
+//     its input type. [PostTo] adds a native fallback form posting the input
+//     to an action URL when one is available.
 //   - [Link] renders an anchor that raises the command and, without
 //     JavaScript, follows its href. [Swaps] names the region it swaps and
 //     overrides the one the command declared.
-//   - [FormFor] renders a form that POSTs to its action URL, through the
-//     runtime with JavaScript and natively without; [live.Command.Form] serves
-//     it there for both. It panics when the input type has a field a form
+//   - [FormFor] renders a form that POSTs to its action URL; the runtime
+//     enhances it and the same form posts natively when JavaScript is absent.
+//     [live.Command.Form] serves both with the handler registered by
+//     [live.Command.Handle]. It panics when the input type has a field a form
 //     cannot fill. [Multipart] makes it an upload form.
 //
-// Button, PostButton, Link and FormFor take their content as templ children.
+// Button, Link and FormFor take their content as templ children.
 //
-// # Forms after a refused POST
+// # Forms after a refused native POST
 //
-// A no-JS POST that fails validation renders the page again. Pass [Failed]
+// A native POST that fails validation renders the page again. Pass [Failed]
 // with the request and the error from [live.Command.Decode] (or from the
 // [live.Command.Form] callback) as the form's option. Inside the form, [FieldError]
 // shows the message for one field and [FormError] shows errors that name no
@@ -66,9 +66,10 @@
 // # Options
 //
 // Components that render an element accept [Option] values: [Class] adds
-// classes, [Attrs] adds attributes, and the options above ([Swaps],
-// [Multipart], [Failed]) apply where the component supports them. Attrs panics
-// on data-tc-* attributes and on attributes the element owns.
+// classes, [Attrs] adds attributes, [PostTo] adds a Button fallback action, and
+// the options above ([Swaps], [Multipart], [Failed]) apply where the component
+// supports them. Attrs panics on data-tc-* attributes and on attributes the
+// element owns.
 //
 // # Deprecated
 //

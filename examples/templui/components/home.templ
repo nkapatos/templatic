@@ -16,7 +16,7 @@ import (
 )
 
 // Home is the page: the about dialog, the add form and the tasks region;
-// failed is nil on a plain render and ui.Failed after a refused no-JS POST.
+// failed is nil on a plain render and ui.Failed after a refused native POST.
 templ Home(tasks *live.Region, failed ui.Option) {
 	@Layout("templUI tasks") {
 		<header class="flex items-center gap-3">
