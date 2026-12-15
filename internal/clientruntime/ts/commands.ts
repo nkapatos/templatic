@@ -202,7 +202,7 @@ export interface FormPostOptions {
 export function postForm(action: string, url: string, body: FormData | string, opts?: FormPostOptions): Promise<ResultEnvelope> {
 	return new Promise((resolve, reject) => {
 		const fire = (): void => {
-			const headers: Record<string, string> = { "X-TC-Sid": sessionID(), "X-TC-Form": "1" };
+			const headers: Record<string, string> = { "X-TC-Sid": sessionID(), "X-TC-Form": "1", "X-TC-Action": action };
 			if (typeof body === "string") headers["Content-Type"] = "application/x-www-form-urlencoded";
 			emit("command", { action, phase: "sent" });
 			void fetch(url, { method: "POST", headers, body, redirect: "manual" }).then(async (res) => {

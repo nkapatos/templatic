@@ -174,8 +174,7 @@ func defaultDir(col string) string {
 	return "asc"
 }
 
-// OrderIn is Save's input: the form's fields, decoded the same way with
-// and without JavaScript.
+// OrderIn is Save's input: the form's fields, decoded the same way with the runtime or a native POST.
 type OrderIn struct {
 	// ID is empty for a new order; the {id} route wildcard fills it.
 	ID       string `json:"id"`

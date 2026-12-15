@@ -49,12 +49,7 @@ func Register(w *live.World) *Feature {
 	return &Feature{
 		Page: templ.Handler(queuePage(b.queue, b.stats)),
 		// The arrows cannot send a bad input, so a refusal is plain text.
-		Move: Move.Form(w, func(_ *http.Request, _ *live.Session, in MoveIn) (live.Next, error) {
-			if err := b.move(in); err != nil {
-				return nil, err
-			}
-			return live.Redirect("/queue"), nil
-		}, nil),
+		Move: Move.Form(w, nil),
 	}
 }
 

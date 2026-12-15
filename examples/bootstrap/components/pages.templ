@@ -19,7 +19,7 @@ templ Home(board *live.Region, services []Service) {
 		<div class="modal fade" id="report-modal" tabindex="-1" aria-labelledby="report-title" aria-hidden="true" { ui.Hook("report-modal", Report.Name())... }>
 			<div class="modal-dialog">
 				<div class="modal-content">
-					@ui.FormFor(Report, "/report") {
+					@ui.FormFor(Report, ui.PostTo("/report")) {
 						<div class="modal-header">
 							<h2 class="modal-title fs-5" id="report-title">Report an incident</h2>
 							<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -38,12 +38,12 @@ templ Home(board *live.Region, services []Service) {
 	}
 }
 
-// ReportPage is the report form as a page: the no-JS path of the modal.
+// ReportPage is the report form as a page: the modal's plain fallback.
 // failed is nil on a plain render and ui.Failed after a refused POST.
 templ ReportPage(services []Service, failed ui.Option) {
 	@Layout("Report") {
 		<h1 class="h3 mb-3">Report an incident</h1>
-		@ui.FormFor(Report, "/report", failed) {
+		@ui.FormFor(Report, ui.PostTo("/report"), failed) {
 			@reportFields(services)
 			<button type="submit" class="btn btn-danger">Report</button>
 			<a class="btn btn-link" href="/">Back to the board</a>

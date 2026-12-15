@@ -32,7 +32,7 @@ var Fill = live.NewCommand[FillIn]("tank.fill")
 // Empty sets the tank to zero.
 var Empty = live.NewCommand[struct{}]("tank.empty")
 
-// AddIn is the input of Add and of its no-JS form POST.
+// AddIn is the input of Add and of its form.
 type AddIn struct {
 	N int `json:"n"`
 }

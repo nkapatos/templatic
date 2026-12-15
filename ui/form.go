@@ -18,8 +18,9 @@ import (
 	"github.com/nkapatos/templatic/live"
 )
 
-// Form renders a form that POSTs to action, with JavaScript through the
-// runtime and without it natively; name labels the command for the runtime.
+// Form renders a form that POSTs to action, enhanced by the runtime with
+// JavaScript and posted natively without it; name labels the command for the
+// runtime.
 //
 // Deprecated: use FormFor.
 func Form(name string, action string, opts ...FormOption) templ.Component {
@@ -30,8 +31,8 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 	if !markup.ValidName(name) {
 		panic("templatic: form command must match [A-Za-z0-9_.-]+: " + name)
 	}
-	if action == "" {
-		panic("templatic: form needs a no-JS fallback action URL")
+	if action == "" && !cfg.actionless {
+		panic("templatic: form needs an action URL")
 	}
 	if cfg.swaps != "" && !markup.ValidName(cfg.swaps) {
 		panic("templatic: swap target must match [A-Za-z0-9_.-]+: " + cfg.swaps)
@@ -40,13 +41,17 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 	if cfg.multipart {
 		extra = ` enctype="multipart/form-data" data-tc-multipart`
 	}
+	actionAttr := ""
+	if action != "" {
+		actionAttr = fmt.Sprintf(` action=%q`, templ.EscapeString(action))
+	}
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if cfg.failed != nil {
 			ctx = context.WithValue(ctx, failedKey{}, failedRender{form: cfg.failed, cmd: name})
 		}
 		if _, err := fmt.Fprintf(w,
-			`<form method="POST" action=%q data-tc-form=%q%s`,
-			templ.EscapeString(action), name, extra); err != nil {
+			`<form method="POST"%s data-tc-form=%q%s`,
+			actionAttr, name, extra); err != nil {
 			return err
 		}
 		if cfg.swaps != "" {
@@ -84,13 +89,20 @@ type FormOption = Option
 // Multipart makes a FormFor form post multipart/form-data, for file fields.
 func Multipart() FormOption { return func(c *elemConfig) { c.multipart = true } }
 
-// FormFor renders a form that POSTs to action, where cmd.Form serves it with and
-// without JavaScript. It panics when In has a field no form can fill.
-func FormFor[In any](cmd *live.Command[In], action string, opts ...Option) templ.Component {
+// FormFor renders a form enhanced by the runtime, using the handler registered
+// with cmd.Handle. With [PostTo] the same form also posts natively to that
+// action URL through cmd.Form; without it the runtime posts to the command
+// endpoint and there is no native fallback. It panics when In has a field no
+// form can fill.
+func FormFor[In any](cmd *live.Command[In], opts ...Option) templ.Component {
 	if err := form.Check(reflect.TypeFor[In]()); err != nil {
 		panic("templatic: ui.FormFor(" + cmd.Name() + "): " + err.Error())
 	}
 	cfg := buildConfig(opts)
+	action := cfg.postTo
+	if action == "" {
+		cfg.actionless = true
+	}
 	if cfg.swaps == "" {
 		cfg.swaps = cmd.SwapTopic()
 	}
@@ -123,7 +135,29 @@ func slotID(cmd, field string) string {
 	}, field)
 }
 
-// Failed re-renders a form after a refused no-JS POST with the errors from
+// Hidden renders a hidden input carrying name's value; use it in a form whose
+// action URL is omitted to supply input the runtime cannot take from a route.
+func Hidden(name, value string) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		return markup.WriteStrings(w, `<input type="hidden" name="`, markup.EscapeAttr(name),
+			`" value="`, markup.EscapeAttr(value), `">`)
+	})
+}
+
+// Refused returns a Command.Form invalid callback: refused input renders
+// render(r, Failed(r, err)) with 422, and other errors answer their status.
+func Refused(render func(r *http.Request, failed Option) templ.Component) func(http.ResponseWriter, *http.Request, error) {
+	return func(rw http.ResponseWriter, r *http.Request, err error) {
+		if len(live.InputErrors(err)) == 0 {
+			status := live.HTTPStatus(err)
+			http.Error(rw, http.StatusText(status), status)
+			return
+		}
+		templ.Handler(render(r, Failed(r, err)), templ.WithStatus(http.StatusUnprocessableEntity)).ServeHTTP(rw, r)
+	}
+}
+
+// Failed re-renders a form after a refused native POST with the errors from
 // cmd.Decode; a nil err changes nothing.
 func Failed(r *http.Request, err error) Option {
 	ies := live.InputErrors(err)

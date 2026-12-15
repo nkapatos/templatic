@@ -27,6 +27,10 @@ func tooLarge(err error) bool {
 type commandsHandler struct{ world *World }
 
 func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(FormHeader) != "" {
+		h.serveForm(w, r)
+		return
+	}
 	var req commandRequest
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, maxCommandBytes), &req); err != nil {
 		if tooLarge(err) {
@@ -86,13 +90,41 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.run(w, r, s, fn, args)
 }
 
-func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session, fn CommandHandler, args Args) {
+// serveForm answers a runtime form POST sent to the command endpoint when the
+// form has no action URL of its own.
+func (h *commandsHandler) serveForm(w http.ResponseWriter, r *http.Request) {
+	action := r.Header.Get(FormActionHeader)
+	if action == "" {
+		http.Error(w, "live: form action required", http.StatusBadRequest)
+		return
+	}
+	s := h.world.SessionFor(r)
+	if s == nil || s.isRetired() {
+		http.Error(w, "live: unknown session; (re)connect the stream first", http.StatusConflict)
+		return
+	}
+	args, err := formBodyArgs(r)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	h.world.mu.RLock()
+	fn, ok := h.world.commands[action]
+	h.world.mu.RUnlock()
+	if !ok {
+		http.Error(w, (&MissingCommandError{Action: action}).Error(), http.StatusNotFound)
+		return
+	}
+	h.world.serveRuntimeForm(w, r, s, fn, args)
+}
+
+func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session, fn commandFunc, args Args) {
 	info := h.world.captureRequest(r, s.params)
 	s.mu.Lock()
 	s.cmdReq = info
 	s.mu.Unlock()
 
-	result, err := fn(s, args)
+	result, err := fn(s, r, args)
 	if err != nil {
 		var mce *MissingCommandError
 		if errors.As(err, &mce) {
@@ -102,12 +134,21 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 		writeFailure(w, err)
 		return
 	}
+	writeCommandResult(w, s, result)
+}
+
+// writeCommandResult answers a successful handler result.
+func writeCommandResult(w http.ResponseWriter, s *Session, result any) {
 	if result == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if push, ok := result.(Push); ok {
 		writePush(w, s, push)
+		return
+	}
+	if next, ok := result.(Next); ok {
+		writePush(w, s, Push{url: next.nextURL()})
 		return
 	}
 	payload, err := json.Marshal(struct {
@@ -118,9 +159,7 @@ func (h *commandsHandler) run(w http.ResponseWriter, r *http.Request, s *Session
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if _, err := w.Write(append(payload, '\n')); err != nil {
-		return
-	}
+	_, _ = w.Write(append(payload, '\n'))
 }
 
 // writeFailure answers a handler's error: the input envelope, a StatusError's code, else a bare 500.

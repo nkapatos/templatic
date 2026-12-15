@@ -1,6 +1,6 @@
 // Package form decodes submitted forms into a command's input struct and encodes such a struct back into form fields.
 // live uses it to decode form commands; ui uses it to check input types, list their field names and encode a
-// PostButton's input.
+// Button's input.
 package form
 
 import (

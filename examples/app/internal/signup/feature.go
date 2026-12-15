@@ -32,23 +32,18 @@ func Register(w *live.World) *Feature {
 	names := []string{"ada", "grace"}
 	u := &users{names: names, taken: live.NewCell(w, "signup.taken", strings.Join(names, ", "))}
 	SignUp.Handle(w, func(_ *live.Session, in In) (any, error) {
-		return nil, u.add(in)
+		if err := u.add(in); err != nil {
+			return nil, err
+		}
+		return live.Redirect("/signup"), nil
 	})
 	props := FormProps{Plans: Plans}
 	return &Feature{
 		Page: templ.Handler(signupPage(props, nil, u.taken)),
-		// The plain form: success redirects back, refused input renders the
-		// page again with 422.
-		Post: SignUp.Form(w,
-			func(_ *http.Request, _ *live.Session, in In) (live.Next, error) {
-				if err := u.add(in); err != nil {
-					return nil, err
-				}
-				return live.Redirect("/signup"), nil
-			},
-			page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
-				templ.Handler(signupPage(props, failed, u.taken), templ.WithStatus(status)).ServeHTTP(rw, r)
-			})),
+		// Refused input renders the page again with 422.
+		Post: SignUp.Form(w, page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
+			templ.Handler(signupPage(props, failed, u.taken), templ.WithStatus(status)).ServeHTTP(rw, r)
+		})),
 	}
 }
 

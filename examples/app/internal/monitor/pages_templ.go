@@ -222,7 +222,7 @@ func livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) templ.Compo
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = ui.PostButton(SetWindow, WindowIn{Points: n}, "/live/window", ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Button(SetWindow, WindowIn{Points: n}, ui.PostTo("/live/window"), ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -396,7 +396,7 @@ func livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) templ.Compo
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = ui.PostButton(SetRate, RateIn{PerSecond: n}, "/live/rate", ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var19), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Button(SetRate, RateIn{PerSecond: n}, ui.PostTo("/live/rate"), ui.Class(button)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var19), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

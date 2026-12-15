@@ -2,7 +2,7 @@ package live
 
 import "strings"
 
-// Next is where the page goes after a form succeeds: At or Redirect.
+// Next is where a command sends the page after success: At, Replace or Redirect.
 type Next interface{ nextURL() string }
 
 // At declares that a successful command leaves the session at url; url must be a
@@ -14,9 +14,8 @@ func At(url string) Push { return Push{url: sameApp("At", url)} }
 // url follows the same rule as At.
 func Replace(url string) Push { return Push{url: sameApp("Replace", url), replace: true} }
 
-// Redirect declares that a successful form POST sends the browser to url, without
-// moving the page when JavaScript posted it; url must be a same-app path starting with
-// "/", else it panics.
+// Redirect declares a navigation after a successful form POST; url must be a
+// same-app path starting with "/", else it panics.
 func Redirect(url string) Next { return redirect{url: sameApp("Redirect", url)} }
 
 func sameApp(fn, url string) string {

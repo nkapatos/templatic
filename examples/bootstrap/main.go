@@ -50,32 +50,31 @@ func main() {
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
 		templ.Handler(components.Home(b.region, b.all())).ServeHTTP(rw, r)
 	})
-	// The modal's no-JS path: the report form as a page.
+	// The modal's plain fallback: the report form as a page.
 	mux.HandleFunc("GET /report", func(rw http.ResponseWriter, r *http.Request) {
 		report(rw, r, nil, http.StatusOK)
 	})
 	// The status buttons cannot send invalid input, so a refusal is a plain 400.
-	mux.Handle("POST /set", components.Set.Form(w,
-		func(_ *http.Request, _ *live.Session, in components.SetIn) (live.Next, error) {
-			if err := b.set(in); err != nil {
-				return nil, err
-			}
-			return live.Redirect("/"), nil
-		}, nil))
-	mux.Handle("POST /report", components.Report.Form(w,
-		func(_ *http.Request, _ *live.Session, in components.ReportIn) (live.Next, error) {
-			if err := b.report(in); err != nil {
-				return nil, err
-			}
-			return live.Redirect("/"), nil
-		},
-		func(rw http.ResponseWriter, r *http.Request, err error) {
-			if len(live.InputErrors(err)) == 0 {
-				http.Error(rw, "could not report", live.HTTPStatus(err))
-				return
-			}
-			report(rw, r, ui.Failed(r, err), http.StatusUnprocessableEntity)
-		}))
+	components.Set.Handle(w, func(_ *live.Session, in components.SetIn) (any, error) {
+		if err := b.set(in); err != nil {
+			return nil, err
+		}
+		return live.Redirect("/"), nil
+	})
+	components.Report.Handle(w, func(_ *live.Session, in components.ReportIn) (any, error) {
+		if err := b.report(in); err != nil {
+			return nil, err
+		}
+		return live.Redirect("/"), nil
+	})
+	mux.Handle("POST /set", components.Set.Form(w, nil))
+	mux.Handle("POST /report", components.Report.Form(w, func(rw http.ResponseWriter, r *http.Request, err error) {
+		if len(live.InputErrors(err)) == 0 {
+			http.Error(rw, "could not report", live.HTTPStatus(err))
+			return
+		}
+		report(rw, r, ui.Failed(r, err), http.StatusUnprocessableEntity)
+	}))
 	w.Mount(mux, "/live")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("public"))))
 	mux.Handle("GET /_templatic/", http.StripPrefix("/_templatic/", templatic.Assets(distDir)))

@@ -11,16 +11,18 @@ import (
 	"github.com/nkapatos/templatic/internal/markup"
 )
 
-// Option configures a component's element: Swaps, Class, Attrs or
-// Multipart where the component supports it.
+// Option configures a component's element: Swaps, Class, Attrs, Multipart or
+// PostTo where the component supports it.
 type Option func(*elemConfig)
 
 type elemConfig struct {
-	swaps     string
-	multipart bool
-	class     string
-	attrs     templ.Attributes
-	failed    *failedForm
+	swaps      string
+	postTo     string
+	actionless bool
+	multipart  bool
+	class      string
+	attrs      templ.Attributes
+	failed     *failedForm
 }
 
 func buildConfig(opts []Option) elemConfig {
@@ -31,6 +33,16 @@ func buildConfig(opts []Option) elemConfig {
 		}
 	}
 	return c
+}
+
+// PostTo gives a Button or FormFor a native fallback action URL: the runtime
+// enhances the same form, and without JavaScript it posts the input there. It
+// panics on an empty URL.
+func PostTo(action string) Option {
+	if action == "" {
+		panic("templatic: PostTo needs an action URL")
+	}
+	return func(c *elemConfig) { c.postTo = action }
 }
 
 // Class adds CSS classes to the element; repeated calls accumulate.

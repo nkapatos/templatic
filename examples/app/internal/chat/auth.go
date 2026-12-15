@@ -122,11 +122,18 @@ func userOf(r *http.Request) User {
 	return u
 }
 
-// formUser returns the signed-in user of r, refused with 401 when the page
-// that posted the form (s, nil without JavaScript) was opened as someone else.
-func formUser(r *http.Request, s *live.Session) (User, error) {
-	u := userOf(r)
-	if s != nil && u.Name != s.Params()[userParam] {
+// sessionUser returns the signed-in user of s's command request, refused with
+// 401 when the page that posted the form was opened as someone else.
+func (l *Logins) sessionUser(s *live.Session) (User, error) {
+	if s == nil {
+		return User{}, live.Status(http.StatusUnauthorized, "log in again")
+	}
+	c, ok := s.CommandRequest().Cookie(Cookie)
+	if !ok {
+		return User{}, live.Status(http.StatusUnauthorized, "log in again")
+	}
+	u, ok := l.lookup(c.Value)
+	if !ok || u.Name != s.Params()[userParam] {
 		return User{}, live.Status(http.StatusUnauthorized, "log in again")
 	}
 	return u, nil

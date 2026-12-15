@@ -112,21 +112,24 @@ func ActionLink(name string, args any, href string, opts ...LinkOption) templ.Co
 	})
 }
 
-// Button renders a trigger button that raises cmd with in.
+// Button renders a trigger button that raises cmd with in. With PostTo it
+// also renders the native fallback form posting in to that action URL; without
+// it the button needs the runtime.
 func Button[In any](cmd *live.Command[In], in In, opts ...Option) templ.Component {
-	return Action(cmd.Name(), in, opts...)
-}
-
-// PostButton renders a one-button form that POSTs in to action, where cmd.Form serves it with and without
-// JavaScript; it panics when in cannot be encoded as a form.
-func PostButton[In any](cmd *live.Command[In], in In, action string, opts ...Option) templ.Component {
+	cfg := buildConfig(opts)
+	if cfg.postTo == "" {
+		return Action(cmd.Name(), in, opts...)
+	}
 	fields, err := form.Encode(in)
 	if err != nil {
-		panic("templatic: ui.PostButton(" + cmd.Name() + "): " + err.Error())
+		panic("templatic: ui.Button(" + cmd.Name() + "): " + err.Error())
 	}
 	names := form.Names(reflect.TypeFor[In]())
-	cfg := buildConfig(opts)
-	f := Form(cmd.Name(), action) // checks name and action now, not at render
+	formCfg := elemConfig{swaps: cfg.swaps}
+	if formCfg.swaps == "" {
+		formCfg.swaps = cmd.SwapTopic()
+	}
+	f := renderForm(cmd.Name(), cfg.postTo, formCfg)
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		children := templ.GetChildren(ctx)
 		inner := templ.ComponentFunc(func(ictx context.Context, w io.Writer) error {

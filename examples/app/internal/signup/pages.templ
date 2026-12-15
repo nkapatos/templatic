@@ -19,7 +19,7 @@ const (
 )
 
 // signupPage is the form above the live list of taken names; failed is nil
-// on a plain render and ui.Failed after a refused no-JS POST.
+// on a plain render and ui.Failed after a refused native POST.
 templ signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 	@page.Layout("Sign up") {
 		<h1 class="text-2xl font-bold">Sign up</h1>
@@ -38,12 +38,12 @@ templ signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 	}
 }
 
-// The body is the fallback: the same command as a plain form, which works
-// without JavaScript. The lit element replaces it with a lit-form form.
+// The server-rendered body is the no-JS fallback for the same command; the
+// lit element replaces it with a lit-form form when JavaScript loads.
 //
 //templatic:island tag=signup-form props=FormProps variant=lit
 templ Form(props FormProps, failed ui.Option) {
-	@ui.FormFor(SignUp, "/signup", failed, ui.Class(formClass)) {
+	@ui.FormFor(SignUp, ui.PostTo("/signup"), failed, ui.Class(formClass)) {
 		@ui.FormError(ui.Class(errText))
 		<label class={ labelText }>
 			Username

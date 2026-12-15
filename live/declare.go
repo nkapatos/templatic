@@ -40,17 +40,41 @@ func (c *Command[In]) Name() string { return c.name }
 // SwapTopic returns the region declared with Swaps, or "".
 func (c *Command[In]) SwapTopic() string { return c.swaps }
 
-// Handle registers fn as the command's handler on w.
+// Handle registers fn as the command's handler on w; runtime commands and form
+// posts served through Form share it.
 func (c *Command[In]) Handle(w *World, fn func(s *Session, in In) (any, error)) {
 	w.Command(c.name, Handle(fn))
 }
 
-// Decode reads the command's input from a no-JS form POST and runs Validate.
+// HandleRequest registers fn like Handle and also passes the HTTP request that
+// carried the command or form post. The request's form and path values are
+// already parsed; its body is consumed.
+func (c *Command[In]) HandleRequest(w *World, fn func(r *http.Request, s *Session, in In) (any, error)) {
+	w.command(c.name, func(s *Session, r *http.Request, args Args) (any, error) {
+		in, err := decodeInput[In](args)
+		if err != nil {
+			return nil, err
+		}
+		return fn(r, s, in)
+	})
+}
+
+// Decode reads the command's input from a form POST and runs Validate.
 func (c *Command[In]) Decode(r *http.Request) (In, error) { return DecodeForm[In](r) }
 
 // DecodeForm decodes a form POST into In and runs In.Validate; route wildcards win
 // over form fields.
 func DecodeForm[In any](r *http.Request) (In, error) {
+	args, err := formRequestArgs[In](r)
+	if err != nil {
+		var zero In
+		return zero, err
+	}
+	return decodeInput[In](args)
+}
+
+// postedFormArgs parses the request form and copies its fields.
+func postedFormArgs(r *http.Request) (url.Values, error) {
 	// ParseForm first: for a urlencoded body ParseMultipartForm hides ParseForm's error.
 	err := r.ParseForm()
 	if err == nil {
@@ -59,15 +83,23 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 		}
 	}
 	if err != nil {
-		var in In
 		if tooLarge(err) {
-			return in, Status(http.StatusRequestEntityTooLarge, "request body too large")
+			return nil, Status(http.StatusRequestEntityTooLarge, "request body too large")
 		}
-		return in, &InputError{Message: "malformed form"}
+		return nil, &InputError{Message: "malformed form"}
 	}
 	vals := make(url.Values, len(r.PostForm))
 	for name, v := range r.PostForm {
 		vals[name] = v
+	}
+	return vals, nil
+}
+
+// formRequestArgs reads the posted fields and route wildcards into Args.
+func formRequestArgs[In any](r *http.Request) (Args, error) {
+	vals, err := postedFormArgs(r)
+	if err != nil {
+		return Args{}, err
 	}
 	// Asking per field keeps this independent of the router.
 	for _, name := range form.Names(reflect.TypeFor[In]()) {
@@ -75,24 +107,34 @@ func DecodeForm[In any](r *http.Request) (In, error) {
 			vals[name] = []string{v}
 		}
 	}
-	return decodeInput[In](formArgs(vals))
+	return formArgs(vals), nil
+}
+
+// formBodyArgs reads the posted fields into Args without route wildcards.
+func formBodyArgs(r *http.Request) (Args, error) {
+	vals, err := postedFormArgs(r)
+	if err != nil {
+		return Args{}, err
+	}
+	return formArgs(vals), nil
 }
 
 // FormHeader marks a form POST the runtime sent with JavaScript.
 const FormHeader = "X-TC-Form"
 
-// Form serves the command at the form's own action URL, with and without JavaScript.
-// With JavaScript (FormHeader and SidHeader) it runs in the page's session and answers
-// the JSON envelope, 204 or the 400 input envelope, 409 when the session is gone. Without,
-// the session is the one the form's submission id names (s may be nil), success answers
-// 303 to fn's Next (the Referer when nil) and every error goes to invalid, or to plain text
-// when invalid is nil. A repeat of a successful submission id answers the first run's
-// outcome without calling fn again; a failed run releases its id so a retry calls fn.
-func (c *Command[In]) Form(
-	w *World,
-	fn func(r *http.Request, s *Session, in In) (Next, error),
-	invalid func(w http.ResponseWriter, r *http.Request, err error),
-) http.Handler {
+// FormActionHeader names the command on a runtime form POST to the command endpoint.
+const FormActionHeader = "X-TC-Action"
+
+// Form serves the command at the form's own action URL with the handler
+// registered through Handle. With JavaScript (FormHeader and SidHeader) it
+// runs in the page's session and answers the command result or the 400 input
+// envelope, 409 when the session is gone. Without JavaScript the session is
+// the one the form's submission id names (s may be nil), success answers 303
+// to the result URL (the Referer when there is none) and every error goes to
+// invalid, or to plain text when invalid is nil. A repeat of a successful
+// submission id answers the first run's outcome without calling the handler
+// again; a failed run releases its id so a retry runs the handler.
+func (c *Command[In]) Form(w *World, invalid func(w http.ResponseWriter, r *http.Request, err error)) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		js := r.Header.Get(FormHeader) != ""
 		var s *Session
@@ -101,9 +143,8 @@ func (c *Command[In]) Form(
 				http.Error(rw, "live: unknown session", http.StatusConflict)
 				return
 			}
-			rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
 		}
-		in, err := c.Decode(r)
+		args, err := formRequestArgs[In](r)
 		if err != nil {
 			if js {
 				writeFailure(rw, err)
@@ -112,23 +153,27 @@ func (c *Command[In]) Form(
 			}
 			return
 		}
-		claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), s)
-		if !js && guarded {
+		w.mu.RLock()
+		fn, ok := w.commands[c.name]
+		w.mu.RUnlock()
+		if !ok {
+			http.Error(rw, (&MissingCommandError{Action: c.name}).Error(), http.StatusNotFound)
+			return
+		}
+		if js {
+			w.serveRuntimeForm(rw, r, s, fn, args)
+			return
+		}
+		claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), nil)
+		if guarded {
 			if s = w.sessionByID(claims.SID, r); s != nil && s.isRetired() {
 				s = nil
 			}
 		}
-		if js && guarded && claims.SID != s.sid {
-			guarded = false
-		}
-		// run answers on out and returns the 303 target a no-JS repeat replays.
+		// run answers on out and returns the 303 target a native repeat replays.
 		run := func(out http.ResponseWriter) (to string, err error) {
-			next, err := fn(r, s, in)
-			if js {
-				answerJS(out, s, next, err)
-				return "", err
-			}
-			return answerForm(out, r, next, err, invalid), err
+			res, ferr := fn(s, r, args)
+			return answerForm(out, r, res, ferr, invalid), ferr
 		}
 		if !guarded {
 			_, _ = run(rw)
@@ -136,11 +181,7 @@ func (c *Command[In]) Form(
 		}
 		sub, first := w.claimSubmit(claims)
 		if !first {
-			if js {
-				sub.replayJS(rw)
-			} else {
-				sub.replayForm(rw, r)
-			}
+			sub.replayForm(rw, r)
 			return
 		}
 		settled := false
@@ -149,15 +190,6 @@ func (c *Command[In]) Form(
 				sub.settle(false)
 			}
 		}()
-		if js {
-			tee := &responseTee{ResponseWriter: rw}
-			_, _ = run(tee)
-			sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
-			sub.truncated = tee.truncated
-			settled = true
-			sub.settle(tee.status >= 200 && tee.status < 300)
-			return
-		}
 		to, err := run(rw)
 		sub.redirect = to
 		settled = true
@@ -165,28 +197,58 @@ func (c *Command[In]) Form(
 	})
 }
 
-func answerJS(w http.ResponseWriter, s *Session, next Next, err error) {
-	if err != nil {
-		writeFailure(w, err)
+// serveRuntimeForm answers a runtime form POST in session s, using the same
+// result and run-once path as runtime commands.
+func (w *World) serveRuntimeForm(rw http.ResponseWriter, r *http.Request, s *Session, fn commandFunc, args Args) {
+	rw.Header().Set(SubmitHeader, w.mintSubmit(s.sid))
+	claims, guarded := w.readSubmit(r.PostForm.Get(form.SubmitField), s)
+	if guarded && claims.SID != s.sid {
+		guarded = false
+	}
+	run := func(out http.ResponseWriter) {
+		res, err := fn(s, r, args)
+		if err != nil {
+			writeFailure(out, err)
+			return
+		}
+		writeCommandResult(out, s, res)
+	}
+	if !guarded {
+		run(rw)
 		return
 	}
-	if push, ok := next.(Push); ok {
-		writePush(w, s, push)
+	sub, first := w.claimSubmit(claims)
+	if !first {
+		sub.replayJS(rw)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	settled := false
+	defer func() {
+		if !settled {
+			sub.settle(false)
+		}
+	}()
+	tee := &responseTee{ResponseWriter: rw}
+	run(tee)
+	sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
+	sub.truncated = tee.truncated
+	settled = true
+	sub.settle(tee.status >= 200 && tee.status < 300)
 }
 
-// answerForm answers a no-JS POST and returns the 303 target, "" when it did not redirect.
-func answerForm(w http.ResponseWriter, r *http.Request, next Next, err error, invalid func(http.ResponseWriter, *http.Request, error)) string {
+// answerForm answers a native POST and returns the 303 target, "" when it did not redirect.
+func answerForm(w http.ResponseWriter, r *http.Request, result any, err error, invalid func(http.ResponseWriter, *http.Request, error)) string {
 	if err != nil {
 		formFailure(w, r, err, invalid)
 		return ""
 	}
 	var to string
-	if next != nil {
-		to = next.nextURL()
-	} else {
+	switch v := result.(type) {
+	case Push:
+		to = v.URL()
+	case Next:
+		to = v.nextURL()
+	default:
 		to = sameHostReferer(r)
 	}
 	if to == "" {

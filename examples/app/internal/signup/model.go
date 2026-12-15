@@ -1,6 +1,6 @@
 // Package signup is the /signup page: a TanStack Form island
-// that checks fields while typing and sends a typed command, over a plain
-// form that works without JavaScript. Both reach the same rules.
+// that checks fields while typing and sends a typed command, over a
+// server-rendered form with a native fallback. Both reach the same rules.
 package signup
 
 import (

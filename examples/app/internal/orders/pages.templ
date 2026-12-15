@@ -145,12 +145,12 @@ templ tab(v View, status, label string) {
 }
 
 // newPage is the form for a new order; failed is nil on a plain render
-// and ui.Failed after a refused no-JS POST.
+// and ui.Failed after a refused native POST.
 templ newPage(failed ui.Option) {
 	@page.Layout("New order") {
 		<h1 class="text-2xl font-bold">New order</h1>
 		<div { ui.Hook("reset-on-ok", Save.Name())... }>
-			@ui.FormFor(Save, "/orders", failed, ui.Class(formClass)) {
+			@ui.FormFor(Save, ui.PostTo("/orders"), failed, ui.Class(formClass)) {
 				@orderFields(Order{})
 				<button class={ button } type="submit">Add order</button>
 			}
@@ -162,7 +162,7 @@ templ newPage(failed ui.Option) {
 templ editPage(o Order, failed ui.Option) {
 	@page.Layout("Edit order #" + strconv.Itoa(o.ID)) {
 		<h1 class="text-2xl font-bold">Edit order #{ strconv.Itoa(o.ID) }</h1>
-		@ui.FormFor(Save, "/orders/"+strconv.Itoa(o.ID), failed, ui.Class(formClass)) {
+		@ui.FormFor(Save, ui.PostTo("/orders/"+strconv.Itoa(o.ID)), failed, ui.Class(formClass)) {
 			@orderFields(o)
 			<p class="flex items-center gap-4">
 				<button class={ button } type="submit">Save</button>

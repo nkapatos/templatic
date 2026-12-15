@@ -79,6 +79,15 @@ func Register(w *live.World) *Feature {
 		}
 	}()
 
+	Save.Handle(w, func(_ *live.Session, in OrderIn) (any, error) {
+		now := time.Now()
+		o, err := st.save(in, now)
+		if err != nil {
+			return nil, err
+		}
+		f.changed([]Order{o}, now)
+		return live.Redirect(View{}.Clean().WithOpen(strconv.Itoa(o.ID)).URL()), nil
+	})
 	edit := func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
 		id := r.PathValue("id")
 		if id == "" {
@@ -99,19 +108,9 @@ func Register(w *live.World) *Feature {
 		}),
 		New:  http.HandlerFunc(form),
 		Edit: http.HandlerFunc(form),
-		// Success redirects (303) to the table with the order open; refused
-		// input renders the form again with 422.
-		Save: Save.Form(w,
-			func(_ *http.Request, _ *live.Session, in OrderIn) (live.Next, error) {
-				now := time.Now()
-				o, err := st.save(in, now)
-				if err != nil {
-					return nil, err
-				}
-				f.changed([]Order{o}, now)
-				return live.Redirect(View{}.Clean().WithOpen(strconv.Itoa(o.ID)).URL()), nil
-			},
-			page.Refused(edit)),
+		// Success moves to the table with the order open; refused input
+		// renders the form again with 422.
+		Save: Save.Form(w, page.Refused(edit)),
 		Client: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			templ.Handler(clientPage(TableProps{Orders: f.all.Snapshot()})).ServeHTTP(rw, r)
 		}),

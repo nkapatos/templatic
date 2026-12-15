@@ -51,6 +51,22 @@ describe("form body", () => {
 	});
 });
 
+test("a form without an action posts to the command endpoint with its action", async () => {
+	tc.markReady();
+	const calls = stubFetch({ status: 204 });
+	const f = form(`<input name="title" value="x">`);
+	f.setAttribute("method", "POST");
+	f.setAttribute("data-tc-form", "note.add");
+	forms.wireForms();
+	f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+	await settle();
+	expect(calls).toHaveLength(1);
+	expect(calls[0].url).toBe("/live/commands");
+	expect(calls[0].init.headers?.["X-TC-Action"]).toBe("note.add");
+	expect(calls[0].init.headers?.["X-TC-Form"]).toBe("1");
+	expect(String(calls[0].init.body)).toContain("title=x");
+});
+
 describe("redirect header", () => {
 	test("a form post answered with X-TC-Redirect resolves with the target", async () => {
 		tc.markReady();

@@ -43,19 +43,21 @@ func Register(w *live.World) *Feature {
 	go f.sample(time.Second)
 	go f.write()
 
+	SetWindow.Handle(w, func(_ *live.Session, in WindowIn) (any, error) {
+		f.window.Set(in.Points)
+		return nil, nil
+	})
+	SetRate.Handle(w, func(_ *live.Session, in RateIn) (any, error) {
+		f.rate.Set(in.PerSecond)
+		return nil, nil
+	})
 	return &Feature{
 		Page: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			chart := ChartProps{Series: f.series.Get(), Window: f.window.Get()}
 			templ.Handler(livePage(chart, LogProps{Rows: f.rows.Snapshot()}, f.rate)).ServeHTTP(rw, r)
 		}),
-		Window: SetWindow.Form(w, func(_ *http.Request, _ *live.Session, in WindowIn) (live.Next, error) {
-			f.window.Set(in.Points)
-			return nil, nil
-		}, nil),
-		Rate: SetRate.Form(w, func(_ *http.Request, _ *live.Session, in RateIn) (live.Next, error) {
-			f.rate.Set(in.PerSecond)
-			return nil, nil
-		}, nil),
+		Window: SetWindow.Form(w, nil),
+		Rate:   SetRate.Form(w, nil),
 	}
 }
 

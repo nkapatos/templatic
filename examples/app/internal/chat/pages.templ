@@ -52,7 +52,7 @@ templ loginPage(failed string) {
 
 // roomPage is a room: its chat and post form, the notice with the admin
 // form, the wave button, the board log and the activity log. postFailed and
-// noticeFailed are ui.Failed after a refused no-JS post or notice, else nil.
+// noticeFailed are ui.Failed after a refused native post or notice, else nil.
 templ roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) {
 	@page.Layout("#" + room) {
 		<div class="flex flex-wrap items-center justify-between gap-3">
@@ -73,7 +73,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 				<h1 class="text-2xl font-bold">#{ room }</h1>
 				@chat.With(templ.Attributes{"class": listClass})
 				<div { ui.Hook("reset-on-ok", Post.Name())... }>
-					@ui.FormFor(Post, roomURL(room)+"/messages", postFailed, ui.Class("mt-4 grid gap-2")) {
+					@ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2")) {
 						@ui.FormError(ui.Class(errText))
 						<label>
 							Message
@@ -90,7 +90,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 					@ui.Cell(notice)
 				</p>
 				if u.Admin {
-					@ui.FormFor(PostNotice, roomURL(room)+"/notice", noticeFailed, ui.Class("mt-2 grid gap-2")) {
+					@ui.FormFor(PostNotice, ui.PostTo(roomURL(room)+"/notice"), noticeFailed, ui.Class("mt-2 grid gap-2")) {
 						<label class="text-sm">
 							New notice
 							<input class={ field } name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
@@ -101,7 +101,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 				} else {
 					<p class="mt-2 text-sm text-slate-500">Only admins can post a notice or delete a message.</p>
 				}
-				@ui.FormFor(Wave, roomURL(room)+"/wave", ui.Class("mt-4")) {
+				@ui.FormFor(Wave, ui.PostTo(roomURL(room)+"/wave"), ui.Class("mt-4")) {
 					<button class={ plainButton } type="submit">Wave</button>
 				}
 				<h2 class="mt-6 text-lg font-semibold">Board</h2>
@@ -114,15 +114,15 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 }
 
 // messageView is one chat line, inside the <li> its collection renders,
-// with a like and a delete form: both work with and without JavaScript.
+// with a like and a delete form, enhanced by the runtime with native fallback.
 templ messageView(m Message) {
 	<time class={ timeClass }>{ m.At.Format("15:04:05") }</time>
 	<strong>{ m.Author }</strong>
 	<span>{ m.Text }</span>
-	@ui.FormFor(Like, messageURL(m)+"/like", ui.Class("ml-auto")) {
+	@ui.FormFor(Like, ui.PostTo(messageURL(m)+"/like"), ui.Class("ml-auto")) {
 		<button class={ actClass } type="submit" aria-label="Like">♥ { strconv.Itoa(m.Likes) }</button>
 	}
-	@ui.FormFor(Delete, messageURL(m)+"/delete") {
+	@ui.FormFor(Delete, ui.PostTo(messageURL(m)+"/delete")) {
 		<button class={ actClass } type="submit" aria-label="Delete">✕</button>
 	}
 }

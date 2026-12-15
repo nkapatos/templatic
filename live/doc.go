@@ -101,20 +101,24 @@
 //
 // The handler's result is sent to the client; nil answers 204, and [At]
 // tells the client that the command moved the session to a new URL.
-// [Command.Swaps] names the session region a command swaps. The untyped form
-// is [World.Command] with a [CommandHandler]; [Handle] adapts a typed
-// function to it.
+// [Command.Swaps] names the session region a command swaps. [Command.HandleRequest]
+// also passes the HTTP request that carried the command or form post. The
+// untyped form is [World.Command] with a [CommandHandler]; [Handle] adapts a
+// typed function to it.
 //
-// [Command.Form] returns an [net/http.Handler] that serves the command at the
-// form's own action URL, with and without JavaScript. It decodes the fields,
-// runs the function and answers [At] or [Redirect] (303 without JavaScript).
-// Without JavaScript every error goes to a callback that usually renders the
-// page again, where ui.Failed shows input errors; [HTTPStatus] gives its
-// status. A repeat of a successful submission with the same submission id
+// [Command.Form] returns an [net/http.Handler] that serves the command at its
+// form action URL with the handler registered through [Command.Handle]. With
+// JavaScript the runtime posts to it and gets the command result; without
+// JavaScript the same form posts natively, success answers [At], [Replace] or
+// [Redirect] with 303 (or returns to the submitting page), and errors go to a
+// callback that usually renders the page again, where ui.Failed shows input
+// errors; [HTTPStatus] gives its status. A runtime form with no action URL
+// posts to the command endpoint with [FormHeader] and [FormActionHeader]
+// instead. A repeat of a successful submission with the same submission id
 // ([World.SubmitID]) is answered with the first outcome and does not run
 // again; the first response is retained for replay up to 1 MiB, and a larger
-// response is answered without its body. A failed submission releases its
-// id, so a retry runs the handler again.
+// response is answered without its body. A failed submission releases its id,
+// so a retry runs the handler again.
 //
 // # Input and validation
 //

@@ -99,7 +99,7 @@ func init() {
 		s.mu.Lock()
 		s.cmdReq = info
 		s.mu.Unlock()
-		return fn(s, jsonArgs(args))
+		return fn(s, r, jsonArgs(args))
 	}
 	livehook.CellValue = func(sa any, topic string) (jsontext.Value, bool) {
 		s := sa.(*Session)

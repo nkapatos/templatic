@@ -28,7 +28,7 @@ const (
 )
 
 // signupPage is the form above the live list of taken names; failed is nil
-// on a plain render and ui.Failed after a refused no-JS POST.
+// on a plain render and ui.Failed after a refused native POST.
 func signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -181,8 +181,8 @@ func signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) tem
 	})
 }
 
-// The body is the fallback: the same command as a plain form, which works
-// without JavaScript. The lit element replaces it with a lit-form form.
+// The server-rendered body is the no-JS fallback for the same command; the
+// lit element replaces it with a lit-form form when JavaScript loads.
 //
 //templatic:island tag=signup-form props=FormProps variant=lit
 func Form(props FormProps, failed ui.Option) templ.Component {
@@ -608,7 +608,7 @@ func Form(props FormProps, failed ui.Option) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = ui.FormFor(SignUp, "/signup", failed, ui.Class(formClass)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = ui.FormFor(SignUp, ui.PostTo("/signup"), failed, ui.Class(formClass)).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
