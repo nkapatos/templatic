@@ -16,6 +16,10 @@ node_modules
 .templatic/
 *.tmp
 
+# Generated Go in the repository's examples (generated before building)
+/examples/**/*_templ.go
+/examples/**/*_tc.go
+
 # Local binaries
 /bin/
 /templatic

@@ -46,14 +46,19 @@ commit first, then run it. CI runs the same `mise run check`.
   Fix a wrong comment when you see it, and delete a stale one rather than
   correcting it.
 - **Examples are apps, not library code.** Each example is its own app with its
-  own `mise.toml` and `check` task (typecheck plus `go vet`); the library never
-  imports them, and they carry no Go unit tests.
+  own `package.json` scripts and `check` script (typecheck plus `go vet`); the
+  library never imports them, and they carry no Go unit tests.
+- **Tooling split:** `mise.toml` is for this repository's contributors and CI
+  only. Consumer scaffolding and examples use `go tool templatic` and app-owned
+  `package.json` scripts; do not assume consumers have mise.
 - **Imports:** standard library in one group, then other modules.
 - **TypeScript runtime API:** an intended change to `internal/clientruntime`'s
   exports updates the report with `npm run api:update` and commits it with
   the change.
-- **Generated files:** the test fixtures' `*_templ.go`, `*_tc.go` and
-  `.templatic/` are generated during tests and never committed.
+- **Generated files:** in this repository, `*_templ.go`, `*_tc.go` and
+  `.templatic/` are never committed: test fixtures generate them during tests
+  and examples generate them before building. Apps still choose whether to
+  commit the generated Go beside their `.templ` files (design.md rule 5).
 
 ## Agent skills
 

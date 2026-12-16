@@ -25,7 +25,7 @@ go run .
 
 Open <http://localhost:8080> — the starter app is a counter. Open it in two browser windows, add to the count in one, and watch the other update.
 
-While you work, `npm run dev` (or `mise run dev`) rebuilds when you save, restarts the server when Go code changes, and reloads open pages.
+While you work, `npm run dev` rebuilds when you save, restarts the server when Go code changes, and reloads open pages.
 
 ## Where to go next
 

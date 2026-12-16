@@ -5,13 +5,13 @@ A [templatic](https://github.com/nkapatos/templatic) app.
 ```sh
 go mod tidy
 npm install
-go tool templatic generate   # or: mise run generate
-go run .                     # http://localhost:8080
+npm run generate
+go run .            # http://localhost:8080
 ```
 
-Develop with `mise run dev` (or `npm run dev`): it rebuilds on change,
-restarts the server on `.go` changes and reloads open pages.
-`mise run check` typechecks the client and vets the server.
+Develop with `npm run dev`: it rebuilds on change, restarts the server on
+`.go` changes and reloads open pages. `npm run check` typechecks the client
+and vets the server.
 
 Go glue (`*_templ.go`, `*_tc.go`) is generated beside each `.templ` file and
 committed. The client runtime and TypeScript live in `.templatic/`

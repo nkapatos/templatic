@@ -91,12 +91,14 @@ func SessionCellAttr(topic, attr string, initial any) templ.Attributes {
 	return cellAttrs(topic, attr, initial)
 }
 
-// Bind renders the marker of a declared session cell painted with v.
+// Bind renders the marker of a declared session cell, painted with v on each
+// server render.
 func Bind[T any](cell *live.SessionCellDecl[T], v T) templ.Component {
 	return SessionCell(cell.Topic(), v)
 }
 
-// BindAttr binds a declared session cell to an attribute, painted with v.
+// BindAttr binds a declared session cell to an attribute, painted with v on
+// each server render.
 func BindAttr[T any](cell *live.SessionCellDecl[T], attr string, v T) templ.Attributes {
 	return SessionCellAttr(cell.Topic(), attr, v)
 }

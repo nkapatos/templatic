@@ -35,7 +35,7 @@ jobs:
           for d in examples/*/; do
             [ -f "$d/go.mod" ] || continue
             echo "::group::$d"
-            (cd "$d" && go build ./...)
+            (cd "$d" && npm ci --no-audit --no-fund && npm run generate && go build ./...)
             echo "::endgroup::"
           done
 

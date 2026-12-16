@@ -6,7 +6,8 @@
 		"css": "tailwindcss -i tailwind.css -o client/tailwind.out.css",
 		"generate": "npm run css && go tool templatic generate",
 		"dev": "npm run css && concurrently -k -n css,app \"npm run css -- --watch=always\" \"TC_MODE=dev go tool templatic dev -exec 'go run ./cmd/${ROUTER:-stdlib}'\"",
-		"check-ts": "go tool templatic check-ts"
+		"check-ts": "go tool templatic check-ts",
+		"check": "go tool templatic check-ts && go vet ./..."
 	},
 	"dependencies": {
 		"@tanstack/lit-form": "1.25.6",
