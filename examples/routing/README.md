@@ -1,23 +1,32 @@
 # routing
 
-An experimental, minimal example of one-way body-swap navigation.
+An experimental, minimal reference for one-way body-swap navigation.
 
 Every page is a normal server-rendered templ page served from the same handler
 path a full navigation uses. There are no fragment routes or special page
-handlers. Two small deferred modules in the persistent head own the feature:
+handlers. The persistent head is the document shell: it holds templatic's
+`Head`/`Boot` config and live runtime, plus two deferred experiment modules:
 
 - `runtime.ts` resolves page descriptors through the generated manifest, imports
   generated page-module entries, and runs their lifecycle hooks.
 - `nav.ts` intercepts plain same-origin link clicks, fetches the same URL,
-  replaces the body with `innerHTML`, updates history, and sends a small
-  `/_nav/settled` notification after page initialization.
+  replaces the body with `innerHTML`, updates history, scans the new DOM, and
+  sends a small `/_nav/settled` notification after page initialization.
 
-The layout does not use `Boot` or load the live runtime. Page modules are
-authored in `client/pages/*.ts` and export `init`/optional `destroy` hooks. The
-example's build plugin (`internal/pagegen`) wraps each one into a generated
-entry (`pages/<name>`) that registers its hooks with the shared registry
-(`client/modules/registry.ts`), so the runtime and page entries share one chunk
-and one registry instance without a window global.
+The example has a real `live.World` and SSE connection. Home shows the
+`routing.home` cell and About shows `routing.about`; both tick on the server once
+a second. After a swap, `nav` calls `teardown(oldBody)` before replacing the DOM
+and `scan(newBody)` afterward, which mounts hooks/islands/modules and subscribes
+the session to the new page's live topics. The runtime's `tc:popstate` event
+lets the swap claim plain history entries while replay-pair entries stay with the
+runtime.
+
+Page modules are authored in `client/pages/*.ts` and export
+`init`/optional `destroy` hooks. The example's build plugin
+(`internal/pagegen`) wraps each one into a generated entry (`pages/<name>`) that
+registers its hooks with the shared registry (`client/shared/registry.ts`), so
+the runtime and page entries share one chunk and one registry instance without
+a window global.
 
 A page declares its modules with the server component `PageModules(...)`, which
 emits a non-executable `application/tc-page` JSON descriptor in the body. Full

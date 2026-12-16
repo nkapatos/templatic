@@ -20,6 +20,11 @@ async function phase(p: Parameters<typeof tcPhase>[0], fn: () => void | Promise<
 	}
 }
 
+function domReady(): Promise<void> {
+	if (document.readyState !== "loading") return Promise.resolve();
+	return new Promise((resolve) => document.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
+}
+
 async function boot(): Promise<void> {
 	// Config is the one hard phase: without it nothing has endpoints.
 	try {
@@ -48,6 +53,8 @@ async function boot(): Promise<void> {
 		registerEntries(manifest, manifestURL.href);
 	});
 
+	// A boot script in the head may execute while the body is still parsing; wait for the DOM before any scan or connect.
+	await domReady();
 	// app runs before the island and hook scans so its hooks exist at first paint.
 	await phase("app", () => loadEntry("app"));
 	await phase("modules", () => {

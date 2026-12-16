@@ -1,11 +1,16 @@
 package components
 
-import "github.com/nkapatos/templatic"
+import (
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+)
 
 // Home is the index page.
-templ Home(m *templatic.Manifest, path string) {
+templ Home(m *templatic.Manifest, path string, cell *live.Cell[int]) {
 	@Layout(m, path, "Home") {
 		<h1>Server-rendered pages, swapped in place</h1>
+		<p>Live home ticks: <strong>@ui.Cell(cell)</strong></p>
 		<p>
 			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
 			a click fetches the same URL, replaces the body, and updates history.
@@ -17,9 +22,10 @@ templ Home(m *templatic.Manifest, path string) {
 }
 
 // About renders its page-specific module script in the body.
-templ About(m *templatic.Manifest, path string) {
+templ About(m *templatic.Manifest, path string, cell *live.Cell[int]) {
 	@Layout(m, path, "About") {
 		<h1>About</h1>
+		<p>Live about ticks: <strong>@ui.Cell(cell)</strong></p>
 		<p>
 			This page declares its generated page module with a server component. The head
 			runtime resolves it through the manifest, imports the generated entry, and calls

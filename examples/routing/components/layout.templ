@@ -36,6 +36,10 @@ templ Layout(m *templatic.Manifest, path, title string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } · routing</title>
 			<link rel="stylesheet" href="/static/style.css"/>
+			// The persistent live runtime and its config live in the head shell,
+			// outside the swapped body.
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			@templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/_templatic"})
 			// Both head modules are deferred by default: the runtime wires the
 			// generated page-module lifecycle, and the small swap module handles
 			// movement with a plain innerHTML body replacement.

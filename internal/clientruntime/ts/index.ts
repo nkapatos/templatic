@@ -1,7 +1,9 @@
 import { send as rawSend } from "./commands";
-import { scanHooks } from "./hooks";
+import { destroyUnder, scanHooks } from "./hooks";
 import { scan as scanIslands } from "./islands";
-import { tcState, type TcState } from "./tc";
+import { scanModules } from "./modules";
+import { pageToken, tcState, type TcState } from "./tc";
+import { subscribeUsed } from "./uses";
 
 export { cell, on, onReady, onSessionEnd } from "./tc";
 export type { Cell, LiveEvent, LiveRecord, TcEvents, TcState, Unsubscribe } from "./tc";
@@ -28,8 +30,14 @@ export function state(): TcState {
 	return tcState();
 }
 
-/** Scan mounts islands and hooks under root. */
+/** Scan mounts hooks, islands and modules under root and updates live subscriptions. */
 export function scan(root: ParentNode): Promise<void> {
 	scanHooks(root);
-	return scanIslands(root);
+	if (pageToken()) subscribeUsed(root);
+	return Promise.all([scanIslands(root), scanModules(root)]).then(() => undefined);
+}
+
+/** Teardown destroys the hooks mounted under root before its DOM is replaced. */
+export function teardown(root: ParentNode): void {
+	destroyUnder(root);
 }

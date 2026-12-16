@@ -1,7 +1,9 @@
 // The smallest one-way swap loop:
 //   click -> fetch the same URL -> swap <body> -> update history -> settle.
-// This module no longer imports a morph library or knows about page modules:
-// the head runtime owns page lifecycle, and the body is replaced fresh.
+// The runtime handles hooks/islands/live scans; the head page runtime handles
+// generated page-module descriptors; this module owns movement only.
+
+import { scan, teardown } from "templatic";
 
 const NAV_OFF = "data-tc-nav";
 const BUSY = "data-tc-nav-busy";
@@ -91,9 +93,10 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 			return;
 		}
 
-		// Let the old page modules release page-owned resources before their DOM
-		// disappears. Then replace the body wholesale: fresh DOM, fresh nodes.
+		// Let the old page modules and runtime hooks release resources before
+		// their DOM disappears, then replace the body wholesale: fresh DOM, fresh nodes.
 		document.dispatchEvent(new CustomEvent("tc:before"));
+		teardown(document.body);
 		document.title = doc.title;
 		if (doc.documentElement.lang) document.documentElement.lang = doc.documentElement.lang;
 		document.body.innerHTML = doc.body.innerHTML;
@@ -103,6 +106,7 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 			fallback(url, mode);
 			return;
 		}
+		await scan(document.body);
 		if (id !== serial) return;
 
 		if (mode === "push" && location.href !== url.href) {
@@ -150,7 +154,12 @@ function onClick(ev: MouseEvent): void {
 	void swap(url, "push");
 }
 
-function onPopState(): void {
+function onPopState(ev: Event): void {
+	const claim = ev as CustomEvent<PopStateEvent>;
+	const state = claim.detail?.state as { tc?: unknown } | null;
+	// Replay-pair entries belong to the runtime's history handler.
+	if (state && typeof state === "object" && "tc" in state) return;
+	claim.preventDefault();
 	const url = new URL(location.href);
 	if (url.pathname + url.search + url.hash === lastPath) return;
 	void swap(url, "pop");
@@ -159,5 +168,7 @@ function onPopState(): void {
 if (!(window as unknown as Record<string, unknown>).__tcSwapWired) {
 	(window as unknown as Record<string, unknown>).__tcSwapWired = true;
 	document.addEventListener("click", onClick);
-	window.addEventListener("popstate", onPopState);
+	// The runtime dispatches tc:popstate before its default reload/replay path;
+	// claiming it lets the swap handle plain navigation entries.
+	window.addEventListener("tc:popstate", onPopState);
 }

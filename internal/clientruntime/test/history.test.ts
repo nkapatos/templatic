@@ -129,6 +129,20 @@ describe("pop", () => {
 	});
 });
 
+test("a page-swap integrator can claim a plain popstate entry", async () => {
+	const calls = pushed({ status: 200, body: { url: "/daily/2026-01-05" } });
+	const claim = (ev: Event) => ev.preventDefault();
+	window.addEventListener("tc:popstate", claim);
+	try {
+		history.back();
+		await settle();
+		expect(reload).not.toHaveBeenCalled();
+		expect(calls).toHaveLength(0);
+	} finally {
+		window.removeEventListener("tc:popstate", claim);
+	}
+});
+
 test("recordNav is the single observability channel", () => {
 	commands.recordNav("replay", "/x");
 	expect(commands.lastNavRecord().decision).toBe("replay");

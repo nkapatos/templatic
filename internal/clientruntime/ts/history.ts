@@ -6,6 +6,10 @@ export function wire(): void {
 	if (historyWired) return;
 	historyWired = true;
 	window.addEventListener("popstate", (ev) => {
+		// A page-swap integrator may claim entries it owns; runtime replay pairs and unclaimed entries keep the default path.
+		if (!window.dispatchEvent(new CustomEvent("tc:popstate", { detail: ev, cancelable: true }))) {
+			return;
+		}
 		const serial = ++popSerial;
 		const pair = pairOf(ev.state);
 		if (!pair) {

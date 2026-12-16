@@ -1,10 +1,10 @@
 // Command routing is a minimal example of one-way body-swap navigation.
 //
 // Every page is a normal server-rendered templ page served from the same
-// handler path a full navigation uses. The client modules in the head swap
-// the body on an opted-in link click, run generated page-module hooks, update
-// history, and send a small settled command back to the server. There are no
-// fragment routes or special page handlers.
+// handler path a full navigation uses. The persistent head holds templatic's
+// Boot/live runtime plus the page lifecycle and swap modules; the body is
+// replaced on opted-in link clicks and the live connection stays open. There
+// are no fragment routes or special page handlers.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/live"
 
 	"examples/routing/components"
 )
@@ -31,22 +32,26 @@ func main() {
 		addr = v
 	}
 
-	mode := os.Getenv("TC_MODE")
-	manifests, err := templatic.ManifestFor(mode, distDir)
+	var opts []live.Option
+	if key := os.Getenv("TC_KEY"); key != "" {
+		opts = append(opts, live.WithKey([]byte(key)))
+	}
+	w := live.NewWorld(opts...)
+	homeCell := live.NewCell(w, "routing.home", 0)
+	aboutCell := live.NewCell(w, "routing.about", 0)
+	go func() {
+		for range time.Tick(time.Second) {
+			homeCell.Update(func(v int) int { return v + 1 })
+			aboutCell.Update(func(v int) int { return v + 1 })
+		}
+	}()
+
+	manifests, err := templatic.ManifestFor(os.Getenv("TC_MODE"), distDir)
 	if err != nil {
 		log.Fatalf("routing: %v (run `go tool templatic generate` first)", err)
 	}
+	manifests.Notify(w)
 	defer manifests.Close()
-	// Re-read the manifest per request in dev so a client rebuild is picked
-	// up without restarting the example server.
-	current := func() *templatic.Manifest {
-		if mode == "dev" {
-			if m, err := templatic.LoadManifest(distDir); err == nil {
-				return m
-			}
-		}
-		return manifests.Current()
-	}
 
 	render := func(rw http.ResponseWriter, r *http.Request, c templ.Component) {
 		rw.Header().Set("Cache-Control", "no-cache")
@@ -55,13 +60,13 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.Home(current(), r.URL.Path))
+		render(rw, r, components.Home(manifests.Current(), r.URL.Path, homeCell))
 	})
 	mux.HandleFunc("GET /about", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.About(current(), r.URL.Path))
+		render(rw, r, components.About(manifests.Current(), r.URL.Path, aboutCell))
 	})
 	mux.HandleFunc("GET /items/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.Item(current(), r.URL.Path, r.PathValue("id")))
+		render(rw, r, components.Item(manifests.Current(), r.URL.Path, r.PathValue("id")))
 	})
 
 	// The post-swap notification. It is session metadata, not routing
@@ -88,13 +93,14 @@ func main() {
 		rw.WriteHeader(http.StatusNoContent)
 	})
 
+	w.Mount(mux, "/live")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("public"))))
 	mux.Handle("GET /_templatic/", http.StripPrefix("/_templatic/", templatic.Assets(distDir)))
 
 	log.Printf("routing: listening on %s", addr)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           templatic.App(w, manifests, mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}

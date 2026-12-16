@@ -196,6 +196,9 @@ export interface TcState {
 }
 
 // @public
+export function teardown(root: ParentNode): void;
+
+// @public
 export type Unsubscribe = () => void;
 
 // (No @packageDocumentation comment for this package)
