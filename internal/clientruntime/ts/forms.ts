@@ -18,6 +18,8 @@ interface FailElement {
 	getAttribute(name: string): string | null;
 	setAttribute(name: string, value: string): void;
 	removeAttribute(name: string): void;
+	focus?(options?: FocusOptions): void;
+	scrollIntoView?(options?: ScrollIntoViewOptions): void;
 }
 
 /** FailForm is the form surface failure handling touches. */
@@ -41,6 +43,20 @@ function attrValue(name: string): string {
 
 function each(list: ArrayLike<FailElement>, fn: (el: FailElement) => void): void {
 	for (let i = 0; i < list.length; i++) fn(list[i]);
+}
+
+function focusError(form: FailForm): void {
+	const field = form.querySelectorAll('[aria-invalid="true"]')[0];
+	if (field) {
+		field.focus?.();
+		field.scrollIntoView?.({ block: "nearest" });
+		return;
+	}
+	const slot = form.querySelectorAll("[data-tc-form-error]")[0];
+	if (!slot || (slot.textContent ?? "").trim() === "") return;
+	if (slot.getAttribute("tabindex") === null) slot.setAttribute("tabindex", "-1");
+	slot.focus?.();
+	slot.scrollIntoView?.({ block: "nearest" });
 }
 
 /** clearFormErrors clears the marks and slot messages of a previous failed submit. */
@@ -83,6 +99,7 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
 			el.textContent = err.formError;
 		});
+		if (marked) focusError(form);
 		return marked ? "marked" : "ignored";
 	}
 	const formSlots = form.querySelectorAll("[data-tc-form-error]").length;
@@ -92,6 +109,7 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
 			el.textContent = err.formError;
 		});
+		focusError(form);
 		return "marked";
 	}
 	const status = err instanceof CommandError ? err.status : 0;
@@ -103,7 +121,11 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 			each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
 				el.textContent = message;
 			});
-			return formSlots > 0 ? "marked" : "ignored";
+			if (formSlots > 0) {
+				focusError(form);
+				return "marked";
+			}
+			return "ignored";
 		}
 		return "ignored";
 	}

@@ -95,6 +95,10 @@ export function lastNavRecord(): NavRecord {
 	return { ...lastNav };
 }
 
+function emitError(action: string, err: CommandError): void {
+	emit("command", { action, phase: "error", status: err.status, formError: err.formError, fields: err.fields });
+}
+
 /** SendOptions tunes a dispatch for the runtime's internal replays. */
 export interface SendOptions {
 	/** navHandled makes send resolve with the whole envelope; the caller applies the url. */
@@ -153,14 +157,15 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 			}).then(async (res) => {
 				if (res.status === 409) {
 					// unknown session: reload re-renders and reconnects; the promise still rejects
-					emit("command", { action, phase: "error", status: 409 });
+					const err = new CommandError(action, 409);
+					emitError(action, err);
 					if (!opts?.noReload) location.reload();
-					reject(new CommandError(action, 409));
+					reject(err);
 					return;
 				}
 				if (!res.ok) {
 					const err = await failure(action, res);
-					emit("command", { action, phase: "error", status: res.status });
+					emitError(action, err);
 					reject(err);
 					return;
 				}
@@ -183,8 +188,9 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 				}
 				resolve(opts?.navHandled ? envelope : (envelope.result ?? null));
 			}, () => {
-				emit("command", { action, phase: "error", status: 0 });
-				reject(new CommandError(action, 0));
+				const err = new CommandError(action, 0);
+				emitError(action, err);
+				reject(err);
 			});
 		};
 
@@ -207,13 +213,14 @@ export function postForm(action: string, url: string, body: FormData | string, o
 			emit("command", { action, phase: "sent" });
 			void fetch(url, { method: "POST", headers, body, redirect: "manual" }).then(async (res) => {
 				if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
-					emit("command", { action, phase: "error", status: 0 });
-					reject(new CommandError(action, 0));
+					const err = new CommandError(action, 0);
+					emitError(action, err);
+					reject(err);
 					return;
 				}
 				if (!res.ok) {
 					const err = await failure(action, res);
-					emit("command", { action, phase: "error", status: res.status });
+					emitError(action, err);
 					reject(err);
 					return;
 				}
@@ -235,8 +242,9 @@ export function postForm(action: string, url: string, body: FormData | string, o
 					resolve({});
 				}
 			}, () => {
-				emit("command", { action, phase: "error", status: 0 });
-				reject(new CommandError(action, 0));
+				const err = new CommandError(action, 0);
+				emitError(action, err);
+				reject(err);
 			});
 		};
 		whenReady(fire, () => reject(new CommandError(action, 0)));

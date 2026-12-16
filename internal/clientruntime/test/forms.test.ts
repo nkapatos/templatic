@@ -129,6 +129,8 @@ describe("failure handling", () => {
 			<input name="n"><input name="body"><span data-tc-form-error></span>`);
 		const submit = submitSpy(f);
 		const title = control(f, '[name="title"]');
+		const scroll = vi.fn();
+		title.scrollIntoView = scroll;
 		const n = control(f, '[name="n"]');
 		const slot = control(f, '[data-tc-field-error="title"]');
 		const err = new commands.CommandError("note.capture", 400, { fields: { title: "a title is required", n: "must be a whole number" }, formError: "" });
@@ -141,6 +143,8 @@ describe("failure handling", () => {
 		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
 		expect(f.getAttribute("data-tc-error")).toBe("a title is required");
 		expect(submit).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(title);
+		expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
 		forms.clearFormErrors(f);
 		expect(title.hasAttribute("aria-invalid") || n.hasAttribute("aria-invalid") || f.hasAttribute("data-tc-error")).toBe(false);
 		expect(title.getAttribute("aria-describedby")).toBe("hint");
@@ -150,9 +154,12 @@ describe("failure handling", () => {
 	test("form 400 with an error naming no field fills the form slot", () => {
 		const f = form(`<span data-tc-form-error>rendered by the server</span>`);
 		forms.formFailure(f, new commands.CommandError("x", 400, { formError: "nothing to add" }));
-		expect(control(f, "[data-tc-form-error]").textContent).toBe("nothing to add");
+		const slot = control(f, "[data-tc-form-error]");
+		expect(slot.textContent).toBe("nothing to add");
+		expect(slot.getAttribute("tabindex")).toBe("-1");
+		expect(document.activeElement).toBe(slot);
 		forms.clearFormErrors(f);
-		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
+		expect(slot.textContent).toBe("");
 	});
 
 	test("a 4xx the runtime cannot read falls back to the native POST when the form has an action", () => {
@@ -228,6 +235,27 @@ describe("failure handling", () => {
 		expect(submit).not.toHaveBeenCalled();
 		expect(control(f, "input").getAttribute("value")).toBe("x");
 	});
+});
+
+test("command error events carry the parsed refusal on both transports", async () => {
+	tc.markReady();
+	stubFetch({ status: 400, body: { error: { message: "bad form", fields: { title: "required" } } } });
+	const events: Array<Record<string, unknown>> = [];
+	tc.on("command", (e) => {
+		if (e.phase === "error") events.push(e as unknown as Record<string, unknown>);
+	});
+	await commands.send("note.add").catch(() => {});
+	await commands.postForm("note.add", "/live/commands", "title=").catch(() => {});
+	expect(events).toHaveLength(2);
+	for (const e of events) {
+		expect(e).toMatchObject({
+			action: "note.add",
+			phase: "error",
+			status: 400,
+			formError: "bad form",
+			fields: { title: "required" },
+		});
+	}
 });
 
 test("command errors carry status, fields and message", () => {
