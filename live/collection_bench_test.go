@@ -176,9 +176,7 @@ func TestCollectionSessionsLeaveNoTrace(t *testing.T) {
 		w.mu.RLock()
 		sessions := len(w.sessions)
 		w.mu.RUnlock()
-		c.mu.Lock()
-		subs := len(c.subs)
-		c.mu.Unlock()
+		subs := w.subscriberCount("log")
 		if sessions != 0 || subs != 0 {
 			t.Fatalf("after expiry: %d sessions, %d subscribers left", sessions, subs)
 		}

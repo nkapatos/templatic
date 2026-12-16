@@ -56,8 +56,7 @@ type Session struct {
 
 	cellMu sync.Mutex
 	cells  map[string]cellView
-	subs   map[string]subscribable // collections the page shows; guarded by cellMu
-	values map[string]any          // SessionValue: server-only, never enumerated
+	values map[string]any // SessionValue: server-only, never enumerated
 
 	usedMu sync.Mutex
 	used   map[string]struct{}
@@ -394,15 +393,9 @@ func (s *Session) finishRetire(conn *connState, reason string) {
 	if conn != nil {
 		conn.cancel()
 	}
-	s.cellMu.Lock()
-	subs := s.subs
-	s.subs = nil
-	s.cellMu.Unlock()
-	for _, c := range subs {
-		c.unsubscribe(s)
-	}
 	w := s.world
 	w.mu.Lock()
+	w.removeSessionSubscriptionsLocked(s)
 	if w.sessions[s.sid] == s {
 		delete(w.sessions, s.sid)
 		w.recordEndedLocked(s, reason)
@@ -484,7 +477,7 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 	initial := s.usedOnly(append(s.world.snapshot(), s.snapshot()...))
 	initial = append(initial, prelude...)
 	for i, ev := range initial {
-		if !sent.newer(ev) {
+		if !s.wants(ev) || !sent.newer(ev) {
 			continue
 		}
 		if err := frame(ev.kind, ev.topic, ev.body); err != nil {
@@ -546,7 +539,7 @@ func (s *Session) loop(ctx context.Context, c *connState, prelude []event, w io.
 			}
 			batch := out.events()
 			for i, fev := range batch {
-				if !sent.newer(fev) {
+				if !s.wants(fev) || !sent.newer(fev) {
 					continue
 				}
 				if err := frame(fev.kind, fev.topic, fev.body); err != nil {
@@ -621,6 +614,20 @@ func (s *Session) uses(topic string) bool {
 	return ok
 }
 
+// wants reports whether ev is for a topic s still uses or subscribes to.
+func (s *Session) wants(ev event) bool {
+	switch ev.kind {
+	case KindOps, KindReset:
+		s.world.mu.RLock()
+		_, ok := s.world.sessionSubs[s][ev.topic]
+		s.world.mu.RUnlock()
+		return ok
+	case KindCell, KindSwap:
+		return s.uses(ev.topic)
+	}
+	return true
+}
+
 // usedOnly returns the cell events of evs whose topic the page uses.
 func (s *Session) usedOnly(evs []event) []event {
 	out := evs[:0]
@@ -630,6 +637,26 @@ func (s *Session) usedOnly(evs []event) []event {
 		}
 	}
 	return out
+}
+
+// replaceUsed sets the page's used cell and region topics to those in held, dropping topics removed while detached.
+func (s *Session) replaceUsed(held map[string]int64) {
+	if s.useAll {
+		return
+	}
+	used := map[string]struct{}{}
+	for topic := range held {
+		s.world.mu.RLock()
+		_, isCollection := s.world.collections[topic]
+		s.world.mu.RUnlock()
+		if isCollection || checkTopic(topic) != nil || len(used) >= maxUsedTopics {
+			continue
+		}
+		used[topic] = struct{}{}
+	}
+	s.usedMu.Lock()
+	s.used = used
+	s.usedMu.Unlock()
 }
 
 // useTopics records the topics in held that are not collections as used by the page and returns the newly used ones.
@@ -682,6 +709,36 @@ func (s *Session) subscribe(held map[string]int64) error {
 	return s.subscribeCollections(held)
 }
 
+// retainCollections drops s's collection subscriptions that are not in held, for a page that reconnected with its
+// current markup.
+func (s *Session) retainCollections(held map[string]int64) {
+	s.world.mu.Lock()
+	for topic := range s.world.sessionSubs[s] {
+		if _, ok := held[topic]; !ok {
+			s.world.removeSubscriptionLocked(s, topic)
+		}
+	}
+	s.world.mu.Unlock()
+}
+
+// unsubscribeTopics stops s using the cell and region topics and drops its subscriptions to collections in topics.
+func (s *Session) unsubscribeTopics(topics []string) {
+	for _, topic := range topics {
+		if checkTopic(topic) != nil {
+			continue
+		}
+		s.usedMu.Lock()
+		delete(s.used, topic)
+		s.usedMu.Unlock()
+		s.world.mu.Lock()
+		s.world.removeSubscriptionLocked(s, topic)
+		s.world.mu.Unlock()
+		s.mu.Lock()
+		delete(s.cache, topic)
+		s.mu.Unlock()
+	}
+}
+
 // subscribeCollections makes s receive the ops of each collection in held, with what the page lacks first;
 // other topics are ignored.
 func (s *Session) subscribeCollections(held map[string]int64) error {
@@ -693,12 +750,6 @@ func (s *Session) subscribeCollections(held map[string]int64) error {
 		if !ok {
 			continue
 		}
-		s.cellMu.Lock()
-		if s.subs == nil {
-			s.subs = map[string]subscribable{}
-		}
-		s.subs[topic] = c
-		s.cellMu.Unlock()
 		if err := c.subscribe(s, ver); err != nil && first == nil {
 			first = err
 		}

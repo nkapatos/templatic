@@ -20,6 +20,8 @@ type World struct {
 	cells        map[string]cellView
 	regions      map[string]*Region
 	collections  map[string]subscribable
+	subscribers  map[string]map[*Session]struct{} // collection topic → sessions; guarded by mu
+	sessionSubs  map[*Session]map[string]struct{} // session → collection topics; guarded by mu
 	commands     map[string]commandFunc
 	sessions     map[string]*Session
 	onConnect    []func(*Session)
@@ -112,6 +114,8 @@ func NewWorld(opts ...Option) *World {
 		cells:        map[string]cellView{},
 		regions:      map[string]*Region{},
 		collections:  map[string]subscribable{},
+		subscribers:  map[string]map[*Session]struct{}{},
+		sessionSubs:  map[*Session]map[string]struct{}{},
 		commands:     map[string]commandFunc{},
 		sessions:     map[string]*Session{},
 		ended:        map[string]tombstone{},
@@ -231,6 +235,99 @@ func (w *World) OnDisconnect(fn func(*Session)) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.onDisconnect = append(w.onDisconnect, fn)
+}
+
+// addSubscription records s as a subscriber of the registered collection c under topic; it reports whether it did.
+func (w *World) addSubscription(s *Session, topic string, c subscribable) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.collections[topic] != c {
+		return false
+	}
+	s.mu.Lock()
+	retired := s.retired
+	s.mu.Unlock()
+	if retired {
+		return false
+	}
+	if w.subscribers[topic] == nil {
+		w.subscribers[topic] = map[*Session]struct{}{}
+	}
+	w.subscribers[topic][s] = struct{}{}
+	if w.sessionSubs[s] == nil {
+		w.sessionSubs[s] = map[string]struct{}{}
+	}
+	w.sessionSubs[s][topic] = struct{}{}
+	return true
+}
+
+// removeSubscriptionLocked removes s's subscription to topic; w.mu must be held.
+func (w *World) removeSubscriptionLocked(s *Session, topic string) {
+	if m := w.sessionSubs[s]; m != nil {
+		delete(m, topic)
+		if len(m) == 0 {
+			delete(w.sessionSubs, s)
+		}
+	}
+	if m := w.subscribers[topic]; m != nil {
+		delete(m, s)
+		if len(m) == 0 {
+			delete(w.subscribers, topic)
+		}
+	}
+}
+
+// subscribersFor returns a snapshot of the sessions subscribed to a collection topic.
+func (w *World) subscribersFor(topic string) []*Session {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	m := w.subscribers[topic]
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]*Session, 0, len(m))
+	for s := range m {
+		out = append(out, s)
+	}
+	return out
+}
+
+func (w *World) subscriberCount(topic string) int {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return len(w.subscribers[topic])
+}
+
+// forgetCollection removes c from the world and drops every subscription to its topic when it is still current.
+func (w *World) forgetCollection(topic string, c subscribable) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.collections[topic] != c {
+		return
+	}
+	delete(w.collections, topic)
+	for s := range w.subscribers[topic] {
+		if m := w.sessionSubs[s]; m != nil {
+			delete(m, topic)
+			if len(m) == 0 {
+				delete(w.sessionSubs, s)
+			}
+		}
+	}
+	delete(w.subscribers, topic)
+}
+
+func (w *World) removeSessionSubscriptionsLocked(s *Session) {
+	topics := w.sessionSubs[s]
+	for topic := range topics {
+		if m := w.subscribers[topic]; m != nil {
+			delete(m, s)
+			if len(m) == 0 {
+				delete(w.subscribers, topic)
+			}
+		}
+	}
+	delete(w.sessionSubs, s)
 }
 
 func (w *World) publish(ev event) {

@@ -35,7 +35,8 @@
 // sessions whose page uses the cell, and a new stream starts with the world
 // cells its page uses. A page uses a cell when its markup shows it, an island
 // binds it or its script reads it. A page lists what it uses when its stream
-// connects, and markup that arrives later adds its own. That suits small
+// connects, markup that arrives later adds its own, and the page unsubscribes
+// topics its markup no longer shows. That suits small
 // values, such as a count, a status or a short list. A dataset that changes
 // item by item belongs in a [Collection], whose changes cost the changed items
 // and reach only the pages that show it.

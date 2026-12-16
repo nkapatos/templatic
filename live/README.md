@@ -18,11 +18,11 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/live
 
 | File | Holds |
 | --- | --- |
-| `world.go` | `World`, `NewWorld`, world options, `Mount`, `SSE`, `Commands`, topic checks, lifecycle callbacks |
+| `world.go` | `World`, `NewWorld`, world options, `Mount`, `SSE`, `Commands`, topic checks, subscription registry, lifecycle callbacks |
 | `cell.go` | `Cell`, `NewCell`, deprecated `SessionCell` |
 | `family.go` | `CellFamily`, a keyed set of cells |
 | `region.go` | `Region`, `World.Swap` |
-| `collection.go` | `Collection`, `CollectionFamily`, the op history ring, subscriptions |
+| `collection.go` | `Collection`, `CollectionFamily`, the op history ring |
 | `value.go` | `Value`, `SessionValue` (server-only session values) |
 | `declare.go` | `Command`, `HandleRequest`, `DecodeForm`, `Command.Form`, form headers, session cell, value and region declarations |
 | `commands.go` | `CommandHandler` and the POST handler that dispatches commands |

@@ -395,3 +395,66 @@ describe("failure containment", () => {
 		expect(state.lastErrors.live).toBe("recorded failure");
 	});
 });
+
+describe("subscription pruning", () => {
+	test("a morph unsubscribes cell, region and collection topics it removes", async () => {
+		document.body.innerHTML = configScript() + FIXTURE;
+		const sub = await import("../ts/subscribe");
+		expect(sub.heldParam()).toContain("drops.list");
+		tc.markReady();
+		const calls = stubFetch({ status: 204 });
+		await frame(
+			{ kind: "swap", topic: "ws", html: `<p>fresh</p>` },
+			{ kind: "swap", topic: "drops", html: `<p>no collection</p>` },
+		);
+		await vi.runAllTimersAsync();
+		const posted = calls.map((c) => c.json()).filter((j) => j.unsubscribe);
+		expect(posted).toHaveLength(1);
+		expect(new Set(posted[0]!.unsubscribe)).toEqual(new Set(["ws.welcome", "metrics", "drops.list"]));
+	});
+
+	test("removing a collection item unsubscribes a cell only that item used", async () => {
+		document.body.innerHTML =
+			configScript() +
+			`<div data-tc-collection="items" data-tc-ver="1">` +
+			`<div data-tc-item="a"><span data-tc-cell="item.a">A</span></div>` +
+			`<div data-tc-item="b"><span data-tc-cell="item.b">B</span></div>` +
+			`</div>`;
+		const sub = await import("../ts/subscribe");
+		sub.heldParam();
+		tc.markReady();
+		const calls = stubFetch({ status: 204 });
+		await frame({
+			kind: "ops",
+			topic: "items",
+			ver: 2,
+			ops: [{ op: "d", k: "a" }],
+		});
+		await vi.runAllTimersAsync();
+		expect(calls.map((c) => c.json())).toEqual([{ sid: "test-sid", unsubscribe: ["item.a"] }]);
+	});
+
+	test("a topic kept by script cell() is not unsubscribed when its markup goes away", async () => {
+		document.body.innerHTML =
+			configScript() + `<div data-tc-region="r"><span data-tc-cell="kept.cell">x</span></div>`;
+		const sub = await import("../ts/subscribe");
+		tc.cell("kept.cell");
+		sub.heldParam();
+		tc.markReady();
+		const calls = stubFetch({ status: 204 });
+		await frame({ kind: "swap", topic: "r", html: `<p>gone</p>` });
+		await vi.runAllTimersAsync();
+		expect(calls).toHaveLength(0);
+	});
+
+	test("ready unsubscribes topics removed from markup before the stream was ready", async () => {
+		document.body.innerHTML = configScript() + `<div data-tc-region="r"><span data-tc-cell="gone.cell">x</span></div>`;
+		const sub = await import("../ts/subscribe");
+		sub.heldParam();
+		document.querySelector('[data-tc-cell="gone.cell"]')!.remove();
+		const calls = stubFetch({ status: 204 });
+		live.apply({ kind: "ready" });
+		await vi.runAllTimersAsync();
+		expect(calls.map((c) => c.json())).toEqual([{ sid: "test-sid", unsubscribe: ["gone.cell"] }]);
+	});
+});

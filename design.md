@@ -139,7 +139,8 @@ contracts apps rely on:
   and apply to its container) or data for islands (its ops carry JSON and a
   bound field gets the items). A page
   subscribes to the collections its markup shows, with the version it
-  rendered, when its stream connects and when a swap brings one in. The
+  rendered, when its stream connects and when a swap brings one in, and
+  unsubscribes when its markup no longer shows them. The
   server answers with the ops since that version from a bounded history, or
   with the whole set once the history no longer reaches back. So a
   collection reaches only the pages that show it, and a page is not sent a

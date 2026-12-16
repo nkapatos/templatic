@@ -93,6 +93,31 @@ export function catchUp(topic: string, ver: number): void {
 	post({ [topic]: ver });
 }
 
+/** unsubscribeUnused tells the server about subscribed topics the page no longer holds, after markup changes. */
+export function unsubscribeUnused(): void {
+	if (!isReady()) return;
+	const keep = held();
+	const gone = [...subscribed].filter((topic) => !keep.has(topic));
+	if (gone.length > 0) postUnsubscribe(gone);
+}
+
+function postUnsubscribe(topics: string[]): void {
+	for (const topic of topics) subscribed.delete(topic);
+	const cfg = readConfig();
+	void fetch(cfg.commands, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ sid: sessionID(), unsubscribe: topics }),
+	})
+		.then((res) => {
+			if (!res.ok && res.status !== 409) throw new Error(`unsubscribe answered ${res.status}`);
+		})
+		.catch((err: unknown) => {
+			for (const topic of topics) subscribed.add(topic);
+			console.warn("tc: unsubscribe failed — the server may keep sending removed topics", err);
+		});
+}
+
 // Before ready there is no session to subscribe; the next connect reports what the page holds anyway.
 function post(topics: Record<string, number>): void {
 	if (!isReady()) return;

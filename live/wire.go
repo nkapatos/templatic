@@ -54,4 +54,6 @@ type commandRequest struct {
 	Submit string         `json:"submit,omitempty"`
 	// Subscribe, sent with no action, maps collection topics to the version the page holds.
 	Subscribe map[string]int64 `json:"subscribe,omitempty"`
+	// Unsubscribe, sent with no action, names cell, region and collection topics the page no longer uses.
+	Unsubscribe []string `json:"unsubscribe,omitempty"`
 }

@@ -2,7 +2,7 @@ import { Idiomorph } from "idiomorph";
 
 import { applyOps, applyReset, forget, subscribeShown, type GapHandler, type Op } from "./collections";
 import { applyDataOps, applyDataReset, deliverData } from "./data";
-import { catchUp, resubscribeLeftOut } from "./subscribe";
+import { catchUp, resubscribeLeftOut, unsubscribeUnused } from "./subscribe";
 import { subscribeUsed } from "./uses";
 import { abandonPending } from "./commands";
 import { applyDev, type DevFrame } from "./dev";
@@ -69,6 +69,7 @@ export function apply(ev: WireEvent): void {
 		case "ready":
 			markReady();
 			resubscribeLeftOut();
+			unsubscribeUnused();
 			return;
 		case "token":
 			if (ev.token) setPageToken(ev.token);
@@ -120,6 +121,7 @@ document.addEventListener("visibilitychange", () => {
 function flush(): void {
 	const batch = pending;
 	pending = [];
+	let structureChanged = false;
 	// cells and swaps are latest-wins: one superseded by a later one of its kind and topic is skipped
 	const last = new Map<string, number>();
 	batch.forEach((ev, i) => {
@@ -135,11 +137,14 @@ function flush(): void {
 					break;
 				case "swap":
 					morph(topic, ev.html!);
+					structureChanged = true;
 					break;
 				case "ops":
 					for (const c of applyOps(topic, ev.ver!, ev.ops!, gapHandler)) {
 						swappedCallback?.(c);
+						subscribeShown(c);
 						subscribeUsed(c);
+						structureChanged = true;
 					}
 					applyDataOps(topic, ev.ver!, ev.ops!);
 					break;
@@ -147,7 +152,9 @@ function flush(): void {
 					if (typeof ev.html === "string") {
 						for (const c of applyReset(topic, ev.ver!, ev.html)) {
 							swappedCallback?.(c);
+							subscribeShown(c);
 							subscribeUsed(c);
+							structureChanged = true;
 						}
 					} else {
 						applyDataReset(topic, ev.ver!, ev.items);
@@ -166,6 +173,7 @@ function flush(): void {
 		console.error("tc: delivering collection items failed", err);
 		tcPhase("live", err);
 	}
+	if (structureChanged) unsubscribeUnused();
 }
 
 function deliverCell(topic: string, value: unknown): void {
