@@ -59,11 +59,12 @@ export function clearFormErrors(form: FailForm): void {
 	});
 }
 
-/** formFailure marks a 400, or a 4xx carrying a form error, on the form, falls back to a native submit for anything else the runtime cannot interpret, and returns what it did. */
+/** formFailure marks a 400, or a 4xx carrying a form error, on the form; falls back to a native submit only when the form has an action URL; and returns what it did. */
 export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement | null = null): "marked" | "fallback" | "ignored" {
 	if (err instanceof CommandError && err.status === 400) {
 		clearFormErrors(form);
 		form.setAttribute("data-tc-error", err.message);
+		let marked = form.querySelectorAll("[data-tc-form-error]").length > 0 || Object.keys(err.fields).length > 0;
 		for (const [name, message] of Object.entries(err.fields)) {
 			const slot = form.querySelectorAll(`[data-tc-field-error="${attrValue(name)}"]`)[0];
 			if (slot) {
@@ -82,7 +83,7 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
 			el.textContent = err.formError;
 		});
-		return "marked";
+		return marked ? "marked" : "ignored";
 	}
 	const formSlots = form.querySelectorAll("[data-tc-form-error]").length;
 	if (err instanceof CommandError && err.status > 400 && err.status < 500 && err.status !== 409 && err.formError && formSlots > 0) {
@@ -94,9 +95,20 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 		return "marked";
 	}
 	const status = err instanceof CommandError ? err.status : 0;
+	if (!form.hasAttribute("action")) {
+		if (status === 0 || status >= 400) {
+			const message = err instanceof CommandError && err.formError ? err.formError : "could not reach the server";
+			clearFormErrors(form);
+			form.setAttribute("data-tc-error", message);
+			each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
+				el.textContent = message;
+			});
+			return formSlots > 0 ? "marked" : "ignored";
+		}
+		return "ignored";
+	}
 	// A 4xx the runtime cannot read, a 409 (the session is gone) and a server error
-	// all go out natively: the browser renders whatever the server answered, and
-	// the input is not lost.
+	// go out natively only when the form has an action URL to post to.
 	if ((status === 0 || status >= 400) && !form.hasAttribute(FALLBACK)) {
 		form.setAttribute(FALLBACK, "");
 		form.requestSubmit(submitter);
@@ -137,11 +149,20 @@ export function wireForms(): void {
 		if (!form?.dataset.tcForm) return;
 		// formFailure's resubmit: the browser posts it natively
 		if (form.hasAttribute(FALLBACK)) return;
-		// the page has no region for the form's swap: the browser posts natively
-		if (swapTargetMissing(form, document)) return;
+		const actionless = !form.hasAttribute("action");
+		// the page has no region for the form's swap: a form with an action posts natively;
+		// an actionless form has no fallback
+		if (swapTargetMissing(form, document)) {
+			if (actionless) {
+				ev.preventDefault();
+				console.warn(`tc: form ${form.dataset.tcForm} swaps a region absent here`);
+			}
+			return;
+		}
 
-		// no live session: submit natively rather than queue
-		if (!isReady()) return;
+		// before the session is ready, an actionless form waits in postForm's queue;
+		// a form with an action falls back to its native post
+		if (!actionless && !isReady()) return;
 		ev.preventDefault();
 		if (inflight.has(form)) return;
 		inflight.add(form);
