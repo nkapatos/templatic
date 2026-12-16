@@ -1,0 +1,16 @@
+{
+	"name": "swap-lab",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"generate": "go run ./cmd/templatic generate",
+		"dev": "TC_MODE=dev go run ./cmd/templatic dev -exec 'go run .'",
+		"check-ts": "go tool templatic check-ts"
+	},
+	"dependencies": {
+		"idiomorph": "0.8.0"
+	},
+	"devDependencies": {
+		"typescript": "7.0.2"
+	}
+}

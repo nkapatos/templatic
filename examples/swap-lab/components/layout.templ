@@ -1,0 +1,81 @@
+package components
+
+import (
+	"strings"
+
+	"github.com/nkapatos/templatic"
+)
+
+// moduleURL resolves a client module entry through the generated manifest.
+func moduleURL(m *templatic.Manifest, name string) string {
+	if m == nil {
+		return ""
+	}
+	mod, ok := m.Modules["modules/"+name]
+	if !ok || mod.File == "" {
+		return ""
+	}
+	return strings.TrimSuffix(m.Base, "/") + "/" + mod.File
+}
+
+func current(href, path string) bool {
+	return href == path
+}
+
+// Layout is the live document shell. Its head holds the persistent live
+// runtime/config and experiment modules; the body is the swap region.
+templ Layout(m *templatic.Manifest, path, title string) {
+	@document(m, path, title, true) {
+		{ children... }
+	}
+}
+
+// StaticLayout is the shell of a page with no live state. Boot loads the
+// runtime (hooks, islands, page modules) without opening an SSE connection;
+// the swap module falls back to a full navigation across the live/static
+// boundary because Boot's config is per document.
+templ StaticLayout(m *templatic.Manifest, path, title string) {
+	@document(m, path, title, false) {
+		{ children... }
+	}
+}
+
+templ document(m *templatic.Manifest, path, title string, live bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · routing</title>
+			<link rel="stylesheet" href="/static/style.css"/>
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			if live {
+				@templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/_templatic"})
+			} else {
+				@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+			}
+			<script type="module" src={ moduleURL(m, "runtime") }></script>
+			<script type="module" src={ moduleURL(m, "nav") }></script>
+		</head>
+		<body>
+			<header>
+				<nav aria-label="Main">
+					<a href="/" if current("/", path) { aria-current="page" }>Home</a>
+					<a href="/about" if current("/about", path) { aria-current="page" }>About</a>
+					<a href="/notes" if current("/notes", path) { aria-current="page" }>Notes</a>
+					<a href="/chat" if current("/chat", path) { aria-current="page" }>Chat</a>
+					<a href="/login" if current("/login", path) { aria-current="page" }>Login</a>
+					<a href="/items/1" if current("/items/1", path) { aria-current="page" }>Item 1</a>
+					<a href="/items/2" if current("/items/2", path) { aria-current="page" }>Item 2</a>
+					<a href="/plain" if current("/plain", path) { aria-current="page" }>Plain</a>
+				</nav>
+			</header>
+			<main>
+				{ children... }
+			</main>
+			<footer>
+				<p>Server-rendered at each request; swapped in place without a full reload.</p>
+			</footer>
+		</body>
+	</html>
+}

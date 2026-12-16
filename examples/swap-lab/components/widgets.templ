@@ -1,0 +1,25 @@
+package components
+
+// Greeting is a small hooks island whose mount subscribes to the live lab.chip
+// cell through its island context. The subscription is disposed when the
+// island unmounts on a body swap.
+//
+//templatic:island tag=swap-greeting props=GreetingProps
+templ Greeting(props GreetingProps) {
+	<div class="island">
+		<p class="island-name">{ props.Name }</p>
+		<p class="island-state">island not mounted</p>
+		<p class="island-chip">chip: …</p>
+	</div>
+	<script>
+		onMount((el, props, ctx) => {
+			el.dataset.islandMounted = "yes";
+			const state = el.querySelector(".island-state");
+			if (state) state.textContent = `island mounted: ${props?.name ?? ""}`;
+			const chip = el.querySelector(".island-chip");
+			ctx.cell<number>("lab.chip").subscribe((v) => {
+				if (chip) chip.textContent = `chip: ${v}`;
+			});
+		});
+	</script>
+}

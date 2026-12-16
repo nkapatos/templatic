@@ -1,0 +1,162 @@
+package components
+
+import (
+	"time"
+
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/ui"
+)
+
+// Home is the index page.
+templ Home(m *templatic.Manifest, path string, cell *live.Cell[int]) {
+	@Layout(m, path, "Home") {
+		<h1>Server-rendered pages, swapped in place</h1>
+		<p>Live home ticks: <strong>@ui.Cell(cell)</strong></p>
+		@ui.FormFor(Bump, ui.PostTo("/bump")) {
+			<input type="hidden" name="by" value="10"/>
+			<button type="submit">Bump 10</button>
+		}
+		<p { ui.Hook("routing-demo", HookArgs{Page: "home"})... }>Hooked on Home</p>
+		<p>
+			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
+			a click fetches the same URL, replaces the body, and updates history.
+			Without JavaScript the browser simply follows the link.
+		</p>
+		<p>There is no fragment route: the server renders the complete page, just as it does for a normal navigation.</p>
+		<p><a class="button" href="/about">About this demo</a></p>
+	}
+}
+
+// About renders its page-specific module script in the body.
+templ About(m *templatic.Manifest, path string, cell *live.Cell[int]) {
+	@Layout(m, path, "About") {
+		<h1>About</h1>
+		<p>Live about ticks: <strong>@ui.Cell(cell)</strong></p>
+		@GreetingIsland(GreetingProps{Name: "About island"})
+		<p { ui.Hook("routing-demo", HookArgs{Page: "about"})... }>Hooked on About</p>
+		<p>
+			This page declares its generated page module with a server component. The head
+			runtime resolves it through the manifest, imports the generated entry, and calls
+			its init hook on both full loads and body swaps.
+		</p>
+		<p data-about-script>page module has not run</p>
+		<p>Navigate away and back: the module is imported once, but init runs for each fresh DOM.</p>
+		<p><a href="/">Back home</a></p>
+		@PageModules("about")
+	}
+}
+
+// Item is a parameterized server route, showing that the same normal mux
+// routing still decides the page.
+templ Item(m *templatic.Manifest, path, id string) {
+	@Layout(m, path, "Item "+id) {
+		<h1>Item { id }</h1>
+		<p>Requested through the normal <code>/items/{id}</code> route on the server.</p>
+		<p>The URL changed and the body was swapped; the page is still rendered by Go.</p>
+		<p>
+			<a href="/items/1">Item 1</a>
+			<a href="/items/2">Item 2</a>
+		</p>
+	}
+}
+
+// Notes is a validated form: invalid input marks fields in place; a valid
+// value updates the note cell. Native POST falls back to a 422 page.
+templ Notes(m *templatic.Manifest, path string, note *live.Cell[string], failed ui.Option) {
+	@Layout(m, path, "Notes") {
+		<h1>Validated form</h1>
+		<p>Last note: <strong>@ui.Cell(note)</strong></p>
+		@ui.FormFor(Note, ui.PostTo("/notes"), failed) {
+			@ui.FormError()
+			<label>
+				Note
+				<input name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+			</label>
+			@ui.FieldError("text")
+			<button type="submit">Save note</button>
+		}
+		<p><a href="/about">About</a></p>
+	}
+}
+
+// Login signs in with a native form POST; successful login redirects to /chat.
+templ Login(m *templatic.Manifest, path, message string) {
+	@Layout(m, path, "Login") {
+		<h1>Log in</h1>
+		if message != "" {
+			<p role="alert">{ message }</p>
+		}
+		<form method="post" action="/login">
+			<label>Name <input name="name" autocomplete="username"/></label>
+			<label>Password <input name="password" type="password" autocomplete="current-password"/></label>
+			<button type="submit">Log in</button>
+		</form>
+		<p>Demo accounts: alice / alice, bob / bob.</p>
+	}
+}
+
+// Chat is an admitted page with a rendered collection, a post form and a
+// native logout form.
+templ Chat(m *templatic.Manifest, path, user string, messages *live.Collection[Message], failed ui.Option) {
+	@Layout(m, path, "Chat") {
+		<h1>Chat as { user }</h1>
+		<p>
+			<a href="/chat">Room one</a>
+			<a href="/chat/other">Room two</a>
+		</p>
+		<form method="post" action="/logout"><button type="submit">Log out</button></form>
+		@messages.With(templ.Attributes{"class": "messages"})
+		@ui.FormFor(Post, ui.PostTo("/chat"), failed) {
+			@ui.FormError()
+			<label>
+				Message
+				<input name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+			</label>
+			@ui.FieldError("text")
+			<button type="submit">Send</button>
+		}
+	}
+}
+
+// messageView renders one chat item inside the collection's <li>.
+templ messageView(m Message) {
+	<time>{ m.At.Format(time.TimeOnly) }</time>
+	<strong>{ m.Author }</strong>
+	<span>{ m.Text }</span>
+}
+
+// NotFound is the local 404 page used to check non-200 fallback.
+templ NotFound(m *templatic.Manifest, path string) {
+	@Layout(m, path, "Not found") {
+		<h1>Not found</h1>
+		<p>This page returned HTTP 404 and should have loaded by full navigation.</p>
+		<p><a href="/">Home</a></p>
+	}
+}
+
+// Plain is a page with no live state. It uses StaticLayout (Boot without a
+// live token), so full loads open no SSE connection. A swap between plain
+// pages stays in the same document; crossing to/from live pages falls back to
+// a full navigation.
+templ Plain(m *templatic.Manifest, path string) {
+	@StaticLayout(m, path, "Plain") {
+		<h1>Plain server page</h1>
+		<p>This page has no live state and opens no SSE connection on a full load.</p>
+		<p>Navigate between plain pages to swap without a reload; crossing to Home or About reloads the document.</p>
+		<p>
+			<a href="/plain/next">Next plain page</a>
+			<a href="/">Home (live)</a>
+		</p>
+	}
+}
+
+// PlainNext is the second plain page, so swaps within the static shell can be
+// tested without crossing the live/static boundary.
+templ PlainNext(m *templatic.Manifest, path string) {
+	@StaticLayout(m, path, "Plain next") {
+		<h1>Next plain page</h1>
+		<p>Swapped from the first plain page without a reload and still no live runtime connection.</p>
+		<p><a href="/plain">Back to plain</a></p>
+	}
+}
