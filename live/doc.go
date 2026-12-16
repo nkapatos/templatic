@@ -64,8 +64,9 @@
 // A [Session] is one browser page connected to the world. State private to a
 // session is declared once and then looked up per session:
 //
-//   - [DeclareSessionCell] is a cell published only to its session. A
-//     page token can seed its first value with [SessionCellDecl.Seed].
+//   - [DeclareSessionCell] is a per-attach cell, published only to its
+//     session and reset on reload. A page token can seed its first value with
+//     [SessionCellDecl.Seed].
 //   - [DeclareSessionRegion] is a region rendered from a per-session view
 //     model, pushed with [SessionRegion.Swap] or to the sessions whose page
 //     shows it with [SessionRegion.Refresh].
@@ -139,9 +140,10 @@
 // open a session. [World.PageToken] mints one for a request, optionally with
 // [TokenParam] attestations and [SeedCell] presets; the client sends it when
 // it connects, and the world verifies it before creating the session. Set the
-// key with [WithKey] (32 or more random bytes) in production. Without a key
-// the world uses a per-process development key and logs a warning, so pages
-// must reload after a restart. Tokens expire after [DefaultTokenTTL] unless
+// key with [WithKey] (32 or more random bytes; a shorter key panics) in
+// production. Without a key the world uses a per-process development key and
+// logs a warning, so pages must reload after a restart. Tokens expire after
+// [DefaultTokenTTL] unless
 // [WithTokenTTL] says otherwise. Apps normally let
 // [github.com/nkapatos/templatic.WithPageTokens] mint tokens instead of calling
 // PageToken directly.

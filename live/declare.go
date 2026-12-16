@@ -291,7 +291,8 @@ type SessionCellDecl[T any] struct {
 }
 
 // DeclareSessionCell declares a session cell that starts at initial unless a
-// page-token seed set one.
+// page-token seed set one. The page owns the first paint on every server
+// render, so a session cell is per-attach state and resets on reload.
 func DeclareSessionCell[T any](topic string, initial T) *SessionCellDecl[T] {
 	validateTopic(topic)
 	return &SessionCellDecl[T]{topic: topic, initial: initial}

@@ -142,11 +142,15 @@ func TestCollectionOrderUpdateRemoveAndLimit(t *testing.T) {
 func TestCollectionRefusesBadKeysWithoutPublishing(t *testing.T) {
 	w := NewWorld()
 	c := rows(w, "keys")
-	if err := c.Upsert(row{ID: "ok"}, row{ID: "bad key"}); err == nil {
-		t.Fatal("a key outside the topic grammar must be an error")
+	want := `live: collection "keys": item key "bad key" must match [A-Za-z0-9_.-]+`
+	if err := c.Upsert(row{ID: "ok"}, row{ID: "bad key"}); err == nil || err.Error() != want {
+		t.Fatalf("Upsert bad key: got %v, want %q", err, want)
 	}
 	if c.Len() != 0 || c.Version() != 0 {
 		t.Fatalf("a refused batch must change nothing: len %d version %d", c.Len(), c.Version())
+	}
+	if err := c.Reset([]row{{ID: "bad key"}}); err == nil || err.Error() != want {
+		t.Fatalf("Reset bad key: got %v, want %q", err, want)
 	}
 	if err := c.Reset([]row{{ID: "a"}, {ID: "a"}}); err == nil {
 		t.Fatal("a duplicate key in Reset must be an error")

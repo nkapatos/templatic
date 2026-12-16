@@ -49,7 +49,8 @@ type Collection[T any] struct {
 	}
 }
 
-// NewCollection declares, or returns, the collection under topic on w, its items keyed by key.
+// NewCollection declares, or returns, the collection under topic on w, its items
+// keyed by key. Each item key must match [A-Za-z0-9_.-]+.
 func NewCollection[T any](w *World, topic string, key func(T) string) *Collection[T] {
 	validateTopic(topic)
 	if w == nil || key == nil {
@@ -97,6 +98,13 @@ func (c *Collection[T]) History(bytes int) *Collection[T] { c.history = max(byte
 // Topic returns the collection's topic.
 func (c *Collection[T]) Topic() string { return c.topic }
 
+func checkItemKey(topic, key string) error {
+	if !markup.ValidName(key) {
+		return fmt.Errorf("live: collection %q: item key %q must match [A-Za-z0-9_.-]+", topic, key)
+	}
+	return nil
+}
+
 // Version returns how many changes the collection has published.
 func (c *Collection[T]) Version() uint64 {
 	c.mu.Lock()
@@ -143,7 +151,7 @@ func (c *Collection[T]) displayIndex(i int) int {
 }
 
 // Upsert inserts each item whose key is new and replaces each one whose key is held, publishing one op per item.
-// A key outside the topic grammar or a failing render publishes nothing.
+// An invalid item key or a failing render publishes nothing.
 func (c *Collection[T]) Upsert(items ...T) error {
 	if len(items) == 0 {
 		return nil
@@ -152,8 +160,8 @@ func (c *Collection[T]) Upsert(items ...T) error {
 	ops := make([]jsontext.Value, len(items))
 	for i, it := range items {
 		k := c.key(it)
-		if err := checkTopic(k); err != nil {
-			return fmt.Errorf("live: collection %q: item key %q: %w", c.topic, k, err)
+		if err := checkItemKey(c.topic, k); err != nil {
+			return err
 		}
 		op, err := c.upsertOp(it, k)
 		if err != nil {
@@ -251,8 +259,8 @@ func (c *Collection[T]) Reset(items []T) error {
 	byKey := make(map[string]T, len(items))
 	for _, it := range items {
 		k := c.key(it)
-		if err := checkTopic(k); err != nil {
-			return fmt.Errorf("live: collection %q: item key %q: %w", c.topic, k, err)
+		if err := checkItemKey(c.topic, k); err != nil {
+			return err
 		}
 		if _, dup := byKey[k]; dup {
 			return fmt.Errorf("live: collection %q: duplicate item key %q", c.topic, k)

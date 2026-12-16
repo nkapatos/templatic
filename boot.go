@@ -22,7 +22,8 @@ type BootOptions struct {
 	Assets string
 	// Manifest, when set, is inlined so the runtime skips the tc.json fetch.
 	Manifest *Manifest
-	// Prefetch enables Speculation Rules prefetching of same-origin links.
+	// Prefetch enables Speculation Rules prefetching of same-origin links;
+	// browsers without Speculation Rules ignore it and there is no fallback.
 	Prefetch bool
 	// Token is the page identity from world.PageToken; empty under WithPageTokens.
 	Token string
