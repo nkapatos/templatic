@@ -46,7 +46,7 @@ func (plugin) Setup(b *generate.Builder) error {
 import * as mod from "../../%s";
 import { registerPage } from "../../%s";
 
-registerPage(%q, mod as { init?: (root: ParentNode) => void | Promise<void>; destroy?: (root: ParentNode) => void });
+registerPage(%q, mod as { init?: (root: ParentNode) => void | Promise<void> });
 `, name, filepath.ToSlash(filepath.Join("client", "pages", name)), registry, name)
 			if err := os.WriteFile(wrapper, []byte(body), 0o644); err != nil {
 				return err

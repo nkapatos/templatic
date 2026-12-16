@@ -93,9 +93,8 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 			return;
 		}
 
-		// Let the old page modules and runtime hooks release resources before
-		// their DOM disappears, then replace the body wholesale: fresh DOM, fresh nodes.
-		document.dispatchEvent(new CustomEvent("tc:before"));
+		// Let templatic's hook instances release their resources before their DOM
+		// disappears, then replace the body wholesale: fresh DOM, fresh nodes.
 		teardown(document.body);
 		document.title = doc.title;
 		if (doc.documentElement.lang) document.documentElement.lang = doc.documentElement.lang;

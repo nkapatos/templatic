@@ -4,7 +4,6 @@
 
 export interface PageHooks {
 	init?: (root: ParentNode) => void | Promise<void>;
-	destroy?: (root: ParentNode) => void;
 }
 
 const pages = new Map<string, PageHooks>();

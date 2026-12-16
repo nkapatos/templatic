@@ -2,7 +2,7 @@
 // the generated manifest, imports the generated page-module entries, and owns
 // their lifecycle. Full loads and body swaps take the same scan path.
 
-import { pageHooks, type PageHooks } from "../shared/registry";
+import { pageHooks } from "../shared/registry";
 
 interface Manifest {
 	modules?: Record<string, { file?: string }>;
@@ -20,9 +20,6 @@ interface PageEventDetail {
 const manifestURL = new URL("../tc.json", import.meta.url);
 let manifest: Promise<Manifest> | null = null;
 const loaded = new Map<string, Promise<void>>();
-
-let active: Array<{ name: string; hooks: PageHooks }> = [];
-let activeRoot: ParentNode | null = null;
 
 function readManifest(): Promise<Manifest> {
 	manifest ??= fetch(manifestURL).then(async (res) => {
@@ -74,32 +71,12 @@ async function scan(root: ParentNode): Promise<boolean> {
 			return { name, hooks };
 		});
 		for (const { hooks } of modules) await hooks.init?.(root);
-		active = modules;
-		activeRoot = root;
 		return true;
 	} catch (err) {
 		console.error("tc: page initialization failed", err);
 		return false;
 	}
 }
-
-function destroyActive(): void {
-	const root = activeRoot;
-	if (!root) return;
-	for (const { name, hooks } of [...active].reverse()) {
-		try {
-			hooks.destroy?.(root);
-		} catch (err) {
-			console.error(`tc: page module ${name} destroy failed`, err);
-		}
-	}
-	active = [];
-	activeRoot = null;
-}
-
-document.addEventListener("tc:before", () => {
-	destroyActive();
-});
 
 document.addEventListener("tc:page", (ev) => {
 	const e = ev as CustomEvent<PageEventDetail>;
