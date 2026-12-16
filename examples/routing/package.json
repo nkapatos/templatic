@@ -3,8 +3,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"generate": "go tool templatic generate",
-		"dev": "TC_MODE=dev go tool templatic dev -exec 'go run .'",
+		"generate": "go run ./cmd/templatic generate",
+		"dev": "TC_MODE=dev go run ./cmd/templatic dev -exec 'go run .'",
 		"check-ts": "go tool templatic check-ts"
 	},
 	"dependencies": {

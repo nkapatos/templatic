@@ -1,11 +1,11 @@
 [tasks.generate]
 description = "templ glue, client modules and bundle (prod)"
-run = "go tool templatic generate"
+run = "go run ./cmd/templatic generate"
 
 [tasks.dev]
 description = "rebuild on change, restart the app on .go changes"
 env = { TC_MODE = "dev" }
-run = "go tool templatic dev -exec 'go run .'"
+run = "go run ./cmd/templatic dev -exec 'go run .'"
 
 [tasks.check]
 description = "typecheck the client modules and vet the server"

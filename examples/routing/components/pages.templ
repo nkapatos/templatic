@@ -1,9 +1,6 @@
 package components
 
-import (
-	"github.com/nkapatos/templatic"
-	"github.com/nkapatos/templatic/ui"
-)
+import "github.com/nkapatos/templatic"
 
 // Home is the index page.
 templ Home(m *templatic.Manifest, path string) {
@@ -11,7 +8,7 @@ templ Home(m *templatic.Manifest, path string) {
 		<h1>Server-rendered pages, swapped in place</h1>
 		<p>
 			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
-			a click fetches the same URL, swaps the body with Idiomorph, and updates history.
+			a click fetches the same URL, replaces the body, and updates history.
 			Without JavaScript the browser simply follows the link.
 		</p>
 		<p>There is no fragment route: the server renders the complete page, just as it does for a normal navigation.</p>
@@ -24,14 +21,14 @@ templ About(m *templatic.Manifest, path string) {
 	@Layout(m, path, "About") {
 		<h1>About</h1>
 		<p>
-			This page declares a page-only module with a body marker. The head runtime
-			resolves the marker through the manifest, imports the module, and calls its
-			init hook on both full loads and body swaps.
+			This page declares its generated page module with a server component. The head
+			runtime resolves it through the manifest, imports the generated entry, and calls
+			its init hook on both full loads and body swaps.
 		</p>
 		<p data-about-script>page module has not run</p>
 		<p>Navigate away and back: the module is imported once, but init runs for each fresh DOM.</p>
 		<p><a href="/">Back home</a></p>
-		@ui.Module("about")
+		@PageModules("about")
 	}
 }
 

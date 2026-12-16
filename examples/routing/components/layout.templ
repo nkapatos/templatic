@@ -37,7 +37,8 @@ templ Layout(m *templatic.Manifest, path, title string) {
 			<title>{ title } · routing</title>
 			<link rel="stylesheet" href="/static/style.css"/>
 			// Both head modules are deferred by default: the runtime wires the
-			// page lifecycle, and the small swap module handles movement.
+			// generated page-module lifecycle, and the small swap module handles
+			// movement with a plain innerHTML body replacement.
 			<script type="module" src={ moduleURL(m, "runtime") }></script>
 			<script type="module" src={ moduleURL(m, "nav") }></script>
 		</head>
@@ -54,7 +55,7 @@ templ Layout(m *templatic.Manifest, path, title string) {
 				{ children... }
 			</main>
 			<footer>
-				<p>Server-rendered at each request; swapped with Idiomorph without a full reload.</p>
+				<p>Server-rendered at each request; swapped in place without a full reload.</p>
 			</footer>
 		</body>
 	</html>

@@ -1,10 +1,10 @@
 // Command routing is a minimal example of one-way body-swap navigation.
 //
 // Every page is a normal server-rendered templ page served from the same
-// handler path a full navigation uses. The client module in the head swaps
-// the body with Idiomorph on an opted-in link click, updates history, and
-// sends a small settled command back to the server. There are no fragment
-// routes or special page handlers.
+// handler path a full navigation uses. The client modules in the head swap
+// the body on an opted-in link click, run generated page-module hooks, update
+// history, and send a small settled command back to the server. There are no
+// fragment routes or special page handlers.
 package main
 
 import (

@@ -1,9 +1,7 @@
-import { Idiomorph } from "idiomorph";
-
 // The smallest one-way swap loop:
 //   click -> fetch the same URL -> swap <body> -> update history -> settle.
-// The server renders complete pages on the normal route handlers; this module
-// never chooses a route or builds markup.
+// This module no longer imports a morph library or knows about page modules:
+// the head runtime owns page lifecycle, and the body is replaced fresh.
 
 const NAV_OFF = "data-tc-nav";
 const BUSY = "data-tc-nav-busy";
@@ -23,8 +21,6 @@ function optedOut(el: Element | null): boolean {
 }
 
 function fallback(url: URL, mode: "push" | "pop"): void {
-	// Full navigation is the universal escape hatch: the browser handles the
-	// URL, redirects, status, cookies and the server-rendered error page.
 	if (mode === "pop") location.reload();
 	else location.assign(url.href);
 }
@@ -39,27 +35,25 @@ async function settle(url: URL): Promise<void> {
 		});
 		if (!res.ok) throw new Error(`settle answered ${res.status}`);
 	} catch (err) {
-		// The page already swapped; a failed notification is repaired by the
-		// next navigation or reload, never by refusing to show the page.
 		console.warn("tc: server settle failed", err);
 	}
 }
 
-function pageReady(root: ParentNode): Promise<void> {
+function pageReady(root: ParentNode): Promise<boolean> {
 	return new Promise((resolve) => {
 		let done = false;
-		const finish = (): void => {
+		const finish = (ok = true): void => {
 			if (done) return;
 			done = true;
-			resolve();
+			resolve(ok);
 		};
-		const ev = new CustomEvent<{ root: ParentNode; done: () => void }>("tc:page", {
+		const ev = new CustomEvent<{ root: ParentNode; done: (ok?: boolean) => void }>("tc:page", {
 			detail: { root, done: finish },
 			cancelable: true,
 		});
 		document.dispatchEvent(ev);
 		// No runtime listening: the DOM swap still stands, so do not stall.
-		if (!ev.defaultPrevented) finish();
+		if (!ev.defaultPrevented) finish(true);
 	});
 }
 
@@ -97,13 +91,18 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 			return;
 		}
 
+		// Let the old page modules release page-owned resources before their DOM
+		// disappears. Then replace the body wholesale: fresh DOM, fresh nodes.
+		document.dispatchEvent(new CustomEvent("tc:before"));
 		document.title = doc.title;
 		if (doc.documentElement.lang) document.documentElement.lang = doc.documentElement.lang;
-		Idiomorph.morph(document.body, doc.body, { morphStyle: "innerHTML" });
+		document.body.innerHTML = doc.body.innerHTML;
 
-		// The page runtime owns initialization of the new DOM. If no runtime
-		// is present the DOM swap still stands.
-		await pageReady(document.body);
+		if (!(await pageReady(document.body))) {
+			if (id !== serial) return;
+			fallback(url, mode);
+			return;
+		}
 		if (id !== serial) return;
 
 		if (mode === "push" && location.href !== url.href) {
