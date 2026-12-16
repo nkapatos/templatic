@@ -19,7 +19,9 @@ npm run dev        # generate, watch and serve
 ```
 
 `mise run dev` and `mise run check` do the same. `check` — `npm run check-ts`
-plus `go vet ./...` — needs a prior `npm run generate`.
+plus `go vet ./...` — needs a prior `npm run generate`. Generated Go
+(`*_templ.go`, `*_tc.go`), `.templatic/` and built assets are not committed;
+the generate step writes them.
 
 ## Copying an example into your own project
 

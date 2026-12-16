@@ -52,8 +52,10 @@ commit first, then run it. CI runs the same `mise run check`.
 - **TypeScript runtime API:** an intended change to `internal/clientruntime`'s
   exports updates the report with `npm run api:update` and commits it with
   the change.
-- **Generated files:** the test fixtures' `*_templ.go`, `*_tc.go` and
-  `.templatic/` are generated during tests and never committed.
+- **Generated files:** in this repository, `*_templ.go`, `*_tc.go` and
+  `.templatic/` are never committed: test fixtures generate them during tests
+  and examples generate them before building. Apps still choose whether to
+  commit the generated Go beside their `.templ` files (design.md rule 5).
 
 ## Agent skills
 
