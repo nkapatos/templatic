@@ -16,7 +16,7 @@ app's `.templatic/runtime`, and the app's bundle includes them. The Go API is on
 | `connect.ts` | The live-channel EventSource with manual reconnect. |
 | `collections.ts` | Applies collection ops and reset to server-rendered collections. |
 | `data.ts` | Data collections for islands: `DataOp`, apply/reset and delivery. |
-| `subscribe.ts` | Tracks the topics a connection holds; catch-up and subscribeMissing. |
+| `subscribe.ts` | Tracks the topics a connection holds; catch-up, subscribeMissing and unsubscribeUnused. |
 | `uses.ts` | Maps the cells and regions a page uses to their topics. |
 | `live.ts` | Applies wire events: cell, swap, collection ops/reset and data updates; morphing; cell attributes. |
 | `commands.ts` | Sends commands and form posts; `CommandError`; history replay receipts. |

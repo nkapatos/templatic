@@ -303,16 +303,13 @@ func TestCollectionOpsArriveContiguousUnderConcurrentWriters(t *testing.T) {
 
 func TestCollectionRetiredSessionIsUnsubscribed(t *testing.T) {
 	w := NewWorld(WithResumeGrace(0))
-	c := rows(w, "gone")
+	rows(w, "gone")
 	ts := serveWorld(t, w)
 	st := openStreamQuery(t, ts, "leaver", "c=gone:0", nil)
 	st.discardUntilReady(t)
 	drop(t, w, "leaver", st)
 	waitFor(t, "retire", func() bool { return sessionOf(w, "leaver") == nil })
-	c.mu.Lock()
-	n := len(c.subs)
-	c.mu.Unlock()
-	if n != 0 {
+	if n := w.subscriberCount("gone"); n != 0 {
 		t.Fatalf("a retired session must leave the collection's subscribers, %d left", n)
 	}
 }

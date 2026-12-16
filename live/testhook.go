@@ -70,13 +70,16 @@ func init() {
 				_, cancel := context.WithCancel(context.Background())
 				next := newConn(cancel)
 				next.finish()
-				_, stale, _, retired := s.attach(next)
+				cached, stale, _, retired := s.attach(next)
 				if retired || stale {
 					return false
 				}
 				mu.Lock()
 				c = next
 				mu.Unlock()
+				for _, ev := range cached {
+					s.offer(ev)
+				}
 				w.mu.RLock()
 				onResume := slices.Clone(w.onResume)
 				w.mu.RUnlock()

@@ -42,7 +42,6 @@ type Collection[T any] struct {
 	items   map[string]T
 	version uint64
 	ring    opRing
-	subs    map[*Session]struct{}
 	reset   struct {
 		version uint64
 		body    jsontext.Value
@@ -63,7 +62,7 @@ func NewCollection[T any](w *World, topic string, key func(T) string) *Collectio
 	}
 	c := &Collection[T]{
 		world: w, topic: topic, key: key, container: "div", item: "div", history: DefaultHistory,
-		items: map[string]T{}, subs: map[*Session]struct{}{},
+		items: map[string]T{},
 	}
 	w.collections[topic] = c
 	return c
@@ -282,7 +281,7 @@ func (c *Collection[T]) Reset(items []T) error {
 	if err != nil {
 		return err
 	}
-	for s := range c.subs {
+	for _, s := range c.world.subscribersFor(c.topic) {
 		s.offer(event{kind: KindReset, topic: c.topic, body: body, version: c.version})
 	}
 	return nil
@@ -407,7 +406,7 @@ func (c *Collection[T]) publishLocked(ops []jsontext.Value) {
 		c.ring.add(c.version, op, c.history)
 	}
 	body := opsBody(c.version, ops)
-	for s := range c.subs {
+	for _, s := range c.world.subscribersFor(c.topic) {
 		s.offer(event{kind: KindOps, topic: c.topic, body: body, version: c.version})
 	}
 }
@@ -533,35 +532,36 @@ func (c *Collection[T]) subscribe(s *Session, held int64) error {
 	if s.isRetired() || !c.registered() {
 		return nil
 	}
-	c.subs[s] = struct{}{}
+	var ev event
+	send := true
 	switch {
 	case held >= 0 && uint64(held) == c.version:
-		return nil
+		send = false
 	case held >= 0 && uint64(held) < c.version:
 		if ops, ok := c.ring.since(uint64(held)); ok {
-			s.offer(event{kind: KindOps, topic: c.topic, body: opsBody(c.version, ops), version: c.version})
-			return nil
+			ev = event{kind: KindOps, topic: c.topic, body: opsBody(c.version, ops), version: c.version}
+			break
 		}
+		fallthrough
+	default:
+		body, err := c.resetBodyLocked()
+		if err != nil {
+			return err
+		}
+		ev = event{kind: KindReset, topic: c.topic, body: body, version: c.version}
 	}
-	body, err := c.resetBodyLocked()
-	if err != nil {
-		delete(c.subs, s)
-		return err
+	if !c.world.addSubscription(s, c.topic, subscribable(c)) {
+		return nil
 	}
-	s.offer(event{kind: KindReset, topic: c.topic, body: body, version: c.version})
+	if send {
+		s.offer(ev)
+	}
 	return nil
-}
-
-func (c *Collection[T]) unsubscribe(s *Session) {
-	c.mu.Lock()
-	delete(c.subs, s)
-	c.mu.Unlock()
 }
 
 // subscribable is the type-erased side of a collection that sessions and the world hold.
 type subscribable interface {
 	subscribe(s *Session, held int64) error
-	unsubscribe(s *Session)
 }
 
 // opRing is a circular buffer of the most recent ops within a byte budget. Versions in it are contiguous, so the op
@@ -727,18 +727,7 @@ func (f *CollectionFamily[T]) Forget(id string) {
 	if !ok {
 		return
 	}
-	f.world.mu.Lock()
-	if f.world.collections[c.topic] == subscribable(c) {
-		delete(f.world.collections, c.topic)
-	}
-	f.world.mu.Unlock()
 	c.mu.Lock()
-	subs := c.subs
-	c.subs = map[*Session]struct{}{}
+	f.world.forgetCollection(c.topic, subscribable(c))
 	c.mu.Unlock()
-	for s := range subs {
-		s.cellMu.Lock()
-		delete(s.subs, c.topic)
-		s.cellMu.Unlock()
-	}
 }

@@ -174,7 +174,8 @@ func (h *streamHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// The page's cells and regions are recorded before the callbacks, so a Swap made in one is not dropped.
 	held := parseHeld(q.Get("c"))
-	s.useTopics(held)
+	s.replaceUsed(held)
+	s.retainCollections(held)
 
 	h.world.mu.RLock()
 	onConnect := slices.Clone(h.world.onConnect)

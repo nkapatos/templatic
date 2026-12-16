@@ -11,7 +11,15 @@ export interface Call {
 	url: string;
 	init: RequestInit & { headers?: Record<string, string> };
 	/** json is the request body parsed as JSON. */
-	json(): { action?: string; args?: unknown; form?: string; submit?: string };
+	json(): {
+		sid?: string;
+		action?: string;
+		args?: unknown;
+		form?: string;
+		submit?: string;
+		subscribe?: Record<string, number>;
+		unsubscribe?: string[];
+	};
 }
 
 /** stubFetch replaces fetch: call n answers replies[n], the last repeating; a Promise reply is a response the test releases. */

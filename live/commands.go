@@ -40,7 +40,7 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "live: bad command payload", http.StatusBadRequest)
 		return
 	}
-	if req.SID != "" && req.Action == "" && len(req.Subscribe) > 0 {
+	if req.SID != "" && req.Action == "" && (len(req.Subscribe) > 0 || len(req.Unsubscribe) > 0) {
 		h.subscribe(w, req)
 		return
 	}
@@ -195,6 +195,7 @@ func (h *commandsHandler) subscribe(w http.ResponseWriter, req commandRequest) {
 		http.Error(w, "live: unknown session; (re)connect the stream first", http.StatusConflict)
 		return
 	}
+	s.unsubscribeTopics(req.Unsubscribe)
 	if err := s.subscribe(req.Subscribe); err != nil {
 		http.Error(w, "live: subscribe failed", http.StatusInternalServerError)
 		return
