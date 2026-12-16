@@ -8,6 +8,9 @@ templatic depends on them.
 | [`pages`](pages) | request side of a file-based pages router: `Page` (a templ page as an `http.Handler`), `Ctx`, `Route`, `WithLayout` |
 | [`routes`](routes) | build side: `Scan` a directory of `.templ` pages into a route table and `Write` it as `routes_gen.go` |
 
+[`body-swap-routing.md`](body-swap-routing.md) is the evaluation and handoff
+notes for the experimental body-swap navigation branch (`experimental/body-swap-routing`).
+
 `routes` generates a `Routes` function returning `[]pages.Route`, and a
 `Register` function for `net/http.ServeMux`. The file naming rules (path from
 file path, trailing `_` for parameters, one exported component per file) are
