@@ -1,6 +1,6 @@
 import { swapTargetMissing } from "./actions";
 import { applyPush, CommandError, postForm, recordNav, submitKey } from "./commands";
-import { isReady, readConfig } from "./tc";
+import { isReady, readConfig, recordListenerError } from "./tc";
 
 /** formBody encodes entries as a native submit would: CRLF line breaks, file fields as their name. */
 export function formBody(entries: Iterable<[string, FormDataEntryValue]>): string {
@@ -24,15 +24,20 @@ interface FailElement {
 
 /** FailForm is the form surface failure handling touches. */
 export interface FailForm {
+	getAttribute(name: string): string | null;
 	setAttribute(name: string, value: string): void;
 	removeAttribute(name: string): void;
 	hasAttribute(name: string): boolean;
 	querySelectorAll(selector: string): ArrayLike<FailElement>;
 	requestSubmit(submitter?: HTMLElement | null): void;
+	reset(): void;
 }
 
 const FALLBACK = "data-tc-fallback";
 const SUBMIT = "_tc_submit";
+const RESET_ON_SUCCESS = "data-tc-reset-on-success";
+const CLEAR_ON_SUCCESS = "data-tc-clear-on-success";
+const FOCUS_ON_SUCCESS = "data-tc-focus-on-success";
 // records the slot id we added to aria-describedby so clearing removes only it
 const DESCRIBED = "data-tc-described";
 let slotSeq = 0;
@@ -73,6 +78,47 @@ export function clearFormErrors(form: FailForm): void {
 	each(form.querySelectorAll("[data-tc-field-error], [data-tc-form-error]"), (el) => {
 		el.textContent = "";
 	});
+}
+
+function clearNames(form: FailForm): string[] {
+	const raw = form.getAttribute(CLEAR_ON_SUCCESS);
+	if (raw === null || raw === "") return [];
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return [];
+		return parsed.filter((name): name is string => typeof name === "string" && name !== "");
+	} catch (err) {
+		recordListenerError("form clear-on-success", err);
+		return [];
+	}
+}
+
+function clearField(el: FailElement): void {
+	const control = el as unknown;
+	if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) return;
+	if (control instanceof HTMLInputElement) {
+		if (control.type === "checkbox" || control.type === "radio") control.checked = false;
+		else control.value = "";
+	} else if (control instanceof HTMLTextAreaElement) {
+		control.value = "";
+	} else if (control.multiple) {
+		for (const option of control.options) option.selected = false;
+	} else {
+		control.selectedIndex = -1;
+	}
+	control.dispatchEvent(new Event("input", { bubbles: true }));
+	control.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** formSuccess clears errors and applies the form's success policy: reset, clear named fields, then focus a named field. */
+export function formSuccess(form: FailForm): void {
+	clearFormErrors(form);
+	if (form.hasAttribute(RESET_ON_SUCCESS)) form.reset();
+	for (const name of clearNames(form)) {
+		each(form.querySelectorAll(`[name="${attrValue(name)}"]`), clearField);
+	}
+	const focusName = form.getAttribute(FOCUS_ON_SUCCESS);
+	if (focusName) form.querySelectorAll(`[name="${attrValue(focusName)}"]`)[0]?.focus?.();
 }
 
 /** formFailure marks a 400, or a 4xx carrying a form error, on the form; falls back to a native submit only when the form has an action URL; and returns what it did. */
@@ -213,7 +259,7 @@ export function wireForms(): void {
 				if (field) field.value = id;
 			},
 		}).then((envelope) => {
-			clearFormErrors(form);
+			formSuccess(form);
 			if (typeof envelope.url !== "string") return;
 			if (multipart) {
 				// no replay state for a file body: Back reloads the URL

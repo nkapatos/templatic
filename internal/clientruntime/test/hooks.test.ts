@@ -111,3 +111,100 @@ test("hooks: disconnect and resume reach mounted hooks", () => {
 	tc.recordLive("resume");
 	expect(log).toEqual(["mounted:a", "disconnected:a", "reconnected:a"]);
 });
+
+function multiRecorder(log: string[], name: string): import("../ts/hooks").HookCallbacks<Args> {
+	return {
+		mounted: (ctx) => log.push(`${name}:mounted:${ctx.args?.t ?? ""}`),
+		beforeUpdate: (ctx) => log.push(`${name}:before:${ctx.args?.t ?? ""}`),
+		updated: (ctx) => log.push(`${name}:updated:${ctx.args?.t ?? ""}`),
+		destroyed: (ctx) => log.push(`${name}:destroyed:${ctx.signal.aborted ? "aborted" : "live"}`),
+		disconnected: (ctx) => log.push(`${name}:disconnected:${ctx.args?.t ?? ""}`),
+		reconnected: (ctx) => log.push(`${name}:reconnected:${ctx.args?.t ?? ""}`),
+	};
+}
+
+test("hooks: multi-hook markup mounts in order with per-hook args and signals, and destroys in reverse", async () => {
+	document.body.innerHTML = `<div data-tc-region="r"><span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"A"},"b":{"t":"B"}}'>x</span></div>`;
+	const log: string[] = [];
+	const signals = new Map<string, AbortSignal>();
+	for (const name of ["a", "b"]) {
+		const rec = multiRecorder(log, name);
+		const mounted = rec.mounted!;
+		rec.mounted = (ctx) => {
+			signals.set(name, ctx.signal);
+			mounted(ctx);
+		};
+		hooks.defineHook(name, rec);
+	}
+	hooks.scanHooks(document);
+	expect(log).toEqual(["a:mounted:A", "b:mounted:B"]);
+	expect(signals.get("a")).not.toBe(signals.get("b"));
+	await frame({ kind: "swap", topic: "r", html: "<p>gone</p>" });
+	expect(log).toEqual(["a:mounted:A", "b:mounted:B", "b:destroyed:aborted", "a:destroyed:aborted"]);
+});
+
+test("hooks: multi-hook args map omits absent hooks", () => {
+	document.body.innerHTML = `<span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"A"}}'>x</span>`;
+	const log: string[] = [];
+	hooks.defineHook("a", multiRecorder(log, "a"));
+	hooks.defineHook("b", multiRecorder(log, "b"));
+	hooks.scanHooks(document);
+	expect(log).toEqual(["a:mounted:A", "b:mounted:"]);
+});
+
+test("hooks: late definition mounts only the newly defined hook on a multi-hook element", () => {
+	document.body.innerHTML = `<span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"A"},"b":{"t":"B"}}'>x</span>`;
+	const log: string[] = [];
+	hooks.defineHook("a", multiRecorder(log, "a"));
+	expect(log).toEqual(["a:mounted:A"]);
+	hooks.defineHook("b", multiRecorder(log, "b"));
+	expect(log).toEqual(["a:mounted:A", "b:mounted:B"]);
+});
+
+test("hooks: multi-hook morph updates every hook with fresh args", async () => {
+	document.body.innerHTML = `<div data-tc-region="r"><span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"1"},"b":{"t":"2"}}'>x</span></div>`;
+	const log: string[] = [];
+	hooks.defineHook("a", multiRecorder(log, "a"));
+	hooks.defineHook("b", multiRecorder(log, "b"));
+	hooks.scanHooks(document);
+	await frame({ kind: "swap", topic: "r", html: `<span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"3"},"b":{"t":"4"}}'>x</span>` });
+	expect(log).toEqual(["a:mounted:1", "b:mounted:2", "a:before:1", "b:before:2", "a:updated:3", "b:updated:4"]);
+});
+
+test("hooks: a changed multi-hook list destroys in reverse then mounts the new list in order", async () => {
+	document.body.innerHTML = `<div data-tc-region="r"><span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"1"},"b":{"t":"2"}}'>x</span></div>`;
+	const log: string[] = [];
+	hooks.defineHook("a", multiRecorder(log, "a"));
+	hooks.defineHook("b", multiRecorder(log, "b"));
+	hooks.defineHook("c", multiRecorder(log, "c"));
+	hooks.scanHooks(document);
+	await frame({ kind: "swap", topic: "r", html: `<span data-tc-hook="b c" data-tc-hook-args='{"b":{"t":"3"},"c":{"t":"4"}}'>x</span>` });
+	expect(log).toEqual([
+		"a:mounted:1",
+		"b:mounted:2",
+		"a:before:1",
+		"b:before:2",
+		"b:destroyed:aborted",
+		"a:destroyed:aborted",
+		"b:mounted:3",
+		"c:mounted:4",
+	]);
+});
+
+test("hooks: disconnect and resume reach every hook on a multi-hook element", () => {
+	document.body.innerHTML = `<span data-tc-hook="a b" data-tc-hook-args='{"a":{"t":"A"},"b":{"t":"B"}}'>x</span>`;
+	hooks.wireHooks();
+	const log: string[] = [];
+	hooks.defineHook("a", multiRecorder(log, "a"));
+	hooks.defineHook("b", multiRecorder(log, "b"));
+	tc.recordLive("disconnect");
+	tc.recordLive("resume");
+	expect(log).toEqual([
+		"a:mounted:A",
+		"b:mounted:B",
+		"a:disconnected:A",
+		"b:disconnected:B",
+		"a:reconnected:A",
+		"b:reconnected:B",
+	]);
+});

@@ -16,13 +16,16 @@ import (
 type Option func(*elemConfig)
 
 type elemConfig struct {
-	swaps      string
-	postTo     string
-	actionless bool
-	multipart  bool
-	class      string
-	attrs      templ.Attributes
-	failed     *failedForm
+	swaps          string
+	postTo         string
+	actionless     bool
+	multipart      bool
+	class          string
+	attrs          templ.Attributes
+	failed         *failedForm
+	resetOnSuccess bool
+	clearOnSuccess []string
+	focusOnSuccess string
 }
 
 func buildConfig(opts []Option) elemConfig {
@@ -58,7 +61,8 @@ func Class(classes ...string) Option {
 
 // Attrs adds attributes to the element: a string is escaped, true renders a
 // bare attribute, false omits it. It panics on data-tc-* markers other than
-// a Hook's, and on attributes the element owns.
+// a Hook's, on attributes the element owns, and on a second Hook from another
+// Attrs option (combine hooks with Hooks).
 func Attrs(a templ.Attributes) Option {
 	for k := range a {
 		l := strings.ToLower(k)
@@ -69,9 +73,13 @@ func Attrs(a templ.Attributes) Option {
 			panic("templatic: Attrs cannot set " + k)
 		}
 	}
+	_, hasHook := a["data-tc-hook"]
 	return func(c *elemConfig) {
 		if c.attrs == nil {
 			c.attrs = templ.Attributes{}
+		}
+		if _, dup := c.attrs["data-tc-hook"]; dup && hasHook {
+			panic("templatic: Attrs received a second hook; combine them with ui.Hooks")
 		}
 		for k, v := range a {
 			c.attrs[k] = v

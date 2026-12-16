@@ -101,3 +101,14 @@ func TestPostToNeedsAnAction(t *testing.T) {
 	}()
 	_ = PostTo("")
 }
+
+func TestAttrsRejectsASecondHook(t *testing.T) {
+	cmd := live.NewCommand[openArgs]("hooked.form")
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(r.(string), "ui.Hooks") {
+			t.Fatalf("panic = %v", r)
+		}
+	}()
+	_ = renderString(t, context.Background(), FormFor(cmd, PostTo("/x"),
+		Attrs(Hook("a", nil)), Attrs(Hook("b", nil))))
+}

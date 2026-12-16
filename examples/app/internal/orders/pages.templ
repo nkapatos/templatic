@@ -149,12 +149,10 @@ templ tab(v View, status, label string) {
 templ newPage(failed ui.Option) {
 	@page.Layout("New order") {
 		<h1 class="text-2xl font-bold">New order</h1>
-		<div { ui.Hook("reset-on-ok", Save.Name())... }>
-			@ui.FormFor(Save, ui.PostTo("/orders"), failed, ui.Class(formClass)) {
-				@orderFields(Order{})
-				<button class={ button } type="submit">Add order</button>
-			}
-		</div>
+		@ui.FormFor(Save, ui.PostTo("/orders"), failed, ui.Class(formClass), ui.ResetOnSuccess(), ui.FocusOnSuccess("customer")) {
+			@orderFields(Order{})
+			<button class={ button } type="submit">Add order</button>
+		}
 	}
 }
 

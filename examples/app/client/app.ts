@@ -4,7 +4,6 @@ import "./menu";
 import "./theme";
 import "./dialog";
 import "./search";
-import "./reset";
 import "./sortable";
 import "./intl";
 
