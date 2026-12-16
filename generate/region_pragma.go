@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"go/token"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ var goConstRef = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-
 type regionSpec struct {
 	topicExpr string
 	topic     string
+	name      string
 	component string
 }
 
@@ -47,6 +49,14 @@ func parseRegionPragma(expression string) (spec regionSpec, line string, ok bool
 				return regionSpec{}, line, false, fmt.Errorf("%s: topic-of=%q must name a Go const (Name or pkg.Name)", line, value)
 			}
 			spec.topicExpr = value
+		case "name":
+			if spec.name != "" {
+				return regionSpec{}, line, false, fmt.Errorf("%s: duplicate field %q", line, key)
+			}
+			if !token.IsIdentifier(value) {
+				return regionSpec{}, line, false, fmt.Errorf("%s: name=%q must be a Go identifier", line, value)
+			}
+			spec.name = value
 		default:
 			return regionSpec{}, line, false, fmt.Errorf("%s: unknown field %q", line, key)
 		}
@@ -93,6 +103,10 @@ func scanRegions(file string, tf *parser.TemplateFile, islands map[int]Island) (
 // regionDecl's renderer binding must not be a var initializer: that is an init cycle when the component renders its own region.
 func regionDecl(spec regionSpec, sig goSig) (string, error) {
 	name := sig.name
+	declName := name + "Region"
+	if spec.name != "" {
+		declName = spec.name
+	}
 	var b strings.Builder
 	model, renderer := "", ""
 	switch len(sig.params) {
@@ -119,9 +133,9 @@ func regionDecl(spec regionSpec, sig goSig) (string, error) {
 		fmt.Fprintf(&b, "type %s struct {\n%s\n}\n\n", model, strings.Join(fields, "\n"))
 		renderer = fmt.Sprintf("func(a %s) templ.Component { return %s(%s) }", model, name, strings.Join(call, ", "))
 	}
-	fmt.Fprintf(&b, "// %sRegion is the session region rendered by %s (//templatic:region).\n", name, name)
-	fmt.Fprintf(&b, "var %sRegion = live.DeclareSessionRegion[%s](%s)\n\n", name, model, spec.topicExpr)
-	fmt.Fprintf(&b, "func init() { %sRegion.Renders(%s) }\n", name, renderer)
+	fmt.Fprintf(&b, "// %s is the session region rendered by %s (//templatic:region).\n", declName, name)
+	fmt.Fprintf(&b, "var %s = live.DeclareSessionRegion[%s](%s)\n\n", declName, model, spec.topicExpr)
+	fmt.Fprintf(&b, "func init() { %s.Renders(%s) }\n", declName, renderer)
 	return b.String(), nil
 }
 

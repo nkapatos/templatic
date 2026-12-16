@@ -83,7 +83,11 @@
 //
 // A second pragma, //templatic:region topic=name (or topic-of=Const, naming a
 // Go constant), declares a session region rendered by the component below
-// it, as live.DeclareSessionRegion does.
+// it, as live.DeclareSessionRegion does. The generated variable is
+// <Component>Region; name=Identifier overrides it, which also exports a
+// region whose component name is unexported. The renderer is bound in init, so
+// the component may render a command that swaps this region without an
+// initialization cycle.
 //
 // # Plugins
 //

@@ -26,6 +26,9 @@ const MarkerFile = ".templatic"
 const (
 	generationsFile = buildfiles.Generations
 	defaultDistDir  = DefaultDistDir
+	// keepGenerations is how many recent builds' outputs stay in dist, so pages open across several rebuilds can load
+	// their lazy chunks.
+	keepGenerations = 8
 	// DefaultDistDir is the dist dir inside GenDir.
 	DefaultDistDir = GenDir + "/dist"
 	// DefaultAssetsBase is the URL base the default dist dir is mounted under.
@@ -189,8 +192,8 @@ func ensureDist(dist string) error {
 	return writeGenerations(dist, generations{})
 }
 
-// recordGeneration deletes a file only when an older generation recorded it; the previous
-// generation stays so open pages still load their lazy chunks.
+// recordGeneration deletes a file only when an older generation recorded it; recent generations stay so open pages
+// still load their lazy chunks across rebuilds.
 func recordGeneration(dist string, files []string) error {
 	g, err := readGenerations(dist)
 	if err != nil {
@@ -202,17 +205,17 @@ func recordGeneration(dist string, files []string) error {
 	if err := writeGenerations(dist, g); err != nil {
 		return err
 	}
-	if len(g.Generations) <= 2 {
+	if len(g.Generations) <= keepGenerations {
 		return nil
 	}
 	n := len(g.Generations)
 	keep := map[string]bool{}
-	for _, gen := range g.Generations[n-2:] {
+	for _, gen := range g.Generations[n-keepGenerations:] {
 		for _, f := range gen {
 			keep[f] = true
 		}
 	}
-	for _, gen := range g.Generations[:n-2] {
+	for _, gen := range g.Generations[:n-keepGenerations] {
 		for _, f := range gen {
 			if keep[f] {
 				continue
@@ -225,7 +228,7 @@ func recordGeneration(dist string, files []string) error {
 			}
 		}
 	}
-	g.Generations = g.Generations[n-2:]
+	g.Generations = g.Generations[n-keepGenerations:]
 	return writeGenerations(dist, g)
 }
 

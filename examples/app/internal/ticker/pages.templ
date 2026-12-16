@@ -22,10 +22,10 @@ templ tickerPage(b *board) {
 		<p class={ "mt-1", muted }>As of @ui.Cell(b.asOf)</p>
 		<ol class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-1">
 			for _, sym := range b.symbols {
-				<li class={ row } { ui.CellAttr(b.dir.Get(sym), "data-dir")... }>
+				<li class={ row } { ui.CellAttr(b.cell(b.dir, sym), "data-dir")... }>
 					<span class="font-semibold">{ sym }</span>
 					<span class={ price }>
-						@ui.Cell(b.price.Get(sym))
+						@ui.Cell(b.cell(b.price, sym))
 					</span>
 				</li>
 			}

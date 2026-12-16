@@ -27,7 +27,10 @@ func NewCommand[In any](name string) *Command[In] {
 	return &Command[In]{name: name}
 }
 
-// Swaps declares the session region this command swaps and returns c.
+// Swaps declares the session region this command swaps and returns c. A region
+// whose renderer raises this command forms an initialization cycle if a package
+// var declares the region and names c.Swaps(region.Topic()); declare the region
+// with //templatic:region, share a topic const, or bind Renders in init.
 func (c *Command[In]) Swaps(topic string) *Command[In] {
 	validateTopic(topic)
 	c.swaps = topic
@@ -363,13 +366,17 @@ type SessionRegion[M any] struct {
 	render func(M) templ.Component
 }
 
-// DeclareSessionRegion declares a session region under topic.
+// DeclareSessionRegion declares a session region under topic. Call Renders in
+// init, share a topic constant, or use //templatic:region when the renderer
+// raises a command that swaps this region, to avoid an initialization cycle.
 func DeclareSessionRegion[M any](topic string) *SessionRegion[M] {
 	validateTopic(topic)
 	return &SessionRegion[M]{topic: topic}
 }
 
-// Renders binds the region's renderer and returns r.
+// Renders binds the region's renderer and returns r. Binding it in init rather
+// than a package var initializer breaks a cycle when the renderer refers to a
+// command that swaps this region.
 func (r *SessionRegion[M]) Renders(fn func(M) templ.Component) *SessionRegion[M] {
 	r.render = fn
 	return r

@@ -25,7 +25,9 @@
 //     [live.DeclareSessionCell], painted with the value the page passes.
 //   - [Region] marks its children as the region published under a topic; the
 //     page supplies the first render, and [live.World.Redraw] or
-//     [live.World.Swap] replace the contents later.
+//     [live.World.Swap] replace the contents later. Render a session region
+//     with its own Render method instead of wrapping it in Region, which would
+//     nest a second marker.
 //   - A [live.Collection] renders its own container and keyed items: put it
 //     in the page with @, or with [live.Collection.With] to add a class.
 //
