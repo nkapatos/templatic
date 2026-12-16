@@ -258,8 +258,14 @@ export interface TcEvents {
 	cell: { topic: string; value: unknown };
 	"island:mount": { tag: string; host: Element };
 	"island:unmount": { tag: string; host: Element };
-	/** command status is the HTTP status, 0 for a network failure or a refused redirect. */
-	command: { action: string; phase: "sent" | "ok" | "error"; status?: number };
+	/** command status is the HTTP status, 0 for a network failure or a refused redirect; formError and fields carry a parsed refusal. */
+	command: {
+		action: string;
+		phase: "sent" | "ok" | "error";
+		status?: number;
+		formError?: string;
+		fields?: Readonly<Record<string, string>>;
+	};
 	nav: { url: string };
 }
 

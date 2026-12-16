@@ -160,6 +160,8 @@ export interface TcEvents {
         action: string;
         phase: "sent" | "ok" | "error";
         status?: number;
+        formError?: string;
+        fields?: Readonly<Record<string, string>>;
     };
     // (undocumented)
     disconnect: undefined;

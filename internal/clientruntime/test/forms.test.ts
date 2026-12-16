@@ -37,6 +37,12 @@ function submitSpy(f: HTMLFormElement): ReturnType<typeof vi.spyOn> {
 	return vi.spyOn(f, "requestSubmit").mockImplementation(() => {});
 }
 
+function actionForm(inner: string): HTMLFormElement {
+	const f = form(inner);
+	f.setAttribute("action", "/save");
+	return f;
+}
+
 describe("form body", () => {
 	test("form body is the urlencoded body a native submit sends", () => {
 		expect(forms.formBody([["day", "2026-11-22"]])).toBe("day=2026-11-22");
@@ -67,6 +73,37 @@ test("a form without an action posts to the command endpoint with its action", a
 	expect(String(calls[0].init.body)).toContain("title=x");
 });
 
+test("an actionless form queues a submit until the session is ready", async () => {
+	const calls = stubFetch({ status: 204 });
+	const f = form(`<input name="title" value="x">`);
+	f.setAttribute("method", "POST");
+	f.setAttribute("data-tc-form", "note.add");
+	forms.wireForms();
+	const ev = new Event("submit", { bubbles: true, cancelable: true });
+	f.dispatchEvent(ev);
+	expect(ev.defaultPrevented).toBe(true);
+	expect(calls).toHaveLength(0);
+	tc.markReady();
+	await settle();
+	expect(calls).toHaveLength(1);
+	expect(String(calls[0].init.body)).toContain("title=x");
+});
+
+test("an actionless form shows a 5xx without a native submit", async () => {
+	tc.markReady();
+	stubFetch({ status: 500 });
+	const f = form(`<input name="title" value="x"><span data-tc-form-error></span>`);
+	f.setAttribute("method", "POST");
+	f.setAttribute("data-tc-form", "note.add");
+	const submit = submitSpy(f);
+	forms.wireForms();
+	f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+	await settle();
+	expect(submit).not.toHaveBeenCalled();
+	expect(control(f, "[data-tc-form-error]").textContent).toBe("could not reach the server");
+	expect(control(f, '[name="title"]').getAttribute("value")).toBe("x");
+});
+
 describe("redirect header", () => {
 	test("a form post answered with X-TC-Redirect resolves with the target", async () => {
 		tc.markReady();
@@ -92,6 +129,8 @@ describe("failure handling", () => {
 			<input name="n"><input name="body"><span data-tc-form-error></span>`);
 		const submit = submitSpy(f);
 		const title = control(f, '[name="title"]');
+		const scroll = vi.fn();
+		title.scrollIntoView = scroll;
 		const n = control(f, '[name="n"]');
 		const slot = control(f, '[data-tc-field-error="title"]');
 		const err = new commands.CommandError("note.capture", 400, { fields: { title: "a title is required", n: "must be a whole number" }, formError: "" });
@@ -104,6 +143,8 @@ describe("failure handling", () => {
 		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
 		expect(f.getAttribute("data-tc-error")).toBe("a title is required");
 		expect(submit).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(title);
+		expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
 		forms.clearFormErrors(f);
 		expect(title.hasAttribute("aria-invalid") || n.hasAttribute("aria-invalid") || f.hasAttribute("data-tc-error")).toBe(false);
 		expect(title.getAttribute("aria-describedby")).toBe("hint");
@@ -113,20 +154,23 @@ describe("failure handling", () => {
 	test("form 400 with an error naming no field fills the form slot", () => {
 		const f = form(`<span data-tc-form-error>rendered by the server</span>`);
 		forms.formFailure(f, new commands.CommandError("x", 400, { formError: "nothing to add" }));
-		expect(control(f, "[data-tc-form-error]").textContent).toBe("nothing to add");
+		const slot = control(f, "[data-tc-form-error]");
+		expect(slot.textContent).toBe("nothing to add");
+		expect(slot.getAttribute("tabindex")).toBe("-1");
+		expect(document.activeElement).toBe(slot);
 		forms.clearFormErrors(f);
-		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
+		expect(slot.textContent).toBe("");
 	});
 
-	test("a 4xx the runtime cannot read falls back to the native POST", () => {
-		const f = form("");
+	test("a 4xx the runtime cannot read falls back to the native POST when the form has an action", () => {
+		const f = actionForm("");
 		const submit = submitSpy(f);
 		expect(forms.formFailure(f, new commands.CommandError("x", 401))).toBe("fallback");
 		expect(submit).toHaveBeenCalledTimes(1);
 	});
 
-	test("form 5xx falls back to the native POST exactly once", () => {
-		const f = form("");
+	test("form 5xx falls back to the native POST exactly once when the form has an action", () => {
+		const f = actionForm("");
 		const submit = submitSpy(f);
 		expect(forms.formFailure(f, new commands.CommandError("x", 500))).toBe("fallback");
 		expect(forms.formFailure(f, new commands.CommandError("x", 503))).toBe("ignored");
@@ -134,27 +178,84 @@ describe("failure handling", () => {
 	});
 
 	test("the fallback resubmits with the clicked button, so its name and value are posted", () => {
-		const f = form(`<button name="intent" value="archive">archive</button>`);
+		const f = actionForm(`<button name="intent" value="archive">archive</button>`);
 		const submit = submitSpy(f);
 		const button = control(f, "button");
 		expect(forms.formFailure(f, new commands.CommandError("x", 500), button)).toBe("fallback");
 		expect(submit).toHaveBeenCalledWith(button);
 	});
 
-	test("form network error falls back the same way", () => {
-		const f = form("");
+	test("form network error falls back the same way when the form has an action", () => {
+		const f = actionForm("");
 		const submit = submitSpy(f);
 		expect(forms.formFailure(f, new commands.CommandError("x", 0))).toBe("fallback");
 		expect(submit).toHaveBeenCalledTimes(1);
 	});
 
-	test("form 409 (session gone) falls back to the native submit once", () => {
-		const f = form("");
+	test("form 409 (session gone) falls back to the native submit once when the form has an action", () => {
+		const f = actionForm("");
 		const submit = submitSpy(f);
 		expect(forms.formFailure(f, new commands.CommandError("x", 409))).toBe("fallback");
 		expect(forms.formFailure(f, new commands.CommandError("x", 409))).toBe("ignored");
 		expect(submit).toHaveBeenCalledTimes(1);
 	});
+
+	test("an actionless form marks 5xx, network and 409 failures inline without a native submit", () => {
+		for (const err of [new commands.CommandError("x", 500), new commands.CommandError("x", 0), new commands.CommandError("x", 409)]) {
+			const f = form(`<span data-tc-form-error></span>`);
+			const submit = submitSpy(f);
+			expect(forms.formFailure(f, err)).toBe("marked");
+			expect(submit).not.toHaveBeenCalled();
+			expect(control(f, "[data-tc-form-error]").textContent).toBe("could not reach the server");
+			f.remove();
+		}
+	});
+
+	test("an actionless form shows a parsed 4xx message without a native submit", () => {
+		const f = form(`<span data-tc-form-error></span>`);
+		const submit = submitSpy(f);
+		expect(forms.formFailure(f, new commands.CommandError("x", 403, { formError: "not yours" }))).toBe("marked");
+		expect(submit).not.toHaveBeenCalled();
+		expect(control(f, "[data-tc-form-error]").textContent).toBe("not yours");
+	});
+
+	test("an actionless form without an error slot keeps its values and reports the failure", () => {
+		const f = form(`<input name="title" value="x">`);
+		const submit = submitSpy(f);
+		expect(forms.formFailure(f, new commands.CommandError("x", 500))).toBe("ignored");
+		expect(submit).not.toHaveBeenCalled();
+		expect(f.getAttribute("data-tc-error")).toBe("could not reach the server");
+		expect(control(f, "input").getAttribute("value")).toBe("x");
+	});
+
+	test("a 400 without an error slot keeps its values and reports the failure", () => {
+		const f = form(`<input name="title" value="x">`);
+		const submit = submitSpy(f);
+		expect(forms.formFailure(f, new commands.CommandError("x", 400))).toBe("ignored");
+		expect(submit).not.toHaveBeenCalled();
+		expect(control(f, "input").getAttribute("value")).toBe("x");
+	});
+});
+
+test("command error events carry the parsed refusal on both transports", async () => {
+	tc.markReady();
+	stubFetch({ status: 400, body: { error: { message: "bad form", fields: { title: "required" } } } });
+	const events: Array<Record<string, unknown>> = [];
+	tc.on("command", (e) => {
+		if (e.phase === "error") events.push(e as unknown as Record<string, unknown>);
+	});
+	await commands.send("note.add").catch(() => {});
+	await commands.postForm("note.add", "/live/commands", "title=").catch(() => {});
+	expect(events).toHaveLength(2);
+	for (const e of events) {
+		expect(e).toMatchObject({
+			action: "note.add",
+			phase: "error",
+			status: 400,
+			formError: "bad form",
+			fields: { title: "required" },
+		});
+	}
 });
 
 test("command errors carry status, fields and message", () => {
