@@ -9,6 +9,7 @@ package main
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -68,6 +69,14 @@ func main() {
 	mux.HandleFunc("GET /items/{id}", func(rw http.ResponseWriter, r *http.Request) {
 		render(rw, r, components.Item(manifests.Current(), r.URL.Path, r.PathValue("id")))
 	})
+	components.Bump.Handle(w, func(_ *live.Session, in components.BumpIn) (any, error) {
+		if in.By == 0 {
+			in.By = 1
+		}
+		homeCell.Update(func(v int) int { return v + in.By })
+		return live.At(fmt.Sprintf("/?step=%d", homeCell.Get())), nil
+	})
+	mux.Handle("POST /bump", components.Bump.Form(w, nil))
 
 	// The post-swap notification. It is session metadata, not routing
 	// authority: the page was already rendered and served by its normal

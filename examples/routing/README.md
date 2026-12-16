@@ -32,8 +32,12 @@ emits a non-executable `application/tc-page` JSON descriptor in the body. Full
 loads and body swaps follow the same path: the runtime reads the descriptor,
 imports the generated entries, and calls `init`. Page modules live for the
 lifetime of the document; no generic module teardown is attempted on a body
-swap. Any fetch, descriptor, import, or init failure falls back to a normal
-browser navigation.
+swap. Home also has a form for a live command (`routing.bump`) that updates the home
+cell and returns a `live.At` URL. History entries carrying a runtime replay pair
+are claimed by the swap too: on popstate it swaps to the entry URL first, then
+calls the replay callback from the `tc:popstate` event to restore the command
+intent and any URL it returns. Any fetch, descriptor, import, or init failure
+falls back to a normal browser navigation.
 
 ```sh
 npm install

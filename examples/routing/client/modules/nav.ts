@@ -59,7 +59,7 @@ function pageReady(root: ParentNode): Promise<boolean> {
 	});
 }
 
-async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
+async function swap(url: URL, mode: "push" | "pop", replayAfter?: () => Promise<void>): Promise<void> {
 	const id = ++serial;
 	controller?.abort();
 	const ac = new AbortController();
@@ -107,20 +107,23 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 		}
 		await scan(document.body);
 		if (id !== serial) return;
+		if (replayAfter) await replayAfter();
+		if (id !== serial) return;
 
 		if (mode === "push" && location.href !== url.href) {
 			history.pushState({ [HISTORY_KEY]: true }, "", url.href);
 		}
-		lastPath = url.pathname + url.search + url.hash;
-		if (url.hash) {
-			const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+		const at = mode === "push" ? url : new URL(location.href);
+		lastPath = at.pathname + at.search + at.hash;
+		if (at.hash) {
+			const target = document.getElementById(decodeURIComponent(at.hash.slice(1)));
 			if (target) target.scrollIntoView();
 			else window.scrollTo(0, 0);
 		} else if (mode === "push") {
 			window.scrollTo(0, 0);
 		}
 
-		void settle(url);
+		void settle(at);
 	} catch (err) {
 		if ((err as DOMException)?.name === "AbortError" || id !== serial) return;
 		console.warn("tc: swap failed; falling back to full navigation", err);
@@ -153,15 +156,20 @@ function onClick(ev: MouseEvent): void {
 	void swap(url, "push");
 }
 
+interface PopDetail {
+	state: unknown;
+	pair: unknown;
+	replay: () => Promise<void>;
+}
+
 function onPopState(ev: Event): void {
-	const claim = ev as CustomEvent<PopStateEvent>;
-	const state = claim.detail?.state as { tc?: unknown } | null;
-	// Replay-pair entries belong to the runtime's history handler.
-	if (state && typeof state === "object" && "tc" in state) return;
+	const claim = ev as CustomEvent<PopDetail>;
+	const detail = claim.detail;
+	if (!detail) return;
 	claim.preventDefault();
 	const url = new URL(location.href);
-	if (url.pathname + url.search + url.hash === lastPath) return;
-	void swap(url, "pop");
+	if (!detail.pair && url.pathname + url.search + url.hash === lastPath) return;
+	void swap(url, "pop", detail.pair ? detail.replay : undefined);
 }
 
 if (!(window as unknown as Record<string, unknown>).__tcSwapWired) {

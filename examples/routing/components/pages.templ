@@ -11,6 +11,10 @@ templ Home(m *templatic.Manifest, path string, cell *live.Cell[int]) {
 	@Layout(m, path, "Home") {
 		<h1>Server-rendered pages, swapped in place</h1>
 		<p>Live home ticks: <strong>@ui.Cell(cell)</strong></p>
+		@ui.FormFor(Bump, ui.PostTo("/bump")) {
+			<input type="hidden" name="by" value="10"/>
+			<button type="submit">Bump 10</button>
+		}
 		<p { ui.Hook("routing-demo", HookArgs{Page: "home"})... }>Hooked on Home</p>
 		<p>
 			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
