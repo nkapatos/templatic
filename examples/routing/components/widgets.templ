@@ -1,0 +1,19 @@
+package components
+
+// Greeting is a small hooks island. Its script is extracted into the island
+// chunk and loads lazily on the page that renders GreetingIsland.
+//
+//templatic:island tag=routing-greeting props=GreetingProps
+templ Greeting(props GreetingProps) {
+	<div class="island">
+		<p class="island-name">{ props.Name }</p>
+		<p class="island-state">island not mounted</p>
+	</div>
+	<script>
+		onMount((el, props) => {
+			el.dataset.islandMounted = "yes";
+			const state = el.querySelector(".island-state");
+			if (state) state.textContent = `island mounted: ${props?.name ?? ""}`;
+		});
+	</script>
+}

@@ -11,6 +11,7 @@ templ Home(m *templatic.Manifest, path string, cell *live.Cell[int]) {
 	@Layout(m, path, "Home") {
 		<h1>Server-rendered pages, swapped in place</h1>
 		<p>Live home ticks: <strong>@ui.Cell(cell)</strong></p>
+		<p { ui.Hook("routing-demo", HookArgs{Page: "home"})... }>Hooked on Home</p>
 		<p>
 			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
 			a click fetches the same URL, replaces the body, and updates history.
@@ -26,6 +27,8 @@ templ About(m *templatic.Manifest, path string, cell *live.Cell[int]) {
 	@Layout(m, path, "About") {
 		<h1>About</h1>
 		<p>Live about ticks: <strong>@ui.Cell(cell)</strong></p>
+		@GreetingIsland(GreetingProps{Name: "About island"})
+		<p { ui.Hook("routing-demo", HookArgs{Page: "about"})... }>Hooked on About</p>
 		<p>
 			This page declares its generated page module with a server component. The head
 			runtime resolves it through the manifest, imports the generated entry, and calls
