@@ -39,6 +39,13 @@ calls the replay callback from the `tc:popstate` event to restore the command
 intent and any URL it returns. Any fetch, descriptor, import, or init failure
 falls back to a normal browser navigation.
 
+`/plain` and `/plain/next` use `StaticLayout`: Boot loads the runtime and hooks
+without a live token, so a full load opens no SSE connection, while swaps
+between plain pages still work in the same document. Crossing between the live
+and static shells falls back to a full navigation because the persistent Boot
+config/token belongs to the document; the swap compares the non-secret Boot
+config fields (including token presence) before replacing the body.
+
 ```sh
 npm install
 npm run generate

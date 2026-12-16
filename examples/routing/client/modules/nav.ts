@@ -9,6 +9,26 @@ const NAV_OFF = "data-tc-nav";
 const BUSY = "data-tc-nav-busy";
 const HISTORY_KEY = "tcSwap";
 
+interface BootConfig {
+	stream?: string;
+	commands?: string;
+	assets?: string;
+	token?: string;
+}
+
+function configKey(root: ParentNode): string | null {
+	const script = root.querySelector('script[type="application/tc-config"]');
+	if (!script?.textContent) return null;
+	try {
+		const cfg = JSON.parse(script.textContent) as BootConfig;
+		return JSON.stringify([cfg.stream ?? "", cfg.commands ?? "", cfg.assets ?? "", Boolean(cfg.token)]);
+	} catch {
+		return "invalid";
+	}
+}
+
+const documentConfig = configKey(document);
+
 let serial = 0;
 let controller: AbortController | null = null;
 let lastPath = location.pathname + location.search + location.hash;
@@ -88,7 +108,9 @@ async function swap(url: URL, mode: "push" | "pop", replayAfter?: () => Promise<
 		const text = await res.text();
 		if (id !== serial) return;
 		const doc = new DOMParser().parseFromString(text, "text/html");
-		if (!doc.body || doc.documentElement.getAttribute(NAV_OFF) === "off") {
+		if (!doc.body || doc.documentElement.getAttribute(NAV_OFF) === "off" || configKey(doc) !== documentConfig) {
+			// A different Boot shell (for example live <-> static, where the
+			// destination has no live token) needs a fresh document.
 			fallback(url, mode);
 			return;
 		}

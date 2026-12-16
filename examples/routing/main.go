@@ -69,6 +69,12 @@ func main() {
 	mux.HandleFunc("GET /items/{id}", func(rw http.ResponseWriter, r *http.Request) {
 		render(rw, r, components.Item(manifests.Current(), r.URL.Path, r.PathValue("id")))
 	})
+	mux.HandleFunc("GET /plain", func(rw http.ResponseWriter, r *http.Request) {
+		render(rw, r, components.Plain(manifests.Current(), r.URL.Path))
+	})
+	mux.HandleFunc("GET /plain/next", func(rw http.ResponseWriter, r *http.Request) {
+		render(rw, r, components.PlainNext(manifests.Current(), r.URL.Path))
+	})
 	components.Bump.Handle(w, func(_ *live.Session, in components.BumpIn) (any, error) {
 		if in.By == 0 {
 			in.By = 1

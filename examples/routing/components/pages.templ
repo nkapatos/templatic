@@ -58,3 +58,29 @@ templ Item(m *templatic.Manifest, path, id string) {
 		</p>
 	}
 }
+
+// Plain is a page with no live state. It uses StaticLayout (Boot without a
+// live token), so full loads open no SSE connection. A swap between plain
+// pages stays in the same document; crossing to/from live pages falls back to
+// a full navigation.
+templ Plain(m *templatic.Manifest, path string) {
+	@StaticLayout(m, path, "Plain") {
+		<h1>Plain server page</h1>
+		<p>This page has no live state and opens no SSE connection on a full load.</p>
+		<p>Navigate between plain pages to swap without a reload; crossing to Home or About reloads the document.</p>
+		<p>
+			<a href="/plain/next">Next plain page</a>
+			<a href="/">Home (live)</a>
+		</p>
+	}
+}
+
+// PlainNext is the second plain page, so swaps within the static shell can be
+// tested without crossing the live/static boundary.
+templ PlainNext(m *templatic.Manifest, path string) {
+	@StaticLayout(m, path, "Plain next") {
+		<h1>Next plain page</h1>
+		<p>Swapped from the first plain page without a reload and still no live runtime connection.</p>
+		<p><a href="/plain">Back to plain</a></p>
+	}
+}
