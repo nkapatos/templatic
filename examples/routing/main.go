@@ -104,6 +104,9 @@ func main() {
 			http.Error(rw, "path must be a same-origin path", http.StatusBadRequest)
 			return
 		}
+		if s := w.SessionFor(r); s != nil {
+			s.SetURL(in.Path)
+		}
 		log.Printf("routing: navigation settled on %s", in.Path)
 		rw.WriteHeader(http.StatusNoContent)
 	})

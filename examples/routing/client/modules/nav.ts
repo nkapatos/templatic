@@ -3,7 +3,7 @@
 // The runtime handles hooks/islands/live scans; the head page runtime handles
 // generated page-module descriptors; this module owns movement only.
 
-import { scan, teardown } from "templatic";
+import { scan, state, teardown } from "templatic";
 
 const NAV_OFF = "data-tc-nav";
 const BUSY = "data-tc-nav-busy";
@@ -49,9 +49,12 @@ function fallback(url: URL, mode: "push" | "pop"): void {
 
 async function settle(url: URL): Promise<void> {
 	try {
+		const sid = state().sid;
+		if (!sid) return; // static/no-live page: no session to sync
+		const headers: Record<string, string> = { "Content-Type": "application/json", "X-TC-Sid": sid };
 		const res = await fetch("/_nav/settled", {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers,
 			body: JSON.stringify({ path: url.pathname + url.search }),
 			keepalive: true,
 		});

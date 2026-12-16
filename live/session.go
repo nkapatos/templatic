@@ -132,19 +132,24 @@ func (s *Session) URL() url.URL {
 	return s.pageURL
 }
 
-// Accepts only a plain same-origin path.
-func (s *Session) setReportedURL(raw string) {
-	if raw == "" || len(raw) > 2048 || raw[0] != '/' || (len(raw) > 1 && (raw[1] == '/' || raw[1] == '\\')) {
-		return
+// SetURL updates the session's reported page address; only a plain same-origin
+// path is accepted, and it reports whether the URL was stored.
+func (s *Session) SetURL(raw string) bool {
+	if s == nil || raw == "" || len(raw) > 2048 || raw[0] != '/' || (len(raw) > 1 && (raw[1] == '/' || raw[1] == '\\')) {
+		return false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "" || u.Host != "" {
-		return
+		return false
 	}
 	s.mu.Lock()
 	s.pageURL = *u
 	s.mu.Unlock()
+	return true
 }
+
+// Accepts only a plain same-origin path.
+func (s *Session) setReportedURL(raw string) { s.SetURL(raw) }
 
 // SID returns the session identifier.
 func (s *Session) SID() string { return s.sid }
