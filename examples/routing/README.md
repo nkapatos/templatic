@@ -11,10 +11,13 @@ the swap. Any redirect, non-200 response, or failed swap falls back to a normal
 browser navigation.
 
 The layout does not use `Boot` or load the live runtime. The persistent head
-holds the global routing module; page-only modules live in the page body. The
-`/about` body renders the `about` module script. Full loads execute it as a
-normal script; after a body swap, the routing module imports the page modules
-declared by the fetched body and calls their exported `init()` hook.
+holds two deferred global modules: `runtime` owns page initialization (it
+scans the initial body and listens for `tc:page` events), and `nav` handles
+click/fetch/morph/history and dispatches `tc:page` after a swap. Page-only
+modules live in the page body as declarative markers: the `/about` body renders
+`ui.Module("about")`. The runtime resolves the marker through the generated
+manifest, imports the module, and calls its exported `init()` hook on both
+full loads and body swaps.
 
 ```sh
 npm install

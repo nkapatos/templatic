@@ -1,6 +1,9 @@
 package components
 
-import "github.com/nkapatos/templatic"
+import (
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/ui"
+)
 
 // Home is the index page.
 templ Home(m *templatic.Manifest, path string) {
@@ -21,14 +24,14 @@ templ About(m *templatic.Manifest, path string) {
 	@Layout(m, path, "About") {
 		<h1>About</h1>
 		<p>
-			This page declares a page-only module in its body. Full loads execute it as a
-			normal script; a body swap imports the script declared by the fetched body and
-			calls its init hook.
+			This page declares a page-only module with a body marker. The head runtime
+			resolves the marker through the manifest, imports the module, and calls its
+			init hook on both full loads and body swaps.
 		</p>
 		<p data-about-script>page module has not run</p>
 		<p>Navigate away and back: the module is imported once, but init runs for each fresh DOM.</p>
 		<p><a href="/">Back home</a></p>
-		<script type="module" src={ moduleURL(m, "about") } data-tc-page></script>
+		@ui.Module("about")
 	}
 }
 

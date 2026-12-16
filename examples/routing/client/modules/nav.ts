@@ -45,12 +45,22 @@ async function settle(url: URL): Promise<void> {
 	}
 }
 
-async function initPageModule(src: string): Promise<void> {
-	// import() evaluates a module once per URL. init() is the explicit
-	// per-DOM hook the page module exports; it must be idempotent because a
-	// full load's top-level run may have initialized the same DOM already.
-	const mod = (await import(/* @vite-ignore */ src)) as { init?: () => void };
-	mod.init?.();
+function pageReady(root: ParentNode): Promise<void> {
+	return new Promise((resolve) => {
+		let done = false;
+		const finish = (): void => {
+			if (done) return;
+			done = true;
+			resolve();
+		};
+		const ev = new CustomEvent<{ root: ParentNode; done: () => void }>("tc:page", {
+			detail: { root, done: finish },
+			cancelable: true,
+		});
+		document.dispatchEvent(ev);
+		// No runtime listening: the DOM swap still stands, so do not stall.
+		if (!ev.defaultPrevented) finish();
+	});
 }
 
 async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
@@ -87,16 +97,13 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 			return;
 		}
 
-		const pageModules = Array.from(
-			doc.body.querySelectorAll<HTMLScriptElement>('script[type="module"][data-tc-page]'),
-			(script) => script.src,
-		).filter(Boolean);
-
 		document.title = doc.title;
 		if (doc.documentElement.lang) document.documentElement.lang = doc.documentElement.lang;
 		Idiomorph.morph(document.body, doc.body, { morphStyle: "innerHTML" });
 
-		await Promise.all(pageModules.map(initPageModule));
+		// The page runtime owns initialization of the new DOM. If no runtime
+		// is present the DOM swap still stands.
+		await pageReady(document.body);
 		if (id !== serial) return;
 
 		if (mode === "push" && location.href !== url.href) {

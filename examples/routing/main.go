@@ -31,11 +31,22 @@ func main() {
 		addr = v
 	}
 
-	manifests, err := templatic.ManifestFor(os.Getenv("TC_MODE"), distDir)
+	mode := os.Getenv("TC_MODE")
+	manifests, err := templatic.ManifestFor(mode, distDir)
 	if err != nil {
 		log.Fatalf("routing: %v (run `go tool templatic generate` first)", err)
 	}
 	defer manifests.Close()
+	// Re-read the manifest per request in dev so a client rebuild is picked
+	// up without restarting the example server.
+	current := func() *templatic.Manifest {
+		if mode == "dev" {
+			if m, err := templatic.LoadManifest(distDir); err == nil {
+				return m
+			}
+		}
+		return manifests.Current()
+	}
 
 	render := func(rw http.ResponseWriter, r *http.Request, c templ.Component) {
 		rw.Header().Set("Cache-Control", "no-cache")
@@ -44,13 +55,13 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.Home(manifests.Current(), r.URL.Path))
+		render(rw, r, components.Home(current(), r.URL.Path))
 	})
 	mux.HandleFunc("GET /about", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.About(manifests.Current(), r.URL.Path))
+		render(rw, r, components.About(current(), r.URL.Path))
 	})
 	mux.HandleFunc("GET /items/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		render(rw, r, components.Item(manifests.Current(), r.URL.Path, r.PathValue("id")))
+		render(rw, r, components.Item(current(), r.URL.Path, r.PathValue("id")))
 	})
 
 	// The post-swap notification. It is session metadata, not routing
