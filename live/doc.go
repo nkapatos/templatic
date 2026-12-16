@@ -28,7 +28,8 @@
 // A [Cell] is a typed, versioned value shared by every session. [NewCell]
 // declares it; [Cell.Set] and [Cell.Update] store a new value and publish
 // it to the sessions whose page uses it. A [CellFamily] is a keyed set of
-// such cells under one topic prefix, for one cell per entity.
+// such cells under one topic prefix, for one cell per entity; its Get returns
+// an error for a key outside the topic grammar, since keys come from data.
 //
 // A cell is published whole: each change sends the entire value to the
 // sessions whose page uses the cell, and a new stream starts with the world
@@ -69,7 +70,9 @@
 //     [SessionCellDecl.Seed].
 //   - [DeclareSessionRegion] is a region rendered from a per-session view
 //     model, pushed with [SessionRegion.Swap] or to the sessions whose page
-//     shows it with [SessionRegion.Refresh].
+//     shows it with [SessionRegion.Refresh]. When its renderer raises a
+//     command that swaps it, bind Renders in init, share a topic constant or
+//     declare it with //templatic:region to avoid a Go initialization cycle.
 //   - [DeclareSessionValue] is a server-only value that is never published.
 //
 // [World.OnConnect], [World.OnResume] and [World.OnDisconnect] register

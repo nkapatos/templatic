@@ -2,6 +2,7 @@ package generate
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -628,6 +629,26 @@ func mustBootName(t *testing.T, opts Options) string {
 	return boot
 }
 
+func TestRebuildsKeepChunkFromTwoGenerationsBack(t *testing.T) {
+	opts := testAppOpts(t)
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	first := readModules(t, opts)["islands/user-card"].File
+	if first == "" {
+		t.Fatal("manifest missing island user-card")
+	}
+	for i := 0; i < 2; i++ {
+		setIslandScript(t, opts, fmt.Sprintf(`onMount((el) => { el.dataset.rev = "%d"; })`, i))
+		if _, err := Run(opts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(distOf(opts), filepath.FromSlash(first))); err != nil {
+		t.Fatalf("chunk from two rebuilds ago was pruned: %v", err)
+	}
+}
+
 func TestIslandConstructorsEmitted(t *testing.T) {
 	root, s := runApp(t)
 	got := read(t, filepath.Join(root.Root, "widgets", "card_tc.go"))
@@ -698,6 +719,8 @@ func TestRegionPragmaEmitsDeclarations(t *testing.T) {
 		"var PanelRegion = live.DeclareSessionRegion[CardProps](PanelTopic)",
 		"func init() { PanelRegion.Renders(Panel) }",
 		"var EmptyRegion = live.DeclareSessionRegion[struct{}](\"w.empty\")",
+		"var NamedRegion = live.DeclareSessionRegion[struct{}](\"w.named\")",
+		"func init() { NamedRegion.Renders(func(struct{}) templ.Component { return namedCard() }) }",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("regions_tc.go missing %q:\n%s", want, got)
@@ -715,12 +738,18 @@ func TestRegionPragmaGrammar(t *testing.T) {
 		"//templatic:region topic-of=a.b.c",
 		"//templatic:region topic=a b",
 		"//templatic:region tag=x",
+		"//templatic:region topic=a name=not-valid",
+		"//templatic:region topic=a name=func",
+		"//templatic:region topic=a name=A name=B",
 	} {
 		if _, _, _, err := parseRegionPragma(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
 	}
 	if s, _, ok, err := parseRegionPragma("//templatic:region topic=my.topic"); !ok || err != nil || s.topicExpr != `"my.topic"` {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if s, _, ok, err := parseRegionPragma("//templatic:region topic=my.topic name=MyRegion"); !ok || err != nil || s.name != "MyRegion" {
 		t.Fatalf("%+v %v", s, err)
 	}
 }

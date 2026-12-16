@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"html"
 	"io"
+	"log"
 	"strings"
 	"testing"
 
@@ -168,6 +169,20 @@ func TestRegionEmitsMarkerWithPageContent(t *testing.T) {
 	}
 	if render(t, ui.Region("empty", nil)) != `<div data-tc-region="empty"></div>` {
 		t.Fatalf("nil-content region markup wrong")
+	}
+}
+
+func TestRegionWarnsOnNestedMarker(t *testing.T) {
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	got := render(t, ui.Region("outer", ctxComp(`<div data-tc-region="inner"><p>x</p></div>`)))
+	if got != `<div data-tc-region="outer"><div data-tc-region="inner"><p>x</p></div></div>` {
+		t.Fatalf("region markup wrong: %q", got)
+	}
+	if !strings.Contains(logs.String(), `ui.Region("outer")`) || !strings.Contains(logs.String(), "nesting") {
+		t.Fatalf("missing nested-region warning: %q", logs.String())
 	}
 }
 

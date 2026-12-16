@@ -38,11 +38,21 @@ type Feature struct {
 // Register declares the likes on w and returns the handlers.
 func Register(w *live.World) *Feature {
 	likes := live.NewCellFamily(w, "likes", 0)
+	// Catalog ids are fixed and valid topics, so resolve their cells once at startup.
+	likesByID := make(map[string]*live.Cell[int], len(catalog))
+	for _, it := range catalog {
+		c, err := likes.Get(it.ID)
+		if err != nil {
+			panic("items: catalog id " + it.ID + ": " + err.Error())
+		}
+		likesByID[it.ID] = c
+	}
 	like := func(id string) error {
-		if _, ok := find(id); !ok {
+		c, ok := likesByID[id]
+		if !ok {
 			return live.NotFound("no item " + id)
 		}
-		likes.Get(id).Update(func(n int) int { return n + 1 })
+		c.Update(func(n int) int { return n + 1 })
 		return nil
 	}
 	Like.Handle(w, func(_ *live.Session, in LikeIn) (any, error) {
@@ -52,7 +62,7 @@ func Register(w *live.World) *Feature {
 		return live.Redirect("/items/" + in.ID), nil
 	})
 	return &Feature{
-		List: templ.Handler(List(catalog, likes)),
+		List: templ.Handler(List(catalog, likesByID)),
 		Show: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			it, ok := find(id)
@@ -60,7 +70,7 @@ func Register(w *live.World) *Feature {
 				page.ServeNotFound(rw, r, "There is no item "+id+".")
 				return
 			}
-			templ.Handler(Detail(it, likes.Get(id))).ServeHTTP(rw, r)
+			templ.Handler(Detail(it, likesByID[id])).ServeHTTP(rw, r)
 		}),
 		LikeForm: Like.Form(w, nil),
 	}

@@ -35,21 +35,34 @@ func NewCellFamilyFunc[T any](w *World, prefix string, initial func(key string) 
 // Topic returns the topic of key's cell, without creating it.
 func (f *CellFamily[T]) Topic(key string) string { return f.prefix + "." + key }
 
-// Get returns key's cell, declaring it on first use; it panics on an invalid key.
-func (f *CellFamily[T]) Get(key string) *Cell[T] {
+// Get returns key's cell, declaring it on first use; a key outside the topic grammar is an error, since keys come
+// from data.
+func (f *CellFamily[T]) Get(key string) (*Cell[T], error) {
+	if err := checkTopic(key); err != nil {
+		return nil, fmt.Errorf("live: cell family %q: key %q: %w", f.prefix, key, err)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if c, ok := f.cells[key]; ok {
-		return c
+		return c, nil
 	}
-	c := NewCell(f.world, f.Topic(key), f.initial(key))
+	topic := f.Topic(key)
+	initial := f.initial(key)
+	f.world.mu.Lock()
+	if _, ok := f.world.cells[topic]; ok {
+		f.world.mu.Unlock()
+		return nil, fmt.Errorf("live: cell family %q: key %q: topic %q is already declared", f.prefix, key, topic)
+	}
+	c := &Cell[T]{world: f.world, name: topic, value: initial}
+	f.world.cells[topic] = c
+	f.world.mu.Unlock()
 	c.mu.Lock()
 	if c.version < f.floor {
 		c.version = f.floor
 	}
 	c.mu.Unlock()
 	f.cells[key] = c
-	return c
+	return c, nil
 }
 
 // Keys returns the keys with a declared cell, in no particular order.

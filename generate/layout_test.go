@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -197,7 +198,7 @@ func gens(t *testing.T, dist string) [][]string {
 	return g.Generations
 }
 
-func TestPruneKeepsCurrentAndPreviousGeneration(t *testing.T) {
+func TestPruneKeepsRecentGenerations(t *testing.T) {
 	dist := t.TempDir()
 	touch := func(names ...string) {
 		for _, n := range names {
@@ -207,33 +208,34 @@ func TestPruneKeepsCurrentAndPreviousGeneration(t *testing.T) {
 	unknown := filepath.Join(dist, "robots.txt")
 	writeFile(t, unknown, "keep me")
 
-	touch("tc.json", "a.js", "common.js")
-	if err := recordGeneration(dist, []string{"tc.json", "a.js", "common.js"}); err != nil {
+	touch("tc.json", "old.js", "common.js")
+	if err := recordGeneration(dist, []string{"tc.json", "old.js", "common.js"}); err != nil {
 		t.Fatal(err)
 	}
-	touch("b.js")
-	if err := recordGeneration(dist, []string{"tc.json", "b.js", "common.js"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range []string{"a.js", "b.js", "common.js"} {
-		if !exists(filepath.Join(dist, n)) {
-			t.Fatalf("%s pruned after two generations", n)
+	for i := 1; i < keepGenerations; i++ {
+		name := fmt.Sprintf("g%d.js", i)
+		touch(name)
+		if err := recordGeneration(dist, []string{"tc.json", name, "common.js"}); err != nil {
+			t.Fatal(err)
+		}
+		if !exists(filepath.Join(dist, "old.js")) {
+			t.Fatalf("old.js pruned after %d generations", i+1)
 		}
 	}
-	touch("c.js")
-	if err := recordGeneration(dist, []string{"tc.json", "c.js", "common.js"}); err != nil {
+	touch("new.js")
+	if err := recordGeneration(dist, []string{"tc.json", "new.js", "common.js"}); err != nil {
 		t.Fatal(err)
 	}
-	if exists(filepath.Join(dist, "a.js")) {
-		t.Error("a.js (only in the oldest generation) survived")
+	if exists(filepath.Join(dist, "old.js")) {
+		t.Error("old.js (only in the oldest pruned generation) survived")
 	}
-	for _, n := range []string{"b.js", "c.js", "common.js", "tc.json", "robots.txt"} {
+	for _, n := range []string{"g1.js", "new.js", "common.js", "tc.json", "robots.txt"} {
 		if !exists(filepath.Join(dist, n)) {
 			t.Errorf("%s was pruned", n)
 		}
 	}
-	if got := len(gens(t, dist)); got != 2 {
-		t.Errorf("record holds %d generations, want 2", got)
+	if got := len(gens(t, dist)); got != keepGenerations {
+		t.Errorf("record holds %d generations, want %d", got, keepGenerations)
 	}
 }
 
@@ -281,19 +283,25 @@ func TestBuildPrunesOnlyOlderGenerations(t *testing.T) {
 	dist := filepath.Join(opts.Root, GenDir, "dist")
 	user := filepath.Join(dist, "robots.txt")
 	writeFile(t, user, "keep")
-	writeFile(t, filepath.Join(dist, "chunks", "chunk-OLD.js"), "old")
+	var recorded [][]string
+	for i := 0; i < keepGenerations-1; i++ {
+		name := fmt.Sprintf("chunks/chunk-OLD-%d.js", i)
+		writeFile(t, filepath.Join(dist, filepath.FromSlash(name)), "old")
+		recorded = append(recorded, []string{name})
+	}
 	writeFile(t, filepath.Join(dist, "chunks", "chunk-PREV.js"), "prev")
-	if err := writeGenerations(dist, generations{[][]string{{"chunks/chunk-OLD.js"}, {"chunks/chunk-PREV.js"}}}); err != nil {
+	recorded = append(recorded, []string{"chunks/chunk-PREV.js"})
+	if err := writeGenerations(dist, generations{recorded}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Run(Options{Root: opts.Root}); err != nil {
 		t.Fatal(err)
 	}
-	if exists(filepath.Join(dist, "chunks", "chunk-OLD.js")) {
+	if exists(filepath.Join(dist, "chunks", "chunk-OLD-0.js")) {
 		t.Error("chunk from an older generation survived")
 	}
 	if !exists(filepath.Join(dist, "chunks", "chunk-PREV.js")) {
-		t.Error("previous generation's chunk was pruned")
+		t.Error("recent generation's chunk was pruned")
 	}
 	if !exists(user) {
 		t.Error("unrecorded file was pruned")

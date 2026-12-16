@@ -137,12 +137,32 @@ func TestSessionRegionRenderAndSwap(t *testing.T) {
 func TestCellFamily(t *testing.T) {
 	w := NewWorld()
 	f := NewCellFamilyFunc(w, "brain.status", func(k string) string { return "idle:" + k })
-	a := f.Get("c1")
-	if a != f.Get("c1") || a.Get() != "idle:c1" || a.Name() != "brain.status.c1" {
+	a, err := f.Get("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := f.Get("c1")
+	if err != nil || same != a || a.Get() != "idle:c1" || a.Name() != "brain.status.c1" {
 		t.Fatal("Get must declare once under prefix.key")
 	}
 	if _, ok := w.cells["brain.status.c1"]; !ok {
 		t.Fatal("family cells are world cells")
+	}
+	if _, err := f.Get("a.b"); err != nil || !f.Has("a.b") {
+		t.Fatalf("a dotted key is inside the topic grammar: %v", err)
+	}
+	// A dotted key must not silently join another family's prefix and key.
+	other := NewCellFamily[int](w, "brain", 0)
+	if _, err := other.Get("status.a.b"); err == nil {
+		t.Fatal("overlapping family topics must not share a cell")
+	}
+	for _, bad := range []string{"", "not ok", "a/b", "a?"} {
+		if _, err := f.Get(bad); err == nil {
+			t.Errorf("Get(%q) accepted an invalid key", bad)
+		}
+		if f.Has(bad) {
+			t.Errorf("Get(%q) declared an invalid key", bad)
+		}
 	}
 	f.Forget("c1")
 	if f.Has("c1") {
@@ -151,7 +171,10 @@ func TestCellFamily(t *testing.T) {
 	if _, ok := w.cells["brain.status.c1"]; ok {
 		t.Fatal("Forget must drop the world cell")
 	}
-	again := f.Get("c1")
+	again, err := f.Get("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	again.Set("x")
 	if again == a || again.Get() != "x" {
 		t.Fatal("a forgotten key re-declares fresh")
@@ -159,11 +182,16 @@ func TestCellFamily(t *testing.T) {
 	again.Set("y")
 	again.Set("z")
 	f.Forget("c1")
-	if f.Get("c1").Version() < 3 {
-		t.Fatal("a re-declared cell must start above the forgotten versions")
+	redeclared, err := f.Get("c1")
+	if err != nil || redeclared.Version() < 3 {
+		t.Fatalf("a re-declared cell must start above the forgotten versions: %v %d", err, redeclared.Version())
 	}
-	f.Get("c2")
-	f.Get("c3")
+	if _, err := f.Get("c2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Get("c3"); err != nil {
+		t.Fatal(err)
+	}
 	f.Clear()
 	if len(w.cells) != 0 {
 		t.Fatalf("Clear left %d cells", len(w.cells))
