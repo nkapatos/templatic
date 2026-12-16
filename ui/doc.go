@@ -46,6 +46,8 @@
 //     endpoint and there is no native fallback; use [Hidden] for values a
 //     route would otherwise supply. It panics when the input type has a field a
 //     form cannot fill. [Multipart] makes it an upload form.
+//     [ClearOnSuccess], [ResetOnSuccess] and [FocusOnSuccess] set what the
+//     runtime does after a successful submit.
 //
 // Button, Link and FormFor take their content as templ children.
 //
@@ -61,8 +63,9 @@
 //
 // # Client code
 //
-//   - [Hook] returns attributes that attach a client hook to an element, with
-//     JSON-encoded arguments.
+//   - [Hook] returns attributes that attach one client hook to an element;
+//     [Hooks] attaches several in order, with arguments keyed by hook name.
+//     The runtime mounts them in order and destroys them in reverse.
 //   - [Island] wraps a component as a client island: markup rendered on the
 //     server and hydrated by a client module, named by a //templatic:island
 //     pragma. Render islands before Boot, which preloads their modules.
@@ -72,9 +75,9 @@
 //
 // Components that render an element accept [Option] values: [Class] adds
 // classes, [Attrs] adds attributes, [PostTo] adds a Button fallback action, and
-// the options above ([Swaps], [Multipart], [Failed]) apply where the component
-// supports them. Attrs panics on data-tc-* attributes and on attributes the
-// element owns.
+// the options above ([Swaps], [Multipart], [Failed], [ClearOnSuccess],
+// [ResetOnSuccess], [FocusOnSuccess]) apply where the component supports them.
+// Attrs panics on data-tc-* attributes and on attributes the element owns.
 //
 // # Deprecated
 //

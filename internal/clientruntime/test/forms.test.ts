@@ -292,3 +292,77 @@ describe("send", () => {
 	});
 });
 
+
+describe("success policy", () => {
+	test("ClearOnSuccess clears named fields, leaves the rest, and FocusOnSuccess focuses the named field", () => {
+		const f = form(`
+			<textarea name="body">hello</textarea>
+			<input name="title" value="t">
+			<select name="team"><option value="a">A</option><option value="b" selected>B</option></select>
+			<input name="subscribe" type="checkbox" checked>
+			<input name="other" value="keep">`);
+		f.setAttribute("data-tc-clear-on-success", '["body","title","subscribe"]');
+		f.setAttribute("data-tc-focus-on-success", "body");
+		const body = control(f, '[name="body"]') as HTMLTextAreaElement;
+		const title = control(f, '[name="title"]') as HTMLInputElement;
+		const team = control(f, '[name="team"]') as HTMLSelectElement;
+		const subscribe = control(f, '[name="subscribe"]') as HTMLInputElement;
+		const other = control(f, '[name="other"]') as HTMLInputElement;
+		forms.formSuccess(f);
+		expect([body.value, title.value, subscribe.checked, other.value, team.value]).toEqual(["", "", false, "keep", "b"]);
+		expect(document.activeElement).toBe(body);
+	});
+
+	test("ResetOnSuccess restores defaults, clears error marks, then focuses the requested field", () => {
+		const f = form(`
+			<input name="title" value="default">
+			<input name="done" type="checkbox" checked>
+			<span data-tc-field-error="title">required</span>`);
+		f.setAttribute("data-tc-reset-on-success", "");
+		f.setAttribute("data-tc-focus-on-success", "title");
+		const title = control(f, '[name="title"]') as HTMLInputElement;
+		const done = control(f, '[name="done"]') as HTMLInputElement;
+		title.value = "typed";
+		done.checked = false;
+		f.setAttribute("data-tc-error", "old");
+		forms.formSuccess(f);
+		expect([title.value, done.checked]).toEqual(["default", true]);
+		expect(control(f, '[data-tc-field-error="title"]').textContent).toBe("");
+		expect(f.hasAttribute("data-tc-error")).toBe(false);
+		expect(document.activeElement).toBe(title);
+	});
+
+	test("a successful submit applies the form's success policy", async () => {
+		tc.markReady();
+		stubFetch({ status: 204 });
+		const f = form(`<input name="title"><span data-tc-form-error>old</span>`);
+		f.setAttribute("method", "POST");
+		f.setAttribute("data-tc-form", "note.add");
+		f.setAttribute("data-tc-clear-on-success", '["title"]');
+		f.setAttribute("data-tc-focus-on-success", "title");
+		const title = control(f, '[name="title"]') as HTMLInputElement;
+		title.value = "typed";
+		forms.wireForms();
+		f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		await settle();
+		expect(title.value).toBe("");
+		expect(control(f, "[data-tc-form-error]").textContent).toBe("");
+		expect(f.hasAttribute("data-tc-error")).toBe(false);
+		expect(document.activeElement).toBe(title);
+	});
+
+	test("a failed submit keeps its values even with ClearOnSuccess", async () => {
+		tc.markReady();
+		stubFetch({ status: 400, body: { error: { message: "bad", fields: { title: "required" } } } });
+		const f = form(`<input name="title"><span data-tc-field-error="title"></span>`);
+		f.setAttribute("method", "POST");
+		f.setAttribute("data-tc-form", "note.add");
+		f.setAttribute("data-tc-clear-on-success", '["title"]');
+		const title = control(f, '[name="title"]') as HTMLInputElement;
+		title.value = "typed";
+		forms.wireForms();
+		f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		await settle();
+		expect(title.value).toBe("typed");
+	});
+});

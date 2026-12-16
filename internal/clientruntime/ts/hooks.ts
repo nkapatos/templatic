@@ -18,6 +18,11 @@ export interface HookCallbacks<A = unknown> {
 	reconnected?(ctx: HookContext<A>): void;
 }
 
+interface Spec {
+	name: string;
+	args: unknown;
+}
+
 interface Instance {
 	name: string;
 	ctx: HookContext;
@@ -27,18 +32,31 @@ interface Instance {
 }
 
 const defs = new Map<string, HookCallbacks>();
-const instances = new Map<Element, Instance>();
+const instances = new Map<Element, Instance[]>();
 const SELECTOR = "[data-tc-hook]";
 
-function readArgs(el: Element): unknown {
+function readHookSpecs(el: Element): Spec[] {
+	const names = (el.getAttribute("data-tc-hook") ?? "").split(/\s+/).filter(Boolean);
+	if (names.length === 0) return [];
 	const raw = el.getAttribute("data-tc-hook-args");
-	if (raw === null || raw === "") return null;
-	try {
-		return JSON.parse(raw);
-	} catch (err) {
-		recordListenerError(`hook args (${el.getAttribute("data-tc-hook")})`, err);
-		return null;
+	let parsed: unknown = null;
+	if (raw !== null && raw !== "") {
+		try {
+			parsed = JSON.parse(raw);
+		} catch (err) {
+			recordListenerError(`hook args (${names.join(" ")})`, err);
+			return names.map((name) => ({ name, args: null }));
+		}
 	}
+	if (names.length === 1) return [{ name: names[0], args: parsed }];
+	const keyed = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+	if (parsed !== null && keyed === null) {
+		recordListenerError(`hook args (${names.join(" ")})`, new Error("multi-hook args must be an object keyed by hook name"));
+	}
+	return names.map((name) => ({
+		name,
+		args: keyed !== null && Object.prototype.hasOwnProperty.call(keyed, name) ? keyed[name] : null,
+	}));
 }
 
 function call(inst: Instance, phase: keyof HookCallbacks): void {
@@ -58,23 +76,32 @@ function insideIsland(el: Element): boolean {
 	return false;
 }
 
-function mount(el: Element): void {
-	const name = el.getAttribute("data-tc-hook") ?? "";
-	const def = defs.get(name);
-	if (!def) return; // pending: defineHook resolves it later
+function newInstance(el: Element, spec: Spec): Instance {
 	const sc = scope();
-	const ctx = Object.assign(Object.create(null) as object, sc.ctx, { el, args: readArgs(el) }) as HookContext;
-	const inst: Instance = { name, ctx, scope: sc, def, updating: false };
-	instances.set(el, inst);
-	call(inst, "mounted");
+	const ctx = Object.assign(Object.create(null) as object, sc.ctx, { el, args: spec.args }) as HookContext;
+	return { name: spec.name, ctx, scope: sc, def: defs.get(spec.name)!, updating: false };
+}
+
+function mount(el: Element): void {
+	const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
+	if (specs.length === 0) {
+		instances.delete(el);
+		return;
+	}
+	const list = specs.map((spec) => newInstance(el, spec));
+	instances.set(el, list);
+	for (const inst of list) call(inst, "mounted");
 }
 
 function destroy(el: Element): void {
-	const inst = instances.get(el);
-	if (!inst) return;
+	const list = instances.get(el);
+	if (!list) return;
 	instances.delete(el);
-	inst.scope.dispose();
-	call(inst, "destroyed");
+	for (let i = list.length - 1; i >= 0; i--) {
+		const inst = list[i];
+		inst.scope.dispose();
+		call(inst, "destroyed");
+	}
 }
 
 function hookElements(root: ParentNode): Element[] {
@@ -85,13 +112,47 @@ function hookElements(root: ParentNode): Element[] {
 	return out;
 }
 
+function sameNames(insts: Instance[], specs: Spec[]): boolean {
+	return insts.length === specs.length && insts.every((inst, i) => inst.name === specs[i].name);
+}
+
+// preservesOrder reports whether every mounted hook still appears in specs in the same relative order.
+function preservesOrder(insts: Instance[], specs: Spec[]): boolean {
+	let at = 0;
+	for (const inst of insts) {
+		while (at < specs.length && specs[at].name !== inst.name) at++;
+		if (at >= specs.length) return false;
+		at++;
+	}
+	return true;
+}
+
 /** scanHooks mounts every defined, unmounted hook under root; idempotent. */
 export function scanHooks(root: ParentNode = document): void {
 	for (const el of hookElements(root)) {
 		if (insideIsland(el)) continue;
-		const inst = instances.get(el);
-		if (inst && inst.name === el.getAttribute("data-tc-hook")) continue;
-		if (inst) destroy(el);
+		const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
+		const cur = instances.get(el) ?? [];
+		if (sameNames(cur, specs)) continue;
+		if (cur.length > 0 && preservesOrder(cur, specs)) {
+			const existing = new Map(cur.map((inst) => [inst.name, inst]));
+			const next: Instance[] = [];
+			const added: Instance[] = [];
+			for (const spec of specs) {
+				const kept = existing.get(spec.name);
+				if (kept) {
+					next.push(kept);
+				} else {
+					const fresh = newInstance(el, spec);
+					next.push(fresh);
+					added.push(fresh);
+				}
+			}
+			instances.set(el, next);
+			for (const inst of added) call(inst, "mounted");
+			continue;
+		}
+		if (cur.length > 0) destroy(el);
 		mount(el);
 	}
 }
@@ -121,26 +182,33 @@ export const morphCallbacks = {
 		return true;
 	},
 	beforeNodeMorphed(oldNode: Node, newNode: Node): boolean {
-		const inst = instances.get(oldNode as Element);
-		if (inst && (oldNode as Element).outerHTML !== (newNode as Element).outerHTML) {
-			inst.updating = true;
-			call(inst, "beforeUpdate");
+		const insts = instances.get(oldNode as Element);
+		if (insts && insts.length > 0 && (oldNode as Element).outerHTML !== (newNode as Element).outerHTML) {
+			for (const inst of insts) {
+				inst.updating = true;
+				call(inst, "beforeUpdate");
+			}
 		}
 		return true;
 	},
 	afterNodeMorphed(oldNode: Node): void {
 		const el = oldNode as Element;
-		const inst = instances.get(el);
-		if (!inst) return;
-		if (inst.name !== el.getAttribute("data-tc-hook")) {
+		const insts = instances.get(el);
+		if (!insts || insts.length === 0) return;
+		const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
+		if (!sameNames(insts, specs)) {
 			destroy(el);
 			mount(el);
 			return;
 		}
-		if (!inst.updating) return;
-		inst.updating = false;
-		inst.ctx.args = readArgs(el);
-		call(inst, "updated");
+		if (!insts.some((inst) => inst.updating)) return;
+		const argsByName = new Map(specs.map((spec) => [spec.name, spec.args]));
+		for (const inst of insts) {
+			inst.ctx.args = argsByName.has(inst.name) ? argsByName.get(inst.name) : null;
+			if (!inst.updating) continue;
+			inst.updating = false;
+			call(inst, "updated");
+		}
 	},
 	beforeNodeRemoved(node: Node): boolean {
 		if (typeof (node as Partial<Element>).querySelectorAll === "function" || typeof (node as Partial<Element>).getAttribute === "function") {
@@ -165,9 +233,9 @@ export function wireHooks(): void {
 	if (wired) return;
 	wired = true;
 	on("disconnect", () => {
-		for (const inst of [...instances.values()]) call(inst, "disconnected");
+		for (const inst of [...instances.values()].flat()) call(inst, "disconnected");
 	});
 	on("resume", () => {
-		for (const inst of [...instances.values()]) call(inst, "reconnected");
+		for (const inst of [...instances.values()].flat()) call(inst, "reconnected");
 	});
 }

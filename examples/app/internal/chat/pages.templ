@@ -72,17 +72,15 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 			<section>
 				<h1 class="text-2xl font-bold">#{ room }</h1>
 				@chat.With(templ.Attributes{"class": listClass})
-				<div { ui.Hook("reset-on-ok", Post.Name())... }>
-					@ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2")) {
-						@ui.FormError(ui.Class(errText))
-						<label>
-							Message
-							<input class={ field } name="text" autocomplete="off" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
-						</label>
-						@ui.FieldError("text", ui.Class(errText))
-						<p><button class={ button } type="submit">Send</button></p>
-					}
-				</div>
+				@ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2"), ui.ClearOnSuccess("text"), ui.FocusOnSuccess("text")) {
+					@ui.FormError(ui.Class(errText))
+					<label>
+						Message
+						<input class={ field } name="text" autocomplete="off" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+					</label>
+					@ui.FieldError("text", ui.Class(errText))
+					<p><button class={ button } type="submit">Send</button></p>
+				}
 			</section>
 			<aside>
 				<h2 class="text-lg font-semibold">Notice</h2>

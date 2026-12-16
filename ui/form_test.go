@@ -149,3 +149,47 @@ func TestRefusedRendersInputErrorsAndStatusErrors(t *testing.T) {
 		t.Fatalf("status error: %d %q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestFormSuccessOptionsRender(t *testing.T) {
+	got := renderForm(t,
+		ui.ResetOnSuccess(),
+		ui.ClearOnSuccess("title", "n"),
+		ui.ClearOnSuccess("n", `body"text`),
+		ui.FocusOnSuccess(`body"text`),
+	)
+	for _, want := range []string{
+		`data-tc-reset-on-success`,
+		`data-tc-clear-on-success="[&quot;title&quot;,&quot;n&quot;,&quot;body\&quot;text&quot;]"`,
+		`data-tc-focus-on-success="body&quot;text"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s in %s", want, got)
+		}
+	}
+	plain := renderForm(t)
+	for _, marker := range []string{"data-tc-reset-on-success", "data-tc-clear-on-success", "data-tc-focus-on-success"} {
+		if strings.Contains(plain, marker) {
+			t.Fatalf("default form has %s: %s", marker, plain)
+		}
+	}
+}
+
+func TestFormSuccessOptionsRejectEmptyNames(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		call func()
+	}{
+		{"clear none", func() { ui.ClearOnSuccess() }},
+		{"clear empty", func() { ui.ClearOnSuccess("") }},
+		{"focus empty", func() { ui.FocusOnSuccess("") }},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: expected panic", tc.name)
+				}
+			}()
+			tc.call()
+		}()
+	}
+}

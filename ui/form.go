@@ -2,11 +2,13 @@ package ui
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -59,6 +61,25 @@ func renderForm(name, action string, cfg elemConfig) templ.Component {
 				return err
 			}
 		}
+		if cfg.resetOnSuccess {
+			if _, err := io.WriteString(w, ` data-tc-reset-on-success`); err != nil {
+				return err
+			}
+		}
+		if len(cfg.clearOnSuccess) > 0 {
+			enc, err := json.Marshal(cfg.clearOnSuccess)
+			if err != nil {
+				return err
+			}
+			if err := markup.WriteStrings(w, ` data-tc-clear-on-success="`, markup.EscapeAttr(string(enc)), `"`); err != nil {
+				return err
+			}
+		}
+		if cfg.focusOnSuccess != "" {
+			if err := markup.WriteStrings(w, ` data-tc-focus-on-success="`, markup.EscapeAttr(cfg.focusOnSuccess), `"`); err != nil {
+				return err
+			}
+		}
 		if err := cfg.writeExtras(w); err != nil {
 			return err
 		}
@@ -88,6 +109,38 @@ type FormOption = Option
 
 // Multipart makes a FormFor form post multipart/form-data, for file fields.
 func Multipart() FormOption { return func(c *elemConfig) { c.multipart = true } }
+
+// ClearOnSuccess clears the named fields after a successful form submit.
+// Repeated calls accumulate; it panics when no field is named or a name is empty.
+func ClearOnSuccess(fields ...string) FormOption {
+	if len(fields) == 0 {
+		panic("templatic: ClearOnSuccess needs at least one field")
+	}
+	for _, field := range fields {
+		if field == "" {
+			panic("templatic: ClearOnSuccess field name is empty")
+		}
+	}
+	return func(c *elemConfig) {
+		for _, field := range fields {
+			if !slices.Contains(c.clearOnSuccess, field) {
+				c.clearOnSuccess = append(c.clearOnSuccess, field)
+			}
+		}
+	}
+}
+
+// ResetOnSuccess resets the form to its defaults after a successful submit.
+func ResetOnSuccess() FormOption { return func(c *elemConfig) { c.resetOnSuccess = true } }
+
+// FocusOnSuccess focuses the named field after a successful form submit. It
+// panics on an empty name.
+func FocusOnSuccess(field string) FormOption {
+	if field == "" {
+		panic("templatic: FocusOnSuccess needs a field name")
+	}
+	return func(c *elemConfig) { c.focusOnSuccess = field }
+}
 
 // FormFor renders a form enhanced by the runtime, using the handler registered
 // with cmd.Handle. With [PostTo] the same form also posts natively to that
