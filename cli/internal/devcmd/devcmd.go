@@ -30,7 +30,7 @@ import (
 func Command(cfg generatecmd.Config) *cli.Command {
 	return &cli.Command{
 		Name:  "dev",
-		Usage: "rerun generate on changes; run and restart the app",
+		Usage: "rerun generate on changes; with --exec run and restart the app",
 		Flags: append(generatecmd.Flags("dev"),
 			&cli.StringFlag{Name: "exec", Usage: `run this shell command as the app and restart it when .go files change (e.g. "go run .")`},
 			&cli.DurationFlag{Name: "debounce", Value: 100 * time.Millisecond, Usage: "quiet time after the last change before rebuilding"},

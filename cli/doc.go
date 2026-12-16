@@ -21,7 +21,8 @@
 //	--loader .ext=kind  loader (file, dataurl or text) for an extension, repeatable
 //
 // dev takes the same flags, with --mode defaulting to "dev". It reruns generate
-// when files change. Two more flags:
+// when files change. Without --exec it only watches and regenerates, leaving
+// running the app to another process. Two more flags:
 //
 //	--exec command      run this shell command as the app and restart it
 //	                    when .go files change, for example "go run ."

@@ -5,7 +5,8 @@
 	"scripts": {
 		"generate": "go tool templatic generate",
 		"dev": "TC_MODE=dev go tool templatic dev -exec 'go run .'",
-		"check-ts": "go tool templatic check-ts"
+		"check-ts": "go tool templatic check-ts",
+		"check": "go tool templatic check-ts && go vet ./..."
 	},
 	"dependencies": {
 		"@popperjs/core": "2.11.8",

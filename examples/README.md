@@ -9,8 +9,7 @@ graph stays free of `lit`, chi, echo, Tailwind and Caddy.
 | [`bootstrap`](bootstrap) | Bootstrap from npm, with its tooltip and modal hooks |
 | [`templui`](templui) | the copied component set |
 
-Run one from its own directory. `mise` is optional; the `npm run` scripts
-below are what it wraps:
+Run one from its own directory:
 
 ```sh
 cd examples/app
@@ -18,10 +17,10 @@ npm install
 npm run dev        # generate, watch and serve
 ```
 
-`mise run dev` and `mise run check` do the same. `check` — `npm run check-ts`
-plus `go vet ./...` — needs a prior `npm run generate`. Generated Go
-(`*_templ.go`, `*_tc.go`), `.templatic/` and built assets are not committed;
-the generate step writes them.
+`npm run check` typechecks the client and runs `go vet ./...`; it needs a
+prior `npm run generate`. Generated Go (`*_templ.go`, `*_tc.go`),
+`.templatic/` and built assets are not committed; the generate step writes
+them.
 
 ## Copying an example into your own project
 
