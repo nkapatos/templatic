@@ -8,6 +8,7 @@ graph stays free of `lit`, chi, echo, Tailwind and Caddy.
 | [`app`](app) | the main one: routing under chi, echo and the standard library, live state, forms, commands, islands, a production setup |
 | [`bootstrap`](bootstrap) | Bootstrap from npm, with its tooltip and modal hooks |
 | [`templui`](templui) | the copied component set |
+| [`routing`](routing) | experimental: one-way body-swap navigation over normal server pages |
 
 Run one from its own directory. `mise` is optional; the `npm run` scripts
 below are what it wraps:

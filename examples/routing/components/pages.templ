@@ -1,0 +1,47 @@
+package components
+
+import "github.com/nkapatos/templatic"
+
+// Home is the index page.
+templ Home(m *templatic.Manifest, path string) {
+	@Layout(m, path, "Home", nil) {
+		<h1>Server-rendered pages, swapped in place</h1>
+		<p>
+			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
+			a click fetches the same URL, swaps the body with Idiomorph, and updates history.
+			Without JavaScript the browser simply follows the link.
+		</p>
+		<p>There is no fragment route: the server renders the complete page, just as it does for a normal navigation.</p>
+		<p><a class="button" href="/about">About this demo</a></p>
+	}
+}
+
+// About loads a page-specific client module in its head.
+templ About(m *templatic.Manifest, path string) {
+	@Layout(m, path, "About", aboutModules) {
+		<h1>About</h1>
+		<p>
+			This page declares a page-only module. Full loads execute it from the head script;
+			a body swap imports the module declared by the fetched page and calls its init hook.
+		</p>
+		<p data-about-script>page module has not run</p>
+		<p>Navigate away and back: the module is imported once, but init runs for each fresh DOM.</p>
+		<p><a href="/">Back home</a></p>
+	}
+}
+
+var aboutModules = []string{"about"}
+
+// Item is a parameterized server route, showing that the same normal mux
+// routing still decides the page.
+templ Item(m *templatic.Manifest, path, id string) {
+	@Layout(m, path, "Item "+id, nil) {
+		<h1>Item { id }</h1>
+		<p>Requested through the normal <code>/items/{id}</code> route on the server.</p>
+		<p>The URL changed and the body was swapped; the page is still rendered by Go.</p>
+		<p>
+			<a href="/items/1">Item 1</a>
+			<a href="/items/2">Item 2</a>
+		</p>
+	}
+}

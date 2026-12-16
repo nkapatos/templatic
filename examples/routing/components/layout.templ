@@ -1,0 +1,64 @@
+package components
+
+import (
+	"strings"
+
+	"github.com/nkapatos/templatic"
+)
+
+// moduleURL resolves a client module entry through the generated manifest.
+// The example renders the script itself in the head instead of going through
+// Boot, so these pages load only the modules they need: the small routing
+// module and any page-specific modules.
+func moduleURL(m *templatic.Manifest, name string) string {
+	if m == nil {
+		return ""
+	}
+	mod, ok := m.Modules["modules/"+name]
+	if !ok || mod.File == "" {
+		return ""
+	}
+	return strings.TrimSuffix(m.Base, "/") + "/" + mod.File
+}
+
+func current(href, path string) bool {
+	return href == path
+}
+
+// Layout is the shared document shell. The routing module loads on every
+// page; pageScripts load only on the page that declares them.
+templ Layout(m *templatic.Manifest, path, title string, pageScripts []string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · routing</title>
+			<link rel="stylesheet" href="/static/style.css"/>
+			// The small swap module is always present in this opted-in shell.
+			<script type="module" src={ moduleURL(m, "nav") }></script>
+			for _, name := range pageScripts {
+				// Page modules are ordinary module scripts; the swap script
+				// imports the ones the fetched page declares before calling
+				// their init hook.
+				<script type="module" src={ moduleURL(m, name) } data-tc-page></script>
+			}
+		</head>
+		<body>
+			<header>
+				<nav aria-label="Main">
+					<a href="/" if current("/", path) { aria-current="page" }>Home</a>
+					<a href="/about" if current("/about", path) { aria-current="page" }>About</a>
+					<a href="/items/1" if current("/items/1", path) { aria-current="page" }>Item 1</a>
+					<a href="/items/2" if current("/items/2", path) { aria-current="page" }>Item 2</a>
+				</nav>
+			</header>
+			<main>
+				{ children... }
+			</main>
+			<footer>
+				<p>Server-rendered at each request; swapped with Idiomorph without a full reload.</p>
+			</footer>
+		</body>
+	</html>
+}
