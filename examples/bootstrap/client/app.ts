@@ -7,3 +7,6 @@ import "./app.css";
 // hooks add what needs explicit init.
 import "./tooltips";
 import "./modal";
+
+// Experimental opt-in: body-swap navigation on plain server-rendered links.
+import "./nav";
