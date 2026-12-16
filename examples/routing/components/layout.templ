@@ -25,9 +25,10 @@ func current(href, path string) bool {
 	return href == path
 }
 
-// Layout is the shared document shell. The routing module loads on every
-// page; pageScripts load only on the page that declares them.
-templ Layout(m *templatic.Manifest, path, title string, pageScripts []string) {
+// Layout is the shared document shell. Its head holds the persistent global
+// modules; page scripts are rendered in the body by the page itself, so a
+// body swap naturally replaces them.
+templ Layout(m *templatic.Manifest, path, title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -35,14 +36,8 @@ templ Layout(m *templatic.Manifest, path, title string, pageScripts []string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } · routing</title>
 			<link rel="stylesheet" href="/static/style.css"/>
-			// The small swap module is always present in this opted-in shell.
+			// The small swap module is the persistent global routing script.
 			<script type="module" src={ moduleURL(m, "nav") }></script>
-			for _, name := range pageScripts {
-				// Page modules are ordinary module scripts; the swap script
-				// imports the ones the fetched page declares before calling
-				// their init hook.
-				<script type="module" src={ moduleURL(m, name) } data-tc-page></script>
-			}
 		</head>
 		<body>
 			<header>

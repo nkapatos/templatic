@@ -4,7 +4,7 @@ import "github.com/nkapatos/templatic"
 
 // Home is the index page.
 templ Home(m *templatic.Manifest, path string) {
-	@Layout(m, path, "Home", nil) {
+	@Layout(m, path, "Home") {
 		<h1>Server-rendered pages, swapped in place</h1>
 		<p>
 			Every link here is a normal <code>&lt;a href&gt;</code>. With the routing module loaded,
@@ -16,26 +16,26 @@ templ Home(m *templatic.Manifest, path string) {
 	}
 }
 
-// About loads a page-specific client module in its head.
+// About renders its page-specific module script in the body.
 templ About(m *templatic.Manifest, path string) {
-	@Layout(m, path, "About", aboutModules) {
+	@Layout(m, path, "About") {
 		<h1>About</h1>
 		<p>
-			This page declares a page-only module. Full loads execute it from the head script;
-			a body swap imports the module declared by the fetched page and calls its init hook.
+			This page declares a page-only module in its body. Full loads execute it as a
+			normal script; a body swap imports the script declared by the fetched body and
+			calls its init hook.
 		</p>
 		<p data-about-script>page module has not run</p>
 		<p>Navigate away and back: the module is imported once, but init runs for each fresh DOM.</p>
 		<p><a href="/">Back home</a></p>
+		<script type="module" src={ moduleURL(m, "about") } data-tc-page></script>
 	}
 }
-
-var aboutModules = []string{"about"}
 
 // Item is a parameterized server route, showing that the same normal mux
 // routing still decides the page.
 templ Item(m *templatic.Manifest, path, id string) {
-	@Layout(m, path, "Item "+id, nil) {
+	@Layout(m, path, "Item "+id) {
 		<h1>Item { id }</h1>
 		<p>Requested through the normal <code>/items/{id}</code> route on the server.</p>
 		<p>The URL changed and the body was swapped; the page is still rendered by Go.</p>

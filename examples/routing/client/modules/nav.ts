@@ -88,7 +88,7 @@ async function swap(url: URL, mode: "push" | "pop"): Promise<void> {
 		}
 
 		const pageModules = Array.from(
-			doc.head.querySelectorAll<HTMLScriptElement>('script[type="module"][data-tc-page]'),
+			doc.body.querySelectorAll<HTMLScriptElement>('script[type="module"][data-tc-page]'),
 			(script) => script.src,
 		).filter(Boolean);
 
