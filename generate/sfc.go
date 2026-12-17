@@ -6,15 +6,19 @@ import (
 	"go/ast"
 	"go/format"
 	goparser "go/parser"
+	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/a-h/templ/generator"
 	parser "github.com/a-h/templ/parser/v2"
 	"github.com/evanw/esbuild/pkg/api"
+	"golang.org/x/mod/modfile"
 )
 
 // BuildOptions configure one single-file-component build.
@@ -34,9 +38,10 @@ type component struct {
 }
 
 type parsedFile struct {
-	abs string
-	rel string
-	tf  *parser.TemplateFile
+	abs     string
+	rel     string
+	tf      *parser.TemplateFile
+	imports map[string]string
 }
 
 type compInfo struct {
@@ -74,6 +79,11 @@ func Build(opts BuildOptions) error {
 		return fmt.Errorf("generate: no .templ files under %s", root)
 	}
 
+	modulePath, err := modulePathAt(root)
+	if err != nil {
+		return err
+	}
+
 	var parsed []*parsedFile
 	index := map[string]*compInfo{}
 	var comps []*compInfo
@@ -83,7 +93,7 @@ func Build(opts BuildOptions) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
-		pf := &parsedFile{abs: abs, rel: rel, tf: tf}
+		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf)}
 		parsed = append(parsed, pf)
 		for _, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
@@ -114,7 +124,7 @@ func Build(opts BuildOptions) error {
 	}
 
 	for _, ci := range comps {
-		ci.refs = compositionRefs(ci.kept, ci.dir, index)
+		ci.refs = compositionRefs(ci, index, root, modulePath)
 	}
 	markupMemo := map[*compInfo]bool{}
 	for _, ci := range comps {
@@ -173,10 +183,65 @@ func Build(opts BuildOptions) error {
 	return writeClient(root, components)
 }
 
-func compositionRefs(nodes []parser.Node, dir string, index map[string]*compInfo) []*compInfo {
+func modulePathAt(root string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return "", fmt.Errorf("generate: read go.mod: %w", err)
+	}
+	return modfile.ModulePath(data), nil
+}
+
+func templImports(tf *parser.TemplateFile) map[string]string {
+	imports := map[string]string{}
+	for _, node := range tf.Nodes {
+		expr, ok := node.(*parser.TemplateFileGoExpression)
+		if !ok {
+			continue
+		}
+		f, err := goparser.ParseFile(token.NewFileSet(), "", "package p\n"+expr.Expression.Value+"\n", goparser.ImportsOnly)
+		if err != nil {
+			continue
+		}
+		for _, imp := range f.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				continue
+			}
+			alias := path.Base(p)
+			if imp.Name != nil {
+				alias = imp.Name.Name
+			}
+			if alias == "_" || alias == "." {
+				continue
+			}
+			imports[alias] = p
+		}
+	}
+	return imports
+}
+
+func resolveImportDir(root, modulePath, importPath string) (string, bool) {
+	if modulePath == "" {
+		return "", false
+	}
+	if importPath == modulePath {
+		return root, true
+	}
+	prefix := modulePath + "/"
+	if !strings.HasPrefix(importPath, prefix) {
+		return "", false
+	}
+	dir := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(importPath, prefix)))
+	if _, err := os.Stat(dir); err != nil {
+		return "", false
+	}
+	return dir, true
+}
+
+func compositionRefs(ci *compInfo, index map[string]*compInfo, root, modulePath string) []*compInfo {
 	var refs []*compInfo
 	seen := map[*compInfo]bool{}
-	walkNodes(nodes, func(n parser.Node) {
+	walkNodes(ci.kept, func(n parser.Node) {
 		var expr string
 		switch x := n.(type) {
 		case *parser.CallTemplateExpression:
@@ -186,10 +251,24 @@ func compositionRefs(nodes []parser.Node, dir string, index map[string]*compInfo
 		default:
 			return
 		}
-		name, ok := calledComponent(expr)
+		qualifier, name, ok := calledComponent(expr)
 		if !ok {
 			refs = append(refs, nil)
 			return
+		}
+		dir := ci.dir
+		if qualifier != "" {
+			importPath, ok := ci.file.imports[qualifier]
+			if !ok {
+				refs = append(refs, nil)
+				return
+			}
+			var resolved bool
+			dir, resolved = resolveImportDir(root, modulePath, importPath)
+			if !resolved {
+				refs = append(refs, nil)
+				return
+			}
 		}
 		target := index[dir+"\x00"+name]
 		if target == nil {
@@ -214,20 +293,25 @@ func walkNodes(nodes []parser.Node, fn func(parser.Node)) {
 	}
 }
 
-func calledComponent(expr string) (string, bool) {
+func calledComponent(expr string) (qualifier, name string, ok bool) {
 	e, err := goparser.ParseExpr(expr)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	switch x := e.(type) {
 	case *ast.Ident:
-		return x.Name, true
+		return "", x.Name, true
 	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok {
-			return id.Name, true
+		switch fun := x.Fun.(type) {
+		case *ast.Ident:
+			return "", fun.Name, true
+		case *ast.SelectorExpr:
+			if id, ok := fun.X.(*ast.Ident); ok {
+				return id.Name, fun.Sel.Name, true
+			}
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 func componentHasMarkup(ci *compInfo, memo map[*compInfo]bool, visiting map[*compInfo]bool) bool {
