@@ -389,3 +389,55 @@ func main() {
 		}
 	}
 }
+
+func TestDirectiveTargetsMustResolveInScript(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	write := func(body string) {
+		t.Helper()
+		p := filepath.Join(opts.Root, "widgets", "page.templ")
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`package widgets
+
+import "github.com/nkapatos/templatic"
+
+templ Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
+	<body>@Counter()</body></html>
+}
+
+templ Counter() {
+	<button on:click="missing">+</button>
+	<script>
+		const increment = () => {};
+	</script>
+}
+`)
+	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), `on:click="missing" is not declared`) {
+		t.Fatalf("missing handler error = %v", err)
+	}
+	write(`package widgets
+
+import "github.com/nkapatos/templatic"
+
+templ Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
+	<body>@Counter()</body></html>
+}
+
+templ Counter() {
+	<span bind:text="count">0</span>
+	<script>
+		const count = 1;
+	</script>
+}
+`)
+	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), `must name a signal created with state(...)`) {
+		t.Fatalf("non-signal bind error = %v", err)
+	}
+}

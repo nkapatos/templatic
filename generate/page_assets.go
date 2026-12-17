@@ -249,12 +249,13 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		} else if cc.HasScript {
 			markClientRoot(ci, id, p, index, root, module, "")
 		}
-		if cc.HasScript {
-			bindings, err := compileDirectives(ci, cc.ID)
-			if err != nil {
-				return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
-			}
-			cc.Bindings = bindings
+		bindings, err := compileDirectives(ci, cc.ID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
+		}
+		cc.Bindings = bindings
+		if err := validateDirectives(cc); err != nil {
+			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		gen := p.clientDir + "/" + cc.Name + ".ts"
 		cc.ScriptFile = gen
