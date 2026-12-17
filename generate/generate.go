@@ -184,6 +184,9 @@ func Run(opts Options) (*Summary, error) {
 	if err := copyRuntime(opts, s); err != nil {
 		return nil, err
 	}
+	if err := validateGeneratedClient(opts, prep); err != nil {
+		return nil, err
+	}
 
 	if err := runHooks(b.scan, s); err != nil {
 		return nil, err

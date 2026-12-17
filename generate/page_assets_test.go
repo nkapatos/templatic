@@ -418,7 +418,7 @@ templ Counter() {
 	</script>
 }
 `)
-	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), `on:click="missing" is not declared`) {
+	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), "TypeScript validation failed") || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("missing handler error = %v", err)
 	}
 	write(`package widgets
@@ -437,7 +437,7 @@ templ Counter() {
 	</script>
 }
 `)
-	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), `must name a signal created with state(...)`) {
+	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), "TypeScript validation failed") {
 		t.Fatalf("non-signal bind error = %v", err)
 	}
 }

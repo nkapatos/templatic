@@ -36,6 +36,27 @@ func Copy(t testing.TB, dst string) {
 		t.Fatal(err)
 	}
 	WriteModule(t, dst, "testdata.example/templatic-app")
+	linkTypeScript(t, repo, dst)
+}
+
+// linkTypeScript makes the checkout's TypeScript installation resolvable from
+// the temp module so generate can type-check generated client modules.
+func linkTypeScript(t testing.TB, repo, dst string) {
+	t.Helper()
+	srcMod := filepath.Join(repo, "internal", "clientruntime", "node_modules")
+	dstMod := filepath.Join(dst, "node_modules")
+	if _, err := os.Stat(filepath.Join(srcMod, "typescript")); err != nil {
+		return
+	}
+	if err := os.MkdirAll(dstMod, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(srcMod, "typescript"), filepath.Join(dstMod, "typescript")); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(srcMod, "@typescript"), filepath.Join(dstMod, "@typescript")); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
 }
 
 // WriteModule makes dir the module named module, resolving templ and this checkout of templatic without the network.
