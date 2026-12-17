@@ -51,12 +51,10 @@ templ InlineCounter(props CounterProps) {
 		<button class="bump" type="button">+1</button>
 	</div>
 	<script>
-		import { next } from "../client/counter-helper";
-
 		let count = props?.count ?? 0;
 		const out = root.querySelector(".count");
 		root.querySelector(".bump")?.addEventListener("click", () => {
-			count = next(count);
+			count += 1;
 			if (out) out.textContent = String(count);
 		});
 	</script>
