@@ -17,6 +17,8 @@ templ page() {
 				@components.Counter(3)
 				<h2>Composed split</h2>
 				@components.CounterSplit(5)
+				<h2>Cross-package composition</h2>
+				@components.CounterShared(7)
 			</main>
 			<script type="module" src="/assets/app.js"></script>
 		</body>
