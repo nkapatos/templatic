@@ -5,5 +5,8 @@
 	"scripts": {
 		"generate": "go run ./cmd/gen",
 		"start": "npm run generate && go run ."
+	},
+	"dependencies": {
+		"idiomorph": "0.8.0"
 	}
 }
