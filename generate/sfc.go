@@ -17,7 +17,6 @@ import (
 
 	"github.com/a-h/templ/generator"
 	parser "github.com/a-h/templ/parser/v2"
-	"github.com/nkapatos/templatic/internal/sfcruntime"
 	"golang.org/x/mod/modfile"
 )
 
@@ -146,7 +145,9 @@ func Build(opts BuildOptions) error {
 			return fmt.Errorf("%s: %s: generated component name %q is already used by %s (%s)", ci.file.rel, ci.name, name, prev.file.rel, prev.name)
 		}
 		seenNames[name] = ci
-		markComponentRoot(ci, name, index, root, modulePath)
+		if strings.TrimSpace(strings.Join(scripts, "\n\n")) != "" {
+			markComponentRoot(ci, name, index, root, modulePath)
+		}
 		components = append(components, component{
 			File:      ci.file.rel,
 			Component: ci.name,
@@ -545,38 +546,35 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 
-	var app strings.Builder
-	app.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
-	for i, c := range components {
+	var styles strings.Builder
+	styles.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
+	styleCount := 0
+	var scriptComponents []component
+	for _, c := range components {
 		if strings.TrimSpace(c.CSS) != "" {
 			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".css"), c.CSS); err != nil {
 				return err
 			}
+			fmt.Fprintf(&styles, "import \"./components/%s.css\";\n", c.Name)
+			styleCount++
 		}
-		if err := writeGenerated(filepath.Join(componentsDir, c.Name+".ts"), componentTS(c)); err != nil {
+		if strings.TrimSpace(c.Script) != "" {
+			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".ts"), componentTS(c)); err != nil {
+				return err
+			}
+			scriptComponents = append(scriptComponents, c)
+		}
+	}
+	var stylesPath string
+	if styleCount > 0 {
+		stylesPath = filepath.Join(genDir, "styles.ts")
+		if err := writeGenerated(stylesPath, styles.String()); err != nil {
 			return err
 		}
-		fmt.Fprintf(&app, "import * as mod%d from \"./components/%s.ts\";\n", i, c.Name)
 	}
-	app.WriteString("\nconst components = [\n")
-	for i, c := range components {
-		fmt.Fprintf(&app, "\t{ marker: %q, mount: mod%d.mount },\n", c.Name, i)
-	}
-	app.WriteString("];\n\n")
-	app.WriteString("function boot(): void {\n")
-	app.WriteString("\tfor (const component of components) {\n")
-	app.WriteString("\t\tconst roots = document.querySelectorAll<HTMLElement>(`[data-tc-component=\"${component.marker}\"]`);\n")
-	app.WriteString("\t\tfor (const root of roots) component.mount(root);\n")
-	app.WriteString("\t}\n}\n\n")
-	app.WriteString("if (document.readyState === \"loading\") {\n\tdocument.addEventListener(\"DOMContentLoaded\", boot);\n} else {\n\tboot();\n}\n")
-	if err := writeGenerated(filepath.Join(genDir, "app.ts"), app.String()); err != nil {
-		return err
-	}
-	runtimeDir := filepath.Join(genDir, "runtime")
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		return err
-	}
-	if err := writeGenerated(filepath.Join(runtimeDir, "boot.ts"), string(sfcruntime.Boot)); err != nil {
+
+	s := &Summary{}
+	if err := copyRuntime(opts, s); err != nil {
 		return err
 	}
 
@@ -585,26 +583,25 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 	b.OnEntries(func(table *Entries) error {
-		table.Add("app", filepath.Join(genDir, "app.ts"))
+		for _, c := range scriptComponents {
+			table.Add("components/"+c.Name, filepath.Join(componentsDir, c.Name+".ts"))
+		}
+		if stylesPath != "" {
+			table.Add("styles", stylesPath)
+		}
 		return nil
 	})
-	return bundle(opts, &Summary{}, b)
+	return bundle(opts, s, b)
 }
 
 func componentTS(c component) string {
 	var sb strings.Builder
 	sb.WriteString("// @tc-generated: overwritten by templatic generate from the component template.\n\n")
-	if strings.TrimSpace(c.CSS) != "" {
-		fmt.Fprintf(&sb, "import \"./%s.css\";\n", c.Name)
-	}
-	sb.WriteString("\n")
-	if strings.TrimSpace(c.Script) == "" {
-		sb.WriteString("export function mount(_root: HTMLElement): void {}\n")
-		return sb.String()
-	}
-	sb.WriteString("export function mount(root: HTMLElement): void {\n")
-	sb.WriteString(indentLines(strings.TrimSpace(c.Script), "\t"))
-	sb.WriteString("\n}\n")
+	sb.WriteString("import { defineComponent } from \"templatic\";\n\n")
+	fmt.Fprintf(&sb, "defineComponent(%q, {\n", c.Name)
+	sb.WriteString("\tmounted(root: HTMLElement): void {\n")
+	sb.WriteString(indentLines(strings.TrimSpace(c.Script), "\t\t"))
+	sb.WriteString("\n\t},\n});\n")
 	return sb.String()
 }
 
