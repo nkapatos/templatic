@@ -1,14 +1,9 @@
 # tree-sitter-templc
 
-Tree-sitter grammar for `.templc` files: templ's grammar extended with the
-`templc` component keyword and templatic directive attributes (`bind:*`, `on:*`).
+Tree-sitter grammar for `.templc` files, extending the templ grammar.
 
 Based on [vrischmann/tree-sitter-templ](https://github.com/vrischmann/tree-sitter-templ)
 (MIT); see LICENSE.
 
-Generated parser: `parser/templc.so` built from `src/`.
-
-```sh
-npx tree-sitter-cli@0.24.6 generate
-cc -shared -fPIC -Isrc src/parser.c src/scanner.c -o parser/templc.so
-```
+The parser sources live in `src/`; `build.sh` in the parent directory compiles
+the shared parser used by Neovim.

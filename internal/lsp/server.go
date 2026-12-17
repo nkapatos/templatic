@@ -1,5 +1,5 @@
-// Package lsp implements templatic's language server for .templc (and plain
-// .templ) files, extending templ's syntax with templatic directives.
+// Package lsp implements templatic's language server for .templc and plain
+// .templ files.
 package lsp
 
 import (

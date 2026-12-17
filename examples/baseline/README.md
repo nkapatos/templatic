@@ -2,7 +2,7 @@
 
 The minimal functional site used to exercise and evaluate templatic's
 generator: multiple pages with distinct per-page assets, a shared component,
-server-rendered props, and declarative `bind:*`/`on:*` directives in
+server-rendered props, and declarative templatic bindings in
 `.templc` components compiled into generated client code. It mixes plain
 `.templ` components/pages with `.templc` pages that are interactive or purely
 static. No pragmas and no hand-written client files.

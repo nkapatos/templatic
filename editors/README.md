@@ -3,13 +3,11 @@
 This directory contains:
 
 - `tree-sitter-templc/` — tree-sitter grammar for `.templc` files, based on
-  `vrischmann/tree-sitter-templ` (MIT), extended with the `templc` component
-  keyword and templatic directive attributes (`bind:*`, `on:*`).
+  `vrischmann/tree-sitter-templ` (MIT).
 - `nvim/` — Neovim runtime files: filetype detection, tree-sitter parser/queries,
-  and a plugin that starts tree-sitter and the templatic LSP for `.templc`.
-- `../cmd/templatic-lsp` — templatic's LSP server for `.templc` and `.templ`.
-- `build.sh` — compiles the tree-sitter parser (`parser/templc.so`, ABI 14) and
-  builds `bin/templatic-lsp`.
+  and a plugin that starts editor integration for `.templc`.
+- `../cmd/templatic-lsp` — templatic's language server.
+- `build.sh` — compiles the tree-sitter parser and builds `bin/templatic-lsp`.
 
 ## Neovim
 
@@ -25,17 +23,9 @@ Add the runtime directory before plugins load:
 vim.opt.runtimepath:prepend("/workspace/templatic/editors/nvim")
 ```
 
-That gives `.templc` files:
-
-- `filetype=templc`
-- tree-sitter syntax/highlighting via `parser/templc.so` and `queries/templc/`
-- the `templatic` LSP on `FileType templc` (uses
-  `/workspace/templatic/bin/templatic-lsp`, override with `TEMPLATIC_LSP`)
-
-The LSP provides templc/templ parsing diagnostics, directive validation,
-`bind:*`/`on:*` completions, script-symbol completions, hover docs, and
-component document symbols. Run `:TemplaticLsp` to attach it to a plain
-`.templ` buffer too.
+The plugin uses `/workspace/templatic/bin/templatic-lsp` by default; override
+it with `TEMPLATIC_LSP`. Use `:TemplaticLsp` to attach the server to a plain
+`.templ` buffer manually.
 
 For lazy.nvim:
 
