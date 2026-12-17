@@ -3,7 +3,7 @@ package components
 import (
 	"strconv"
 
-	"github.com/nkapatos/templatic/ui"
+	"github.com/nkapatos/templatic"
 )
 
 // CounterProps are the server-rendered initial props of Counter.
@@ -16,10 +16,10 @@ type CounterProps struct {
 templ Counter(props CounterProps) {
 	<section class="counter">
 		<h1>Counter</h1>
-		<p>Count: <strong { ui.Text("count")... }>{ strconv.Itoa(props.Start) }</strong></p>
+		<p>Count: <strong { templatic.Text("count")... }>{ strconv.Itoa(props.Start) }</strong></p>
 		<div class="actions">
-			<button type="button" { ui.On("click", "increment")... }>+1</button>
-			<button type="button" { ui.On("click", "reset")... }>Reset</button>
+			<button type="button" { templatic.On("click", "increment")... }>+1</button>
+			<button type="button" { templatic.On("click", "reset")... }>Reset</button>
 		</div>
 	</section>
 	<script>

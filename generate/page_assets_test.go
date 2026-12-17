@@ -84,17 +84,14 @@ func main() {
 		t.Fatalf("component root marker missing from SSR markup:\n%s", goOut)
 	}
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
-	if !strings.Contains(comp, `defineComponent("widgets/Counter"`) || !strings.Contains(comp, "../runtime/components") {
+	if !strings.Contains(comp, "export function mount(root: HTMLElement): void") || !strings.Contains(comp, "../runtime/components") || !strings.Contains(comp, "readProps<Props>(root)") {
 		t.Fatalf("component module wrong:\n%s", comp)
-	}
-	if !strings.Contains(comp, "mounted(root: HTMLElement, props: Props | null)") {
-		t.Fatalf("component props not typed:\n%s", comp)
 	}
 	page := read(t, filepath.Join(opts.Root, ".templatic", "pages", "widgets", "Page.ts"))
 	if strings.Contains(page, "boot.ts") {
 		t.Fatalf("static page must not import the full boot runtime:\n%s", page)
 	}
-	if !strings.Contains(page, "runtime/components") || !strings.Contains(page, "widgets_Counter.ts") {
+	if !strings.Contains(page, "mount as __m0") || !strings.Contains(page, "widgets_Counter\"") || strings.Contains(page, "scanComponents") {
 		t.Fatalf("page entry wrong:\n%s", page)
 	}
 	mods := entriesOf(t, opts.Root)
@@ -173,8 +170,8 @@ console.log("global app");
 		want      []string
 		avoid     []string
 	}{
-		{"A", pageA, []string{"widgets_A.ts", "widgets_Shared.ts", "client/app.ts"}, []string{"widgets_B.ts", "runtime/boot"}},
-		{"B", pageB, []string{"widgets_B.ts", "widgets_Shared.ts", "client/app.ts"}, []string{"widgets_A.ts", "runtime/boot"}},
+		{"A", pageA, []string{"widgets_A", "widgets_Shared", "client/app"}, []string{"widgets_B", "runtime/boot"}},
+		{"B", pageB, []string{"widgets_B", "widgets_Shared", "client/app"}, []string{"widgets_A", "runtime/boot"}},
 	} {
 		for _, w := range tc.want {
 			if !strings.Contains(tc.src, w) {
@@ -268,7 +265,7 @@ func main() {
 		t.Fatal("resource-only component must not get its own client module")
 	}
 	page := read(t, filepath.Join(opts.Root, ".templatic", "pages", "behaviors", "Page.ts"))
-	if !strings.Contains(page, "behaviors_Counter.ts") || strings.Contains(page, "behaviors_Script.ts") {
+	if !strings.Contains(page, "behaviors_Counter") || strings.Contains(page, "behaviors_Script") {
 		t.Fatalf("page entry wrong:\n%s", page)
 	}
 	css := read(t, filepath.Join(opts.Root, ".templatic", "components", "behaviors_Counter.css"))
@@ -319,10 +316,7 @@ func TestDirectiveBindingsAreWiredIntoGeneratedComponent(t *testing.T) {
 	templFile := filepath.Join(opts.Root, "widgets", "page.templ")
 	body := `package widgets
 
-import (
-	"github.com/nkapatos/templatic"
-	"github.com/nkapatos/templatic/ui"
-)
+import "github.com/nkapatos/templatic"
 
 type Props struct {
 	Count int ` + "`json:\"count\"`" + `
@@ -335,10 +329,10 @@ templ Page() {
 
 templ Counter(props Props) {
 	<div class="counter">
-		<span { ui.Text("count")... }>{ "1" }</span>
-		<input { ui.Model("name")... }/>
-		<p { ui.Show("saved")... }>saved</p>
-		<button { ui.On("click", "increment")... }>+</button>
+		<span { templatic.Text("count")... }>{ "1" }</span>
+		<input { templatic.Model("name")... }/>
+		<p { templatic.Show("saved")... }>saved</p>
+		<button { templatic.On("click", "increment")... }>+</button>
 	</div>
 	<script>
 		const count = state(props?.count ?? 0);
@@ -375,11 +369,23 @@ func main() {
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
 	for _, want := range []string{
 		`state as createState`,
-		`wireBindings`,
-		`wireBindings(root, { count, increment, name, saved }`,
+		`__ref("widgets_Counter_r0")`,
+		`__ref("widgets_Counter_r1")`,
+		`__ref("widgets_Counter_r2")`,
+		`__ref("widgets_Counter_r3")`,
+		`removeEventListener("click", increment)`,
 	} {
 		if !strings.Contains(comp, want) {
 			t.Fatalf("generated component missing %q:\n%s", want, comp)
+		}
+	}
+	if strings.Contains(comp, "wireBindings") {
+		t.Fatal("generated component must not use a runtime attribute binder")
+	}
+	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templ.go"))
+	for _, attr := range []string{"data-tc-text", "data-tc-model", "data-tc-show", "data-tc-on-click"} {
+		if strings.Contains(goOut, attr) {
+			t.Fatalf("SSR markup must not emit directive runtime attribute %s:\n%s", attr, goOut)
 		}
 	}
 }

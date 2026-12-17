@@ -40,8 +40,8 @@ type clientComponent struct {
 	TypesFile   string // GenDir-relative slash path, when PropsType is a struct
 	HasScript   bool
 	HasStyle    bool
-	Bindings    []string // script identifiers referenced by ui directives
-	propsMarker string   // helper call expression inserted at the root, if any
+	Bindings    []clientBinding // declarative bindings lowered from template directives
+	propsMarker string          // helper call expression inserted at the root, if any
 }
 
 type sourceUnit struct {
@@ -224,7 +224,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			CSS:       css,
 			HasScript: strings.TrimSpace(script) != "",
 			HasStyle:  strings.TrimSpace(css) != "",
-			Bindings:  collectDirectiveBindings(ci),
+			Bindings:  nil,
 		}
 		sig, err := parseComponentSig(ci.comp.Expression.Value)
 		if err != nil {
@@ -248,6 +248,13 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			}
 		} else if cc.HasScript {
 			markClientRoot(ci, id, p, index, root, module, "")
+		}
+		if cc.HasScript {
+			bindings, err := compileDirectives(ci, cc.ID)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
+			}
+			cc.Bindings = bindings
 		}
 		gen := p.clientDir + "/" + cc.Name + ".ts"
 		cc.ScriptFile = gen
@@ -703,85 +710,4 @@ func componentNeedsBoot(ci *compInfo) bool {
 		}
 	})
 	return found
-}
-
-// collectDirectiveBindings finds the script identifiers referenced by ui
-// directive attributes in a component's markup.
-func collectDirectiveBindings(ci *compInfo) []string {
-	uiPath := templaticImport + "/ui"
-	aliases := map[string]bool{}
-	for name, path := range ci.file.imports {
-		if path == uiPath || path == "github.com/nkapatos/templatic/ui" {
-			aliases[name] = true
-		}
-	}
-	if len(aliases) == 0 {
-		return nil
-	}
-	set := map[string]bool{}
-	stringArg := func(call *ast.CallExpr, i int) string {
-		if i >= len(call.Args) {
-			return ""
-		}
-		lit, ok := call.Args[i].(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			return ""
-		}
-		v, err := strconv.Unquote(lit.Value)
-		if err != nil {
-			return ""
-		}
-		return v
-	}
-	var walk func([]parser.Node)
-	walk = func(nodes []parser.Node) {
-		for _, n := range nodes {
-			if el, ok := n.(*parser.Element); ok {
-				for _, a := range el.Attributes {
-					sa, ok := a.(*parser.SpreadAttributes)
-					if !ok {
-						continue
-					}
-					expr, err := goparser.ParseExpr(sa.Expression.Value)
-					if err != nil {
-						continue
-					}
-					call, ok := expr.(*ast.CallExpr)
-					if !ok {
-						continue
-					}
-					sel, ok := call.Fun.(*ast.SelectorExpr)
-					if !ok {
-						continue
-					}
-					id, ok := sel.X.(*ast.Ident)
-					if !ok || !aliases[id.Name] {
-						continue
-					}
-					switch sel.Sel.Name {
-					case "Text", "Model", "Show":
-						if name := stringArg(call, 0); name != "" {
-							set[name] = true
-						}
-					case "On":
-						if name := stringArg(call, 1); name != "" {
-							set[name] = true
-						}
-					}
-				}
-				walk(el.Children)
-				continue
-			}
-			if c, ok := n.(parser.CompositeNode); ok {
-				walk(c.ChildNodes())
-			}
-		}
-	}
-	walk(ci.comp.Children)
-	names := make([]string, 0, len(set))
-	for name := range set {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
 }

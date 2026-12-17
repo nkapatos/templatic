@@ -27,75 +27,6 @@ export function state<T>(initial: T): Signal<T> {
 	};
 }
 
-/** wireBindings binds generated ui directive markers under root to the component script's signals and handlers. */
-export function wireBindings(root: HTMLElement, defs: Record<string, unknown>, onCleanup: (fn: () => void) => void): void {
-	const els: Element[] = [root];
-	for (const el of root.querySelectorAll<HTMLElement>("*")) {
-		if (nestedComponent(root, el)) continue;
-		els.push(el);
-	}
-	for (const el of els) {
-		const text = el.getAttribute("data-tc-text");
-		if (text) {
-			const sig = defs[text] as Signal<unknown> | undefined;
-			if (sig) {
-				const apply = (): void => {
-					el.textContent = String(sig.value ?? "");
-				};
-				apply();
-				onCleanup(sig.subscribe(apply));
-			}
-		}
-		const model = el.getAttribute("data-tc-model");
-		if (model && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
-			const sig = defs[model] as Signal<string> | undefined;
-			if (sig) {
-				const apply = (): void => {
-					const next = String(sig.value ?? "");
-					if (el.value !== next) el.value = next;
-				};
-				apply();
-				const onInput = (): void => {
-					sig.value = el.value;
-				};
-				el.addEventListener("input", onInput);
-				onCleanup(() => el.removeEventListener("input", onInput));
-				onCleanup(sig.subscribe(apply));
-			}
-		}
-		const show = el.getAttribute("data-tc-show");
-		if (show) {
-			const sig = defs[show] as Signal<unknown> | undefined;
-			if (sig) {
-				const apply = (): void => {
-					(el as HTMLElement).hidden = !sig.value;
-				};
-				apply();
-				onCleanup(sig.subscribe(apply));
-			}
-		}
-		for (const attr of Array.from(el.attributes)) {
-			if (!attr.name.startsWith("data-tc-on-")) continue;
-			const event = attr.name.slice("data-tc-on-".length);
-			const fn = defs[attr.value];
-			if (typeof fn !== "function") continue;
-			const listener = (ev: Event): void => {
-				(fn as (ev: Event) => void).call(defs, ev);
-			};
-			el.addEventListener(event, listener);
-			onCleanup(() => el.removeEventListener(event, listener));
-		}
-	}
-}
-
-// nestedComponent reports whether el lives inside another generated component
-// under root, so the outer component does not bind another component's markup.
-function nestedComponent(root: HTMLElement, el: Element): boolean {
-	for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
-		if (p.hasAttribute("data-tc-component")) return true;
-	}
-	return false;
-}
 
 /** ComponentCallbacks is the lifecycle generated component scripts implement. */
 export interface ComponentCallbacks {
@@ -106,6 +37,14 @@ export interface ComponentCallbacks {
 const defs = new Map<string, ComponentCallbacks>();
 const mounted = new WeakSet<Element>();
 const cleanups = new WeakMap<Element, () => void>();
+
+/** trackCleanup stores a mounted component's cleanup; a remount replaces and disposes the previous one. */
+export function trackCleanup(root: HTMLElement, cleanup: () => void): void {
+	const old = cleanups.get(root);
+	if (old) old();
+	cleanups.set(root, cleanup);
+	mounted.add(root);
+}
 
 /** defineComponent registers a generated component module and mounts matching roots already on the page. */
 export function defineComponent(name: string, callbacks: ComponentCallbacks): void {
@@ -127,10 +66,7 @@ export function scanComponents(root: ParentNode = document): void {
 		const name = el.getAttribute("data-tc-component");
 		if (!name) continue;
 		const def = defs.get(name);
-		if (!def) {
-			console.warn(`tc: component ${name} is not registered in the client bundle`);
-			continue;
-		}
+		if (!def) continue;
 		mounted.add(el);
 		const cleanup = def.mounted?.(el as HTMLElement, readProps(el));
 		cleanups.set(el, () => {

@@ -1,10 +1,16 @@
 package generate
 
 import (
+	"bytes"
 	"fmt"
+	"go/ast"
+	"go/format"
+	goparser "go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	parser "github.com/a-h/templ/parser/v2"
@@ -38,6 +44,10 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 		}
 
 		formatted, err := emitGo(tf, filepath.ToSlash(rel))
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		formatted, err = pruneUnusedTemplaticImport(formatted)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
@@ -139,7 +149,11 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 		pageAbs := filepath.Join(root, filepath.FromSlash(ps.file))
 		var sb strings.Builder
 		sb.WriteString("// @tc-generated: overwritten by templatic generate from the page and its components.\n\n")
-		var relToComp []string
+		type pageMount struct {
+			id   string
+			name string
+		}
+		var mounts []pageMount
 		for _, id := range ps.comps {
 			var cc *clientComponent
 			for _, c := range p.client {
@@ -152,25 +166,48 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 				continue
 			}
 			compAbs := filepath.Join(root, filepath.FromSlash(cc.ScriptFile))
-			relToComp = append(relToComp, relSlash(pageAbs, compAbs))
+			rel := strings.TrimSuffix(relSlash(pageAbs, compAbs), ".ts")
+			if cc.HasScript {
+				alias := fmt.Sprintf("__m%d", len(mounts))
+				fmt.Fprintf(&sb, "import { mount as %s } from %q;\n", alias, rel)
+				mounts = append(mounts, pageMount{id: cc.ID, name: alias})
+			} else {
+				fmt.Fprintf(&sb, "import %q;\n", rel)
+			}
 		}
 		appAbs := filepath.Join(root, opts.ClientDir, "app.ts")
 		if fileExists(appAbs) {
-			fmt.Fprintf(&sb, "import %q;\n", relSlash(pageAbs, appAbs))
+			fmt.Fprintf(&sb, "import %q;\n", strings.TrimSuffix(relSlash(pageAbs, appAbs), ".ts"))
 		}
 		if ps.needsBoot {
 			bootAbs := filepath.Join(root, GenDir, "runtime", "boot.ts")
 			fmt.Fprintf(&sb, "import %q;\n", relSlash(pageAbs, bootAbs))
 		}
-		for _, r := range relToComp {
-			fmt.Fprintf(&sb, "import %q;\n", r)
+		if ps.needsBoot {
+			liveAbs := filepath.Join(root, GenDir, "runtime", "live.ts")
+			fmt.Fprintf(&sb, "import { onSwapped } from %q;\n", strings.TrimSuffix(relSlash(pageAbs, liveAbs), ".ts"))
 		}
-		if !ps.needsBoot {
-			compRuntime := filepath.Join(root, GenDir, "runtime", "components.ts")
-			fmt.Fprintf(&sb, "import { scanComponents } from %q;\n", strings.TrimSuffix(relSlash(pageAbs, compRuntime), ".ts"))
-			sb.WriteString("\nconst mount = (): void => scanComponents(document);\n")
-			sb.WriteString("if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", mount, { once: true });\n")
-			sb.WriteString("else mount();\n")
+		if len(mounts) > 0 {
+			sb.WriteString("\nconst __all = (root: ParentNode, selector: string): HTMLElement[] => {\n")
+			sb.WriteString("\tconst out: HTMLElement[] = [];\n")
+			sb.WriteString("\tconst self = root as Partial<Element>;\n")
+			sb.WriteString("\tif (typeof self.matches === \"function\" && self.matches(selector)) out.push(root as HTMLElement);\n")
+			sb.WriteString("\tfor (const el of root.querySelectorAll<HTMLElement>(selector)) out.push(el);\n")
+			sb.WriteString("\treturn out;\n")
+			sb.WriteString("};\n")
+			sb.WriteString("const __hydrate = (root: ParentNode = document): void => {\n")
+			for _, m := range mounts {
+				fmt.Fprintf(&sb, "\tfor (const el of __all(root, %q)) %s(el);\n", `[data-tc-component="`+m.id+`"]`, m.name)
+			}
+			sb.WriteString("};\n")
+			if ps.needsBoot {
+				sb.WriteString("__hydrate(document);\nonSwapped((region) => __hydrate(region));\n")
+			} else {
+				sb.WriteString("if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", () => __hydrate(document), { once: true });\n")
+				sb.WriteString("else __hydrate(document);\n")
+			}
+		} else if !ps.needsBoot {
+			sb.WriteString("export {};\n")
 		}
 		if err := os.MkdirAll(filepath.Dir(pageAbs), 0o755); err != nil {
 			return err
@@ -229,11 +266,12 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	imports, body := splitScriptImports(script)
 	var sb strings.Builder
 	sb.WriteString("// @tc-generated: overwritten by templatic generate from the component template.\n\n")
-	if len(cc.Bindings) > 0 {
-		sb.WriteString("import { defineComponent, state as createState, wireBindings } from \"../runtime/components\";\n")
+	if scriptUsesState(cc) {
+		sb.WriteString("import { trackCleanup, state as createState } from \"../runtime/components\";\n")
 	} else {
-		sb.WriteString("import { defineComponent } from \"../runtime/components\";\n")
+		sb.WriteString("import { trackCleanup } from \"../runtime/components\";\n")
 	}
+	sb.WriteString("import { readProps } from \"../runtime/props\";\n")
 	if cc.HasStyle {
 		fmt.Fprintf(&sb, "import \"./%s.css\";\n", cc.Name)
 	}
@@ -249,18 +287,16 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("export {};\n")
 		return sb.String()
 	}
-	fmt.Fprintf(&sb, "defineComponent(%q, {\n", cc.ID)
+	sb.WriteString("export function mount(root: HTMLElement): void {\n")
 	propsType := "unknown"
+	propsGeneric := "unknown"
 	if cc.PropsType != "" {
 		propsType = cc.PropsType + " | null"
+		propsGeneric = cc.PropsType
 	}
-	if len(cc.Params) > 0 {
-		fmt.Fprintf(&sb, "\tmounted(root: HTMLElement, props: %s): void | (() => void) {\n", propsType)
-	} else {
-		sb.WriteString("\tmounted(root: HTMLElement, props: unknown): void | (() => void) {\n")
-	}
-	sb.WriteString("\t\t// Component scripts run with the SSR root element and the server-provided props in scope.\n")
-	if len(cc.Bindings) > 0 {
+	fmt.Fprintf(&sb, "\tconst props = readProps<%s>(root);\n", propsGeneric)
+	sb.WriteString("\t// Component scripts run with the SSR root element and the server-provided props in scope.\n")
+	if scriptUsesState(cc) {
 		sb.WriteString("\t\tconst state = createState;\n")
 	}
 	fmt.Fprintf(&sb, "\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
@@ -272,10 +308,40 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("\n")
 	}
 	if len(cc.Bindings) > 0 {
-		fmt.Fprintf(&sb, "\t\twireBindings(root, { %s }, (fn) => cleanups.push(fn));\n", strings.Join(cc.Bindings, ", "))
+		sb.WriteString("\t\tconst __ref = (id: string): HTMLElement => {\n")
+		sb.WriteString("\t\t\tconst el = root.matches(`[data-tc-ref=\"${id}\"]`) ? root : root.querySelector(`[data-tc-ref=\"${id}\"]`);\n")
+		sb.WriteString("\t\t\tif (!el) throw new Error(`tc: missing element ref ${id}`);\n")
+		sb.WriteString("\t\t\treturn el as HTMLElement;\n")
+		sb.WriteString("\t\t};\n")
+		for _, b := range cc.Bindings {
+			switch b.Kind {
+			case "text":
+				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { __el_%s.textContent = String(%s.value ?? \"\"); };\n", b.Ref, b.Ref, b.Name)
+				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
+				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
+			case "show":
+				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { __el_%s.hidden = !%s.value; };\n", b.Ref, b.Ref, b.Name)
+				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
+				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
+			case "model":
+				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { const v = String(%s.value ?? \"\"); if (__el_%s.value !== v) __el_%s.value = v; };\n", b.Ref, b.Name, b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
+				fmt.Fprintf(&sb, "\t\tconst __input_%s = (): void => { %s.value = __el_%s.value; };\n", b.Ref, b.Name, b.Ref)
+				fmt.Fprintf(&sb, "\t\t__el_%s.addEventListener(\"input\", __input_%s);\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\tcleanups.push(() => __el_%s.removeEventListener(\"input\", __input_%s));\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
+			case "on":
+				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
+				fmt.Fprintf(&sb, "\t\t__el_%s.addEventListener(%q, %s);\n", b.Ref, b.Event, b.Name)
+				fmt.Fprintf(&sb, "\t\tcleanups.push(() => __el_%s.removeEventListener(%q, %s));\n", b.Ref, b.Event, b.Name)
+			}
+		}
 	}
-	sb.WriteString("\t\treturn () => { for (const fn of cleanups.splice(0)) fn(); };\n")
-	sb.WriteString("\t},\n});\n")
+	sb.WriteString("\t\ttrackCleanup(root, () => { for (const fn of cleanups.splice(0)) fn(); });\n")
+	sb.WriteString("}\n")
 	return sb.String()
 }
 
@@ -348,4 +414,80 @@ func dedentScript(s string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func scriptUsesState(cc *clientComponent) bool {
+	return strings.Contains(cc.Script, "state(")
+}
+
+func pruneUnusedTemplaticImport(src []byte) ([]byte, error) {
+	fset := token.NewFileSet()
+	f, err := goparser.ParseFile(fset, "", src, goparser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok {
+				used[id.Name] = true
+			}
+		}
+		return true
+	})
+	changed := false
+	var decls []ast.Decl
+	for _, d := range f.Decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.IMPORT {
+			decls = append(decls, d)
+			continue
+		}
+		var specs []ast.Spec
+		for _, sp := range gd.Specs {
+			is, ok := sp.(*ast.ImportSpec)
+			if !ok {
+				specs = append(specs, sp)
+				continue
+			}
+			p, err := strconv.Unquote(is.Path.Value)
+			if err != nil || p != templaticImport {
+				specs = append(specs, sp)
+				continue
+			}
+			local := pkgNameForImport(p)
+			if is.Name != nil {
+				local = is.Name.Name
+			}
+			if local == "_" || local == "." || used[local] {
+				specs = append(specs, sp)
+				continue
+			}
+			changed = true
+		}
+		gd.Specs = specs
+		if len(specs) > 0 {
+			decls = append(decls, gd)
+		}
+	}
+	if !changed {
+		return src, nil
+	}
+	f.Decls = decls
+	var buf bytes.Buffer
+	if err := format.Node(&buf, fset, f); err != nil {
+		return nil, err
+	}
+	out, err := format.Source(buf.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func pkgNameForImport(p string) string {
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }
