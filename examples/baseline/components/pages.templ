@@ -1,0 +1,15 @@
+package components
+
+// HomePage is /.
+templ HomePage() {
+	@Layout("Home") {
+		@Counter(CounterProps{Start: 3})
+	}
+}
+
+// SettingsPage is /settings.
+templ SettingsPage() {
+	@Layout("Settings") {
+		@Profile(ProfileProps{Name: "Ada", Email: "ada@example.com"})
+	}
+}

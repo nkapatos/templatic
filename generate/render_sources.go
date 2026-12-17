@@ -229,7 +229,11 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	imports, body := splitScriptImports(script)
 	var sb strings.Builder
 	sb.WriteString("// @tc-generated: overwritten by templatic generate from the component template.\n\n")
-	sb.WriteString("import { defineComponent } from \"../runtime/components\";\n")
+	if len(cc.Bindings) > 0 {
+		sb.WriteString("import { defineComponent, state as createState, wireBindings } from \"../runtime/components\";\n")
+	} else {
+		sb.WriteString("import { defineComponent } from \"../runtime/components\";\n")
+	}
 	if cc.HasStyle {
 		fmt.Fprintf(&sb, "import \"./%s.css\";\n", cc.Name)
 	}
@@ -256,6 +260,9 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("\tmounted(root: HTMLElement, props: unknown): void | (() => void) {\n")
 	}
 	sb.WriteString("\t\t// Component scripts run with the SSR root element and the server-provided props in scope.\n")
+	if len(cc.Bindings) > 0 {
+		sb.WriteString("\t\tconst state = createState;\n")
+	}
 	fmt.Fprintf(&sb, "\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
 	sb.WriteString("\t\tconst cleanups: Array<() => void> = [];\n")
 	sb.WriteString("\t\tconst onUnmount = (fn: () => void): void => { cleanups.push(fn); };\n")
@@ -263,6 +270,9 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	if trimmed != "" {
 		sb.WriteString(indentLines(trimmed, "\t\t"))
 		sb.WriteString("\n")
+	}
+	if len(cc.Bindings) > 0 {
+		fmt.Fprintf(&sb, "\t\twireBindings(root, { %s }, (fn) => cleanups.push(fn));\n", strings.Join(cc.Bindings, ", "))
 	}
 	sb.WriteString("\t\treturn () => { for (const fn of cleanups.splice(0)) fn(); };\n")
 	sb.WriteString("\t},\n});\n")

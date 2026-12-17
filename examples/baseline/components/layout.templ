@@ -1,0 +1,29 @@
+package components
+
+import "github.com/nkapatos/templatic"
+
+// Layout is the document every page renders. Head and Boot are in the head so
+// the page stylesheet, preloads, config and deferred module load like a standard
+// meta-framework document.
+templ Layout(title string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · baseline</title>
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+		</head>
+		<body>
+			<header class="site-header">
+				<nav>
+					<a href="/">Home</a>
+					<a href="/settings">Settings</a>
+				</nav>
+				@Brand()
+			</header>
+			<main>{ children... }</main>
+		</body>
+	</html>
+}

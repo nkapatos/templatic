@@ -1,5 +1,102 @@
 import { readProps } from "./props";
 
+/** Signal is a small reactive value bound into component markup with ui directives. */
+export interface Signal<T> {
+	get value(): T;
+	set value(v: T);
+	subscribe(fn: (v: T) => void): () => void;
+}
+
+/** state creates a reactive value for a component script. */
+export function state<T>(initial: T): Signal<T> {
+	let value = initial;
+	const listeners = new Set<(v: T) => void>();
+	return {
+		get value(): T {
+			return value;
+		},
+		set value(v: T) {
+			if (Object.is(v, value)) return;
+			value = v;
+			for (const fn of [...listeners]) fn(value);
+		},
+		subscribe(fn: (v: T) => void): () => void {
+			listeners.add(fn);
+			return () => listeners.delete(fn);
+		},
+	};
+}
+
+/** wireBindings binds generated ui directive markers under root to the component script's signals and handlers. */
+export function wireBindings(root: HTMLElement, defs: Record<string, unknown>, onCleanup: (fn: () => void) => void): void {
+	const els: Element[] = [root];
+	for (const el of root.querySelectorAll<HTMLElement>("*")) {
+		if (nestedComponent(root, el)) continue;
+		els.push(el);
+	}
+	for (const el of els) {
+		const text = el.getAttribute("data-tc-text");
+		if (text) {
+			const sig = defs[text] as Signal<unknown> | undefined;
+			if (sig) {
+				const apply = (): void => {
+					el.textContent = String(sig.value ?? "");
+				};
+				apply();
+				onCleanup(sig.subscribe(apply));
+			}
+		}
+		const model = el.getAttribute("data-tc-model");
+		if (model && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
+			const sig = defs[model] as Signal<string> | undefined;
+			if (sig) {
+				const apply = (): void => {
+					const next = String(sig.value ?? "");
+					if (el.value !== next) el.value = next;
+				};
+				apply();
+				const onInput = (): void => {
+					sig.value = el.value;
+				};
+				el.addEventListener("input", onInput);
+				onCleanup(() => el.removeEventListener("input", onInput));
+				onCleanup(sig.subscribe(apply));
+			}
+		}
+		const show = el.getAttribute("data-tc-show");
+		if (show) {
+			const sig = defs[show] as Signal<unknown> | undefined;
+			if (sig) {
+				const apply = (): void => {
+					(el as HTMLElement).hidden = !sig.value;
+				};
+				apply();
+				onCleanup(sig.subscribe(apply));
+			}
+		}
+		for (const attr of Array.from(el.attributes)) {
+			if (!attr.name.startsWith("data-tc-on-")) continue;
+			const event = attr.name.slice("data-tc-on-".length);
+			const fn = defs[attr.value];
+			if (typeof fn !== "function") continue;
+			const listener = (ev: Event): void => {
+				(fn as (ev: Event) => void).call(defs, ev);
+			};
+			el.addEventListener(event, listener);
+			onCleanup(() => el.removeEventListener(event, listener));
+		}
+	}
+}
+
+// nestedComponent reports whether el lives inside another generated component
+// under root, so the outer component does not bind another component's markup.
+function nestedComponent(root: HTMLElement, el: Element): boolean {
+	for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+		if (p.hasAttribute("data-tc-component")) return true;
+	}
+	return false;
+}
+
 /** ComponentCallbacks is the lifecycle generated component scripts implement. */
 export interface ComponentCallbacks {
 	mounted?(root: HTMLElement, props: unknown): void | (() => void);

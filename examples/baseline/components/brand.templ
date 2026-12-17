@@ -1,0 +1,39 @@
+package components
+
+import "github.com/nkapatos/templatic/ui"
+
+// Brand is shared by every page; its script and style are shared assets.
+templ Brand() {
+	<button class="brand" type="button" { ui.On("click", "next")... }>
+		<span { ui.Text("label")... }>templatic</span>
+	</button>
+	<script>
+		const labels = ["templatic", "server-first", "generated"];
+		const index = state(0);
+		const label = state(labels[0]);
+		const next = () => {
+			index.value = (index.value + 1) % labels.length;
+			label.value = labels[index.value];
+		};
+	</script>
+	<style>
+		.site-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 1rem;
+			padding: 0.75rem 1.25rem;
+			border-bottom: 1px solid #cbd5e1;
+			font-family: system-ui, sans-serif;
+		}
+		.brand {
+			border: 0;
+			border-radius: 0.375rem;
+			padding: 0.4rem 0.75rem;
+			background: #0f172a;
+			color: #f8fafc;
+			font: inherit;
+			cursor: pointer;
+		}
+	</style>
+}

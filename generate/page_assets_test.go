@@ -310,3 +310,76 @@ templ Thing() {<div>thing</div><script>root.dataset.t = "1";</script>}
 		t.Fatalf("pages = %#v", s.Pages)
 	}
 }
+
+func TestDirectiveBindingsAreWiredIntoGeneratedComponent(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	templFile := filepath.Join(opts.Root, "widgets", "page.templ")
+	body := `package widgets
+
+import (
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/ui"
+)
+
+type Props struct {
+	Count int ` + "`json:\"count\"`" + `
+}
+
+templ Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
+	<body>@Counter(Props{Count: 1})</body></html>
+}
+
+templ Counter(props Props) {
+	<div class="counter">
+		<span { ui.Text("count")... }>{ "1" }</span>
+		<input { ui.Model("name")... }/>
+		<p { ui.Show("saved")... }>saved</p>
+		<button { ui.On("click", "increment")... }>+</button>
+	</div>
+	<script>
+		const count = state(props?.count ?? 0);
+		const name = state("");
+		const saved = state(false);
+		const increment = () => { count.value += 1; saved.value = true; };
+	</script>
+}
+`
+	if err := os.WriteFile(templFile, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mainFile := filepath.Join(opts.Root, "main.go")
+	mainBody := `package main
+
+import (
+	"net/http"
+	"github.com/a-h/templ"
+	"testdata.example/templatic-app/widgets"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", templ.Handler(widgets.Page()))
+	_ = mux
+}
+`
+	if err := os.WriteFile(mainFile, []byte(mainBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
+	for _, want := range []string{
+		`state as createState`,
+		`wireBindings`,
+		`wireBindings(root, { count, increment, name, saved }`,
+	} {
+		if !strings.Contains(comp, want) {
+			t.Fatalf("generated component missing %q:\n%s", want, comp)
+		}
+	}
+}
