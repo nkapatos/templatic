@@ -3,9 +3,11 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/nkapatos/templatic.svg)](https://pkg.go.dev/github.com/nkapatos/templatic)
 [![check](https://github.com/nkapatos/templatic/actions/workflows/check.yml/badge.svg)](https://github.com/nkapatos/templatic/actions/workflows/check.yml)
 
-templatic is a Go library for server-rendered pages that stay up to date on their own. You build pages in Go with [templ](https://templ.guide); when server state changes, every open page updates in place — without a reload and without writing a JavaScript app.
+templatic is a Go library built on [templ](https://templ.guide) that extends it for server-rendered pages that stay up to date on their own. Fragments, Go logic, scripts and styles live together in the template file; the generator produces the Go, the client (Lit and idiomorph) and the bundle. When server state changes, every open page updates in place — without a reload and without writing a JavaScript app.
 
 It is not a server or app framework, and not a front-end framework: your program owns the server and routes; templatic hands you `net/http` handlers and middleware to plug in.
+
+[DOGMA.md](DOGMA.md) is the goal and acceptance standard for templatic. Read it before designing or changing anything.
 
 > templatic is in early development. APIs may change before the first release.
 
@@ -29,6 +31,7 @@ While you work, `npm run dev` rebuilds when you save, restarts the server when G
 
 ## Where to go next
 
+- [DOGMA.md](DOGMA.md) — the goal and acceptance standard; this file wins
 - [examples/](examples) — apps built with templatic; start with [`examples/app`](examples/app)
 - [design.md](design.md) — architecture, rules, decisions
 - [CONTRIBUTING.md](CONTRIBUTING.md) — for contributors

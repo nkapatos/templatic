@@ -4,22 +4,34 @@ What templatic is, the rules it keeps, how its parts fit together, and why
 it is shaped this way. How to use each package is in its package
 documentation.
 
+[DOGMA.md](DOGMA.md) is the goal and the acceptance standard. Where this
+document or the code disagrees with it, DOGMA.md wins.
+
 ## What it is
 
-A Go library on [templ](https://templ.guide) for server-rendered pages that
-stay live.
+A Go library that extends [templ](https://templ.guide) for server-rendered
+pages that stay live.
 
-- **templ stays the template language.** templatic uses templ's own parser
-  and generator to turn `.templ` files into Go; it does not fork templ, and
-  an app does not run templ separately.
+- **templ is the foundation.** templatic builds on templ's parser, AST,
+  component model and generator; it does not fork templ, sit beside it or
+  merely post-process its output.
+- **The template file is the unit.** Fragments, markup, Go logic, scripts and
+  styles live together in the templatic template file. The generator turns
+  that one source into Go, client code, styles and the bundle.
+- **templatic generates the client side.** Its runtime and bootstrap bundle
+  Lit and idiomorph because the generator produces their use: components, live
+  updates, scripts and styles. Developers do not hand-author that plumbing.
+- **Hooks are optional.** Hooks and developer-owned client code are additional
+  developer-experience tooling on top of the core, never a substitute for
+  generation and never the definition of templatic.
+- **No cross-framework linkage.** templatic does not exist to emit attributes
+  for external JavaScript frameworks such as HTMX; it generates the client
+  behavior itself.
 - **State lives on the server.** Values, server-rendered fragments and keyed
   lists are pushed to every open page that shows them; user actions come back
   as commands with typed, validated input.
-- **Client code is opt-in.** Islands are client components for the parts of
-  a page that need them; hooks attach client behavior to server-rendered
-  markup. Everything else is plain HTML from the server.
-- **Go declarations are the contract.** Island props and command input get
-  their client-side types generated from the Go types, so the two sides always
+- **Go declarations are the contract.** Props and command input get their
+  client-side types generated from the Go types, so the two sides always
   agree.
 
 ## The building blocks
@@ -53,19 +65,21 @@ stay live.
    it owns, which is not committed and is safe to delete. A starter file
    templatic creates for the app is the app's from then on.
 6. **The client runtime is templatic's.** It ships inside the Go module and
-   moves together with the server side of the wire protocol. The app's own
-   client code and libraries are independent of it.
+   moves together with the server side of the wire protocol. Optional
+   developer-owned client code stays independent of it and never replaces
+   generated client output.
 7. **Every public package has a reason to be public:** an app imports it or
    extends templatic through it. Everything else is internal.
 
 ## Architecture
 
 ```
-build    .templ + Go ──► templatic generate
-                          ├─ templ's generator ─► Go for each .templ
-                          ├─ declarations ──────► Go glue (islands, regions)
-                          ├─ Go types ──────────► TypeScript types (props, commands)
-                          └─ bundler + plugins ─► client bundle + manifest
+build    templatic template (fragments, Go, scripts, styles)
+           └─ templatic generate, on templ's extended parser and AST
+                ├─ Go output and declarations
+                ├─ generated client (Lit, idiomorph) from the same source
+                ├─ generated styles
+                └─ bundler + plugins ─► client bundle + manifest
 
 serve    app's mux, wrapped in templatic's middleware
            ├─ the app's pages, rendered with templ

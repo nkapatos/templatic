@@ -2,9 +2,11 @@
 
 templatic is a Go library on templ: server-rendered pages kept live over SSE,
 typed commands, islands, and a `generate` build step. Start with
-[README.md](README.md), then [design.md](design.md) (rules, architecture, the
-live channel, decisions); each package directory has its own README (file map,
-tests) and its package doc (`go doc ./<pkg>`). Open work is in the GitHub
+[README.md](README.md), then [DOGMA.md](DOGMA.md) (the goal and acceptance
+standard; it wins over every other document and over the code) and
+[design.md](design.md) (rules, architecture, the live channel, decisions);
+each package directory has its own README (file map, tests) and its package
+doc (`go doc ./<pkg>`). Open work is in the GitHub
 issues; `alpha` marks what the first release (v0.1.0) needs.
 
 ## Commands
