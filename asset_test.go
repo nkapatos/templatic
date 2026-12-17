@@ -29,7 +29,7 @@ func buildAssetApp(t *testing.T, mode generate.Mode) string {
 	}
 	must(os.MkdirAll(filepath.Join(root, "client", "assets"), 0o755))
 	must(os.WriteFile(filepath.Join(root, "client", "assets", "logo.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644))
-	card := filepath.Join(root, "widgets", "card.templ")
+	card := filepath.Join(root, "widgets", "card.templc")
 	b, err := os.ReadFile(card)
 	must(err)
 	patched := strings.Replace(string(b), "<script>", "<script>\n\t\timport logo from \"../assets/logo.svg\";\n\t\tonMount((el) => { el.dataset.logo = logo; });", 1)

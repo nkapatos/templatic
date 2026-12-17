@@ -47,7 +47,7 @@ func TestEmptyPrefixRefused(t *testing.T) {
 
 func TestReachesTheBundle(t *testing.T) {
 	root := fixture(t)
-	card := filepath.Join(root, "widgets", "card.templ")
+	card := filepath.Join(root, "widgets", "card.templc")
 	b, _ := os.ReadFile(card)
 	src := string(b)
 	i, j := strings.Index(src, "<script>"), strings.Index(src, "</script>")
