@@ -807,20 +807,14 @@ func parseTemplFile(abs, rel string, templatic bool) (*parser.TemplateFile, erro
 		tf.Filepath = abs
 		return tf, nil
 	}
+	// .templc is templ extended: templc declarations are lowered to templ
+	// declarations for templ's parser, while plain templ declarations in the
+	// same file parse as-is.
 	transformed := templcDecl.ReplaceAllString(text, "templ $1")
 	tf, err := parser.ParseString(transformed)
 	if err != nil {
 		return nil, err
 	}
 	tf.Filepath = abs
-	ncomp := 0
-	for _, n := range tf.Nodes {
-		if _, ok := n.(*parser.HTMLTemplate); ok {
-			ncomp++
-		}
-	}
-	if nkw := len(templcDecl.FindAllStringIndex(text, -1)); nkw != ncomp {
-		return nil, fmt.Errorf("component declarations in .templc files must use the templc keyword")
-	}
 	return tf, nil
 }

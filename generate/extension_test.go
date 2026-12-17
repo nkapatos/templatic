@@ -92,3 +92,34 @@ templ Bad() {
 		t.Fatalf("plain .templ with directive error = %v", err)
 	}
 }
+
+func TestTemplcFileAcceptsPlainTemplDeclarations(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	page := filepath.Join(opts.Root, "widgets", "page.templc")
+	body := `package widgets
+
+import "github.com/nkapatos/templatic"
+
+templc Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
+	<body>@Thing()</body></html>
+}
+
+templ Thing() {
+	<p>plain templ declaration in templc</p>
+}
+`
+	if err := os.WriteFile(page, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	gen := read(t, filepath.Join(opts.Root, "widgets", "page_templc.go"))
+	if !strings.Contains(gen, "plain templ declaration in templc") {
+		t.Fatalf("plain templ declaration missing: %s", gen)
+	}
+}

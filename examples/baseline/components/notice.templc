@@ -8,3 +8,9 @@ templc Notice(title string) {
 		{ children... }
 	</aside>
 }
+
+// NoticeLine is a plain templ component declared inside a .templc file; templc
+// files may mix the plain templ subset with templatic constructs.
+templ NoticeLine(text string) {
+	<p class="notice-line">{ text }</p>
+}
