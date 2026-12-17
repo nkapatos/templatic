@@ -49,6 +49,13 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 	if app := filepath.Join(absRoot, opts.ClientDir, "app.ts"); fileExists(app) {
 		table.List = append(table.List, Entry{Name: "app", Input: app, Kind: EntryExtra})
 	}
+	for _, pg := range s.Pages {
+		table.List = append(table.List, Entry{
+			Name:  "pages/" + pg.ID,
+			Input: filepath.Join(absRoot, GenDir, "pages", filepath.FromSlash(pg.ID)+".ts"),
+			Kind:  EntryExtra,
+		})
+	}
 	// ReadDir, not Glob: Glob reads '[' in an app's path as a pattern and matches nothing.
 	modDir := filepath.Join(absRoot, opts.ClientDir, "modules")
 	mods, err := filesWithSuffix(modDir, ".ts")

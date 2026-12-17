@@ -92,6 +92,8 @@ type Summary struct {
 	Bundle []string
 	// Manifest is the tc.json location, set when the bundle ran.
 	Manifest string
+	// Pages lists the page entries generated from templ.Handler calls.
+	Pages []Page
 	// Watch lists the extra root-relative globs plugins asked a dev loop to watch.
 	Watch []string
 }
@@ -145,13 +147,15 @@ func Run(opts Options) (*Summary, error) {
 	}
 
 	var unresolved []unresolvedQuals
-	tags := map[string]Island{}
-	for _, rel := range files {
-		islands, err := renderFile(opts, rel, s, &unresolved, tags)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", rel, err)
-		}
-		s.Islands = append(s.Islands, islands...)
+	prep, tags, err := prepareRun(opts, files)
+	if err != nil {
+		return nil, err
+	}
+	for _, ps := range prep.pages {
+		s.Pages = append(s.Pages, ps.spec)
+	}
+	if err := renderPrepared(opts, prep, tags, s, &unresolved); err != nil {
+		return nil, err
 	}
 	if err := checkUnresolved(unresolved); err != nil {
 		return nil, err
@@ -172,6 +176,9 @@ func Run(opts Options) (*Summary, error) {
 		if err := writeIslandTS(opts, prog, isl); err != nil {
 			return nil, fmt.Errorf("island %s: %w", isl.Tag, err)
 		}
+	}
+	if err := writeClientAssets(opts, prep, prog); err != nil {
+		return nil, err
 	}
 
 	if err := copyRuntime(opts, s); err != nil {

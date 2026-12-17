@@ -41,7 +41,9 @@ export class CommandError extends Error {
 // @public
 export interface ComponentCallbacks {
     // (undocumented)
-    mounted?(root: HTMLElement): void;
+    mounted?(root: HTMLElement, props: unknown): void;
+    // (undocumented)
+    unmounted?(root: HTMLElement): void;
 }
 
 // @public

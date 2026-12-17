@@ -1,6 +1,9 @@
+import { readProps } from "./props";
+
 /** ComponentCallbacks is the lifecycle generated component scripts implement. */
 export interface ComponentCallbacks {
-	mounted?(root: HTMLElement): void;
+	mounted?(root: HTMLElement, props: unknown): void;
+	unmounted?(root: HTMLElement): void;
 }
 
 const defs = new Map<string, ComponentCallbacks>();
@@ -31,6 +34,6 @@ export function scanComponents(root: ParentNode = document): void {
 			continue;
 		}
 		mounted.add(el);
-		def.mounted?.(el as HTMLElement);
+		def.mounted?.(el as HTMLElement, readProps(el));
 	}
 }

@@ -54,12 +54,19 @@ func Head(o HeadOptions) templ.Component {
 		for _, tag := range o.Preload {
 			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules["islands/"+tag].CSS...)
 		}
-		preload(m.Modules["boot"])
+		pageMod, hasPage := m.Modules["pages/"+pagestate.Page(ctx)]
+		if !hasPage {
+			preload(m.Modules["boot"])
+		}
 		for _, name := range modules {
 			preload(m.Modules[name])
 		}
 		for _, tag := range o.Preload {
 			preload(m.Modules["islands/"+tag])
+		}
+		if hasPage {
+			writeLinks(ctx, &sb, m, base, "stylesheet", pageMod.CSS...)
+			writeLinks(ctx, &sb, m, base, "modulepreload", append([]string{pageMod.File}, pageMod.Imports...)...)
 		}
 		_, err := io.WriteString(w, sb.String())
 		return err

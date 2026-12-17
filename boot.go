@@ -101,8 +101,19 @@ func Boot(o BootOptions) templ.Component {
 		if o.Manifest != nil && o.Manifest.Modules["boot"].File != "" {
 			bootFile = o.Manifest.Modules["boot"].File
 		}
-		if _, err := fmt.Fprintf(w, `</script><script type="module" src=%q%s async></script>`,
-			templ.EscapeString(assets+"/"+bootFile), nonce); err != nil {
+		if o.Manifest != nil {
+			if mod, ok := o.Manifest.Modules["pages/"+pagestate.Page(ctx)]; ok && mod.File != "" {
+				bootFile = mod.File
+			}
+		}
+		async := " async"
+		if o.Manifest != nil {
+			if mod, ok := o.Manifest.Modules["pages/"+pagestate.Page(ctx)]; ok && mod.File != "" {
+				async = ""
+			}
+		}
+		if _, err := fmt.Fprintf(w, `</script><script type="module" src=%q%s%s></script>`,
+			templ.EscapeString(assets+"/"+bootFile), nonce, async); err != nil {
 			return err
 		}
 		return nil

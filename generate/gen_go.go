@@ -97,6 +97,7 @@ var genPkgs = map[string]genPkg{
 	"ui":        {templaticImport + "/ui", []string{"Island"}},
 	"live":      {templaticImport + "/live", []string{"DeclareSessionRegion"}},
 	"templatic": {templaticImport, nil},
+	"context":   {"context", []string{"Context"}},
 }
 
 func (g genPkg) emits(sel string) bool { return g.sels == nil || slices.Contains(g.sels, sel) }
@@ -148,7 +149,7 @@ func (q *qualScan) scan(n ast.Node, user bool) {
 			if !ok {
 				return true
 			}
-			if g, ok := genPkgs[id.Name]; ok && !user && g.emits(c.Sel.Name) {
+			if g, ok := genPkgs[id.Name]; ok && (!user || id.Name == "context") && g.emits(c.Sel.Name) {
 				q.gen[id.Name] = true
 				q.genAt = append(q.genAt, int(id.Pos())-q.base)
 			} else {
