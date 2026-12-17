@@ -36,10 +36,11 @@ type component struct {
 }
 
 type parsedFile struct {
-	abs     string
-	rel     string
-	tf      *parser.TemplateFile
-	imports map[string]string
+	abs       string
+	rel       string
+	tf        *parser.TemplateFile
+	imports   map[string]string
+	templatic bool
 }
 
 type compInfo struct {

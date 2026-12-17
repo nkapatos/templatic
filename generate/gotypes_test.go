@@ -30,8 +30,8 @@ func runModuleApp(t *testing.T, files map[string]string) (Options, error) {
 
 func TestPropsTypeFromAnotherPackage(t *testing.T) {
 	opts, err := runModuleApp(t, map[string]string{
-		"views/card.templ": fmt.Sprintf(cardTempl, "Props", "", "Props"),
-		"views/props.go":   "package views\n\nimport \"example.test/app/model\"\n\ntype Props = model.Props\n",
+		"views/card.templc": fmt.Sprintf(cardTempl, "Props", "", "Props"),
+		"views/props.go":    "package views\n\nimport \"example.test/app/model\"\n\ntype Props = model.Props\n",
 		"model/model.go": `package model
 
 import "example.test/app/geo"
@@ -68,7 +68,7 @@ type Label struct{ Text string ` + "`json:\"text\"`" + ` }
 
 func bindApp(t *testing.T, topic string, files map[string]string) error {
 	t.Helper()
-	files["views/card.templ"] = fmt.Sprintf(cardTempl, "Props", " variant=lit bind=Name:"+topic, "Props")
+	files["views/card.templc"] = fmt.Sprintf(cardTempl, "Props", " variant=lit bind=Name:"+topic, "Props")
 	files["views/props.go"] = "package views\n\ntype Props struct{ Name string }\n"
 	_, err := runModuleApp(t, files)
 	return err

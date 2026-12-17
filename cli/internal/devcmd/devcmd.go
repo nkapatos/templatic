@@ -148,7 +148,7 @@ func (d *devLoop) mark(abs string, p *pending) bool {
 	switch {
 	case strings.HasSuffix(rel, ".go"):
 		p.restart = true
-	case strings.HasSuffix(rel, ".templ"), strings.HasPrefix(rel, filepath.ToSlash(filepath.Clean(d.client))+"/"):
+	case strings.HasSuffix(rel, ".templc"), strings.HasSuffix(rel, ".templ"), strings.HasPrefix(rel, filepath.ToSlash(filepath.Clean(d.client))+"/"):
 		p.build = true
 	default:
 		for _, g := range d.globs {

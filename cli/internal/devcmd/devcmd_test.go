@@ -118,12 +118,12 @@ func TestDevLoopReportsBuildErrors(t *testing.T) {
 		}
 	})
 	h := startDevOut(t, &out)
-	card := filepath.Join(h.root, "widgets", "card.templ")
+	card := filepath.Join(h.root, "widgets", "card.templc")
 	good, err := os.ReadFile(card)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.write("widgets/card.templ", string(good)+"\ntempl Broken( {\n")
+	h.write("widgets/card.templc", string(good)+"\ntempl Broken( {\n")
 	if err := h.next(); err == nil {
 		t.Fatal("broken templ built")
 	}
@@ -131,7 +131,7 @@ func TestDevLoopReportsBuildErrors(t *testing.T) {
 	if b, err := os.ReadFile(errFile); err != nil || !bytes.Contains(b, []byte(`"message"`)) {
 		t.Fatalf("error file: %q %v", b, err)
 	}
-	h.write("widgets/card.templ", string(good))
+	h.write("widgets/card.templc", string(good))
 	if err := h.next(); err != nil {
 		t.Fatal(err)
 	}

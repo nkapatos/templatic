@@ -35,7 +35,7 @@ func testAppOpts(t *testing.T) Options {
 
 func setIslandScript(t *testing.T, opts Options, body string) {
 	t.Helper()
-	path := filepath.Join(opts.Root, "widgets", "card.templ")
+	path := filepath.Join(opts.Root, "widgets", "card.templc")
 	src := read(t, path)
 	start := strings.Index(src, "<script>")
 	end := strings.Index(src, "</script>")
@@ -62,7 +62,7 @@ func TestRunEmitsGoForAllTemplFiles(t *testing.T) {
 	var sawCard, sawPlain bool
 	for _, emitted := range s.Emitted {
 		switch emitted {
-		case "widgets/card_templ.go":
+		case "widgets/card_templc.go":
 			sawCard = true
 		case "widgets/plain_templ.go":
 			sawPlain = true
@@ -75,7 +75,7 @@ func TestRunEmitsGoForAllTemplFiles(t *testing.T) {
 
 func TestTakeoverStripsScriptAndStyleFromEmittedGo(t *testing.T) {
 	opts, _ := runApp(t)
-	goFile := read(t, filepath.Join(opts.Root, "widgets", "card_templ.go"))
+	goFile := read(t, filepath.Join(opts.Root, "widgets", "card_templc.go"))
 	if strings.Contains(goFile, "mounted") {
 		t.Fatal("SFC script leaked into emitted Go")
 	}
@@ -490,7 +490,7 @@ func bindErrorTest(t *testing.T, bindText, wantErr string) {
 	t.Helper()
 	root := t.TempDir()
 	testapp.Copy(t, root)
-	chart := filepath.Join(root, "widgets", "chart.templ")
+	chart := filepath.Join(root, "widgets", "chart.templc")
 	src := read(t, chart)
 	replaced := strings.Replace(src,
 		"bind=focus:chart.focus bind=range:chart.range", bindText, 1)
@@ -517,7 +517,7 @@ func TestBindFieldMustExistInPropsStruct(t *testing.T) {
 func TestBindRequiresLitVariant(t *testing.T) {
 	root := t.TempDir()
 	testapp.Copy(t, root)
-	card := filepath.Join(root, "widgets", "card.templ")
+	card := filepath.Join(root, "widgets", "card.templc")
 	src := read(t, card)
 	replaced := strings.Replace(src,
 		"//templatic:island tag=user-card props=CardProps",
@@ -910,7 +910,7 @@ func TestClientDepsAliasSkipsCheck(t *testing.T) {
 func TestTakeoverLeavesDataScriptsInTheMarkup(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.SkipBundle = true
-	path := filepath.Join(opts.Root, "widgets", "card.templ")
+	path := filepath.Join(opts.Root, "widgets", "card.templc")
 	src := strings.Replace(read(t, path), "\t<style>", "\t<script type=\"application/json\" id=\"card-data\">{\"seed\":41}</script>\n\t<style>", 1)
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -918,7 +918,7 @@ func TestTakeoverLeavesDataScriptsInTheMarkup(t *testing.T) {
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	if goFile := read(t, filepath.Join(opts.Root, "widgets", "card_templ.go")); !strings.Contains(goFile, "application/json") {
+	if goFile := read(t, filepath.Join(opts.Root, "widgets", "card_templc.go")); !strings.Contains(goFile, "application/json") {
 		t.Fatal("data script dropped from the markup")
 	}
 	gen, _ := filepath.Glob(filepath.Join(opts.Root, ".templatic", "islands", "user-card.*"))
@@ -946,13 +946,13 @@ func TestOrphanedGeneratedGoIsRemoved(t *testing.T) {
 	if err := os.WriteFile(hand, []byte("package widgets\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(w, "card.templ")); err != nil {
+	if err := os.Remove(filepath.Join(w, "card.templc")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"card_templ.go", "card_tc.go"} {
+	for _, f := range []string{"card_templc.go", "card_tc.go"} {
 		if _, err := os.Stat(filepath.Join(w, f)); !os.IsNotExist(err) {
 			t.Errorf("%s survived its .templ: %v", f, err)
 		}

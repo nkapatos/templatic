@@ -10,7 +10,7 @@ import (
 func TestPragmaFreeComponentsGetPageEntryAndResourceOwnership(t *testing.T) {
 	opts := testAppOpts(t)
 	// Remove the legacy pragma fixtures so only the standard component path runs.
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	write := func(rel, body string) {
@@ -23,7 +23,7 @@ func TestPragmaFreeComponentsGetPageEntryAndResourceOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("widgets/page.templ", `package widgets
+	write("widgets/page.templc", `package widgets
 
 import (
 	"strconv"
@@ -76,7 +76,7 @@ func main() {
 	if len(s.Pages) != 1 || s.Pages[0].ID != "widgets/Page" {
 		t.Fatalf("pages = %#v", s.Pages)
 	}
-	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templ.go"))
+	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templc.go"))
 	if strings.Contains(goOut, "root.dataset") || strings.Contains(goOut, "color: red") {
 		t.Fatal("component script/style leaked into generated Go")
 	}
@@ -109,7 +109,7 @@ func main() {
 
 func TestPageAssetsArePerPageWithSharedChunksAndGlobalApp(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	write := func(rel, body string) {
@@ -122,7 +122,7 @@ func TestPageAssetsArePerPageWithSharedChunksAndGlobalApp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("widgets/pages.templ", `package widgets
+	write("widgets/pages.templc", `package widgets
 
 import "github.com/nkapatos/templatic"
 
@@ -199,7 +199,7 @@ console.log("global app");
 
 func TestResourceOnlyComponentsHoistIntoComposingComponent(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	write := func(rel, body string) {
@@ -212,7 +212,7 @@ func TestResourceOnlyComponentsHoistIntoComposingComponent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("behaviors/beh.templ", `package behaviors
+	write("behaviors/beh.templc", `package behaviors
 
 import "github.com/nkapatos/templatic"
 
@@ -276,10 +276,10 @@ func main() {
 
 func TestPageHandlerDeclaredInTemplGoBlock(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
-	p := filepath.Join(opts.Root, "widgets", "page.templ")
+	p := filepath.Join(opts.Root, "widgets", "page.templc")
 	body := `package widgets
 
 import (
@@ -310,10 +310,10 @@ templ Thing() {<div>thing</div><script>root.dataset.t = "1";</script>}
 
 func TestDirectiveBindingsAreWiredIntoGeneratedComponent(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
-	templFile := filepath.Join(opts.Root, "widgets", "page.templ")
+	templFile := filepath.Join(opts.Root, "widgets", "page.templc")
 	body := `package widgets
 
 import "github.com/nkapatos/templatic"
@@ -382,7 +382,7 @@ func main() {
 	if strings.Contains(comp, "wireBindings") {
 		t.Fatal("generated component must not use a runtime attribute binder")
 	}
-	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templ.go"))
+	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templc.go"))
 	for _, attr := range []string{"bind:text", "bind:value", "bind:show", "on:click"} {
 		if strings.Contains(goOut, attr) {
 			t.Fatalf("SSR markup must not emit directive %s:\n%s", attr, goOut)
@@ -392,12 +392,12 @@ func main() {
 
 func TestDirectiveTargetsMustResolveInScript(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	write := func(body string) {
 		t.Helper()
-		p := filepath.Join(opts.Root, "widgets", "page.templ")
+		p := filepath.Join(opts.Root, "widgets", "page.templc")
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

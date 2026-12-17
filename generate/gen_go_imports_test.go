@@ -195,8 +195,8 @@ func TestGenGoFailsOnUnresolvedQualifier(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.dir, "views", "cfg.go"), []byte("package views\n\nvar cfg struct{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err = checkUnresolved([]unresolvedQuals{{rel: "views/card.templ", genPath: path, names: unresolved}})
-	if err == nil || !strings.Contains(err.Error(), "views/card.templ: nope used") || strings.Contains(err.Error(), "cfg") {
+	err = checkUnresolved([]unresolvedQuals{{rel: "views/card.templc", genPath: path, names: unresolved}})
+	if err == nil || !strings.Contains(err.Error(), "views/card.templc: nope used") || strings.Contains(err.Error(), "cfg") {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -24,6 +24,23 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 		tf := u.pf.tf
 		abs := u.pf.abs
 
+		if !u.templatic {
+			formatted, err := emitGo(tf, filepath.ToSlash(rel))
+			if err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+			formatted, err = pruneUnusedTemplaticImport(formatted)
+			if err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+			goPath := strings.TrimSuffix(abs, ".templ") + "_templ.go"
+			if err := writeAtomic(goPath, formatted); err != nil {
+				return err
+			}
+			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_templ.go")
+			continue
+		}
+
 		var islands []Island
 		for i, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
@@ -51,11 +68,11 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
-		goPath := strings.TrimSuffix(abs, ".templ") + "_templ.go"
+		goPath := strings.TrimSuffix(abs, ".templc") + "_templc.go"
 		if err := writeAtomic(goPath, formatted); err != nil {
 			return err
 		}
-		s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_templ.go")
+		s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_templc.go")
 
 		var decls []string
 		decls = append(decls, u.extra...)
@@ -84,7 +101,7 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			}
 			decls = append(decls, d)
 		}
-		genPath := strings.TrimSuffix(abs, ".templ") + "_tc.go"
+		genPath := strings.TrimSuffix(abs, ".templc") + "_tc.go"
 		wrote, unresolved, err := writeGenGo(genPath, formatted, decls)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
@@ -93,7 +110,7 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			*pending = append(*pending, unresolvedQuals{rel: rel, genPath: genPath, names: unresolved})
 		}
 		if wrote {
-			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_tc.go")
+			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_tc.go")
 		}
 		s.Islands = append(s.Islands, islands...)
 	}

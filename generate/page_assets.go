@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	goparser "go/parser"
@@ -45,11 +46,12 @@ type clientComponent struct {
 }
 
 type sourceUnit struct {
-	pf       *parsedFile
-	islands  map[int]Island
-	regions  map[int]regionSpec
-	extra    []string
-	ciByNode map[int]*compInfo
+	pf        *parsedFile
+	templatic bool
+	islands   map[int]Island
+	regions   map[int]regionSpec
+	extra     []string
+	ciByNode  map[int]*compInfo
 }
 
 type prepared struct {
@@ -117,25 +119,35 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", rel, err)
 		}
-		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf)}
-		u := &sourceUnit{pf: pf, ciByNode: map[int]*compInfo{}}
-		specs, err := scanIslands(rel, tf)
-		if err != nil {
-			return nil, nil, err
+		isTemplatic := strings.HasSuffix(rel, ".templc")
+		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf), templatic: isTemplatic}
+		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
+		var specs map[int]Island
+		if isTemplatic {
+			specs, err = scanIslands(rel, tf)
+			if err != nil {
+				return nil, nil, err
+			}
+			for tag, spec := range specs {
+				if prev, dup := tags[spec.Tag]; dup {
+					return nil, nil, fmt.Errorf("island tag %q is used twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, rel, spec.Component)
+				}
+				tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
+				_ = tag
+			}
+			regions, err := scanRegions(rel, tf, specs)
+			if err != nil {
+				return nil, nil, err
+			}
+			u.regions = regions
+		} else {
+			specs = map[int]Island{}
+			u.regions = map[int]regionSpec{}
+			if err := rejectTemplaticSyntax(rel, tf); err != nil {
+				return nil, nil, err
+			}
 		}
 		u.islands = specs
-		for tag, spec := range specs {
-			if prev, dup := tags[spec.Tag]; dup {
-				return nil, nil, fmt.Errorf("island tag %q is used twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, rel, spec.Component)
-			}
-			tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
-			_ = tag
-		}
-		regions, err := scanRegions(rel, tf, specs)
-		if err != nil {
-			return nil, nil, err
-		}
-		u.regions = regions
 		for i, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
 			if !ok {
@@ -159,6 +171,10 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		_ = i
 		u := unitOf(p, ci)
 		if u == nil {
+			continue
+		}
+		if !u.templatic {
+			ci.kept = ci.comp.Children
 			continue
 		}
 		if isIslandCi(u, ci) {
@@ -194,6 +210,13 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	if err != nil {
 		return nil, nil, err
 	}
+	var templaticRoots []*compInfo
+	for _, ci := range pageRoots {
+		if ci.file.templatic {
+			templaticRoots = append(templaticRoots, ci)
+		}
+	}
+	pageRoots = templaticRoots
 	for _, ci := range pageRoots {
 		id := componentID(ci, root)
 		ps := &pageSpec{ID: id, ci: ci, spec: Page{ID: id, Component: ci.name, File: ci.file.rel}}
@@ -205,6 +228,9 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	// Build client modules for every non-pragma component with script/style.
 	for _, ci := range all {
 		if islandByCi[ci] || !ci.hasMarkup {
+			continue
+		}
+		if u := unitOf(p, ci); u == nil || !u.templatic {
 			continue
 		}
 		scripts, styles := effectiveResources(ci)
@@ -708,4 +734,52 @@ func componentNeedsBoot(ci *compInfo) bool {
 		}
 	})
 	return found
+}
+
+// rejectTemplaticSyntax keeps plain .templ files plain: templatic pragmas and
+// directives must live in .templc files.
+func rejectTemplaticSyntax(rel string, tf *parser.TemplateFile) error {
+	if islandPragma.MatchString(templateText(tf)) || regionPragma.MatchString(templateText(tf)) {
+		return fmt.Errorf("%s: templatic pragmas belong in .templc files", rel)
+	}
+	var bad string
+	var walk func([]parser.Node)
+	walk = func(nodes []parser.Node) {
+		for _, n := range nodes {
+			if bad != "" {
+				return
+			}
+			if el, ok := n.(*parser.Element); ok {
+				for _, a := range el.Attributes {
+					if ca, ok := a.(*parser.ConstantAttribute); ok {
+						k := ca.Key.String()
+						if strings.HasPrefix(k, "bind:") || strings.HasPrefix(k, "on:") {
+							bad = k
+							return
+						}
+					}
+				}
+				walk(el.Children)
+				continue
+			}
+			if c, ok := n.(parser.CompositeNode); ok {
+				walk(c.ChildNodes())
+			}
+		}
+	}
+	for _, n := range tf.Nodes {
+		if comp, ok := n.(*parser.HTMLTemplate); ok {
+			walk(comp.Children)
+		}
+	}
+	if bad != "" {
+		return fmt.Errorf("%s: templatic directive %q belongs in a .templc file", rel, bad)
+	}
+	return nil
+}
+
+func templateText(tf *parser.TemplateFile) string {
+	var b bytes.Buffer
+	_ = tf.Write(&b)
+	return b.String()
 }

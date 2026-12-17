@@ -128,7 +128,7 @@ func TestDistDirValidation(t *testing.T) {
 			if exists(filepath.Join(opts.Root, GenDir)) {
 				t.Errorf("%s written despite the refused DistDir", GenDir)
 			}
-			if exists(filepath.Join(opts.Root, "widgets", "card_templ.go")) {
+			if exists(filepath.Join(opts.Root, "widgets", "card_templc.go")) {
 				t.Error("Go glue written despite the refused DistDir")
 			}
 		})

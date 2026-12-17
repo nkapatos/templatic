@@ -5,6 +5,7 @@ graph stays free of `lit`, chi, echo, Tailwind and Caddy.
 
 | Example | Shows |
 |---|---|
+| [`baseline`](baseline) | the minimal site for evaluating generator output and template directives |
 | [`app`](app) | the main one: routing under chi, echo and the standard library, live state, forms, commands, islands, a production setup |
 | [`bootstrap`](bootstrap) | Bootstrap from npm, with its tooltip and modal hooks |
 | [`templui`](templui) | the copied component set |

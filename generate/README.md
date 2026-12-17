@@ -1,6 +1,6 @@
 # generate
 
-The templatic build step. `generate.Run` turns `.templ` files and the app's
+The templatic build step. `generate.Run` turns `.templc` and plain `.templ` files and the app's
 client code into Go glue (`*_tc.go`), island TypeScript, a copy of the browser
 runtime and an esbuild bundle with a `tc.json` manifest. The `templatic
 generate` and `templatic dev` commands (see [`cli`](../cli)) call it.

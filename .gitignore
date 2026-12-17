@@ -18,6 +18,7 @@ node_modules
 
 # Generated Go in the repository's examples (generated before building)
 /examples/**/*_templ.go
+/examples/**/*_templc.go
 /examples/**/*_tc.go
 
 # Local binaries

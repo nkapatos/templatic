@@ -24,7 +24,7 @@ type Config struct {
 func Command(cfg Config) *cli.Command {
 	return &cli.Command{
 		Name:        "generate",
-		Usage:       "render Go glue for .templ files, generate island TypeScript, copy the client runtime and bundle",
+		Usage:       "render Go for .templc/.templ files, generate client modules, copy the runtime and bundle",
 		UsageText:   "templatic generate [flags]",
 		Description: "Everything generate writes besides the Go glue lives in .templatic/; `templatic clean` removes it.",
 		Flags:       Flags("prod"),
@@ -118,7 +118,7 @@ func Assemble(cmd *cli.Command, cfg Config) (generate.Options, error) {
 }
 
 func printSummary(stdout io.Writer, summary *generate.Summary, dist string) {
-	fmt.Fprintf(stdout, "templ:  %d file(s) → *_templ.go, *_tc.go\n", len(summary.Emitted))
+	fmt.Fprintf(stdout, "templ:  %d file(s) → *_templc.go, *_templ.go, *_tc.go\n", len(summary.Emitted))
 	for _, isl := range summary.Islands {
 		variant := isl.Variant
 		if variant == "" {
