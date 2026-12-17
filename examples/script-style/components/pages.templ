@@ -21,13 +21,13 @@ templ Page() {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>script-style</title>
 			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
 		</head>
 		<body>
 			<main>
 				@Plain()
 				@InlineCounter(CounterProps{Count: 1})
 			</main>
-			@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
 		</body>
 	</html>
 }
