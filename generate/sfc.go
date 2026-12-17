@@ -17,7 +17,7 @@ import (
 
 	"github.com/a-h/templ/generator"
 	parser "github.com/a-h/templ/parser/v2"
-	"github.com/evanw/esbuild/pkg/api"
+	"github.com/nkapatos/templatic/internal/sfcruntime"
 	"golang.org/x/mod/modfile"
 )
 
@@ -524,6 +524,18 @@ func kebab(name string) string {
 }
 
 func writeClient(root string, components []component) error {
+	opts := Options{Root: root}
+	opts.applyDefaults()
+	if err := opts.validatePaths(); err != nil {
+		return err
+	}
+	if err := ensureGenDir(opts); err != nil {
+		return err
+	}
+	if err := ensureDist(filepath.Join(root, filepath.FromSlash(opts.DistDir))); err != nil {
+		return err
+	}
+
 	genDir := filepath.Join(root, GenDir)
 	componentsDir := filepath.Join(genDir, "components")
 	if err := os.RemoveAll(componentsDir); err != nil {
@@ -533,9 +545,7 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 
-	var entry strings.Builder
-	entry.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
-	for i, c := range components {
+	for _, c := range components {
 		if strings.TrimSpace(c.CSS) != "" {
 			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".css"), c.CSS); err != nil {
 				return err
@@ -544,53 +554,29 @@ func writeClient(root string, components []component) error {
 		if err := writeGenerated(filepath.Join(componentsDir, c.Name+".ts"), componentTS(c)); err != nil {
 			return err
 		}
-		fmt.Fprintf(&entry, "import * as mod%d from \"./components/%s.ts\";\n", i, c.Name)
 	}
-	entry.WriteString("\nconst components = [\n")
-	for i, c := range components {
-		fmt.Fprintf(&entry, "\t{ marker: %q, mount: mod%d.mount },\n", c.Name, i)
+	if err := os.Remove(filepath.Join(genDir, "app.ts")); err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	entry.WriteString("];\n\n")
-	entry.WriteString("function boot(): void {\n")
-	entry.WriteString("\tfor (const component of components) {\n")
-	entry.WriteString("\t\tconst roots = document.querySelectorAll<HTMLElement>(`[data-tc-component=\"${component.marker}\"]`);\n")
-	entry.WriteString("\t\tfor (const root of roots) component.mount(root);\n")
-	entry.WriteString("\t}\n}\n\n")
-	entry.WriteString("if (document.readyState === \"loading\") {\n\tdocument.addEventListener(\"DOMContentLoaded\", boot);\n} else {\n\tboot();\n}\n")
-	entryPath := filepath.Join(genDir, "app.ts")
-	if err := writeGenerated(entryPath, entry.String()); err != nil {
+	runtimeDir := filepath.Join(genDir, "runtime")
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
+		return err
+	}
+	if err := writeGenerated(filepath.Join(runtimeDir, "boot.ts"), string(sfcruntime.Boot)); err != nil {
 		return err
 	}
 
-	distDir := filepath.Join(genDir, "dist")
-	if err := os.RemoveAll(distDir); err != nil {
+	b, err := newBuilder(nil)
+	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(distDir, 0o755); err != nil {
-		return err
-	}
-
-	result := api.Build(api.BuildOptions{
-		EntryPoints: []string{entryPath},
-		Bundle:      true,
-		Format:      api.FormatESModule,
-		Outdir:      distDir,
-		EntryNames:  "[name]",
-		AssetNames:  "[name]",
-		LogLevel:    api.LogLevelSilent,
-		Write:       true,
-	})
-	if len(result.Errors) > 0 {
-		msgs := make([]string, len(result.Errors))
-		for i, e := range result.Errors {
-			msgs[i] = e.Text
-			if e.Location != nil {
-				msgs[i] = fmt.Sprintf("%s:%d:%d: %s", e.Location.File, e.Location.Line, e.Location.Column, e.Text)
-			}
+	b.OnEntries(func(table *Entries) error {
+		for _, c := range components {
+			table.Add("components/"+c.Name, filepath.Join(componentsDir, c.Name+".ts"))
 		}
-		return fmt.Errorf("generate: bundle: %s", strings.Join(msgs, "; "))
-	}
-	return nil
+		return nil
+	})
+	return bundle(opts, &Summary{}, b)
 }
 
 func componentTS(c component) string {
@@ -599,6 +585,7 @@ func componentTS(c component) string {
 	if strings.TrimSpace(c.CSS) != "" {
 		fmt.Fprintf(&sb, "import \"./%s.css\";\n", c.Name)
 	}
+	fmt.Fprintf(&sb, "\nexport const marker = %q;\n", c.Name)
 	sb.WriteString("\n")
 	if strings.TrimSpace(c.Script) == "" {
 		sb.WriteString("export function mount(_root: HTMLElement): void {}\n")
