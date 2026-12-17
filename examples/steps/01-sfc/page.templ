@@ -13,7 +13,7 @@ templ page() {
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>templatic single-file component</title>
-			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic", Styles: []string{"styles"}})
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic", Styles: []string{"styles"}, Modules: []string{"client"}})
 		</head>
 		<body>
 			<main>
