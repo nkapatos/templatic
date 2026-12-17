@@ -2,9 +2,6 @@ package generate
 
 import (
 	"fmt"
-	"go/ast"
-	goparser "go/parser"
-	"go/token"
 	"strconv"
 	"strings"
 
@@ -12,41 +9,19 @@ import (
 )
 
 type clientBinding struct {
-	Kind    string // text, model, show, on
-	Ref     string
-	Name    string // signal or handler identifier
-	Event   string
-	Element *parser.Element
+	Kind  string // text, value, show, on
+	Ref   string
+	Name  string // signal or handler identifier
+	Event string
 }
 
-// compileDirectives lowers templatic binding directives in the component AST
-// into generated element refs and direct client binding descriptors.
+// compileDirectives lowers templatic's first-class template directives
+// (bind:text, bind:value, bind:show, on:<event>) into generated element refs
+// and direct client binding descriptors. The directive attributes are removed
+// from the SSR markup.
 func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error) {
 	prefix := sanitizeID(componentID) + "_"
-	aliases := map[string]bool{}
-	for name, p := range ci.file.imports {
-		if p == templaticImport {
-			aliases[name] = true
-		}
-	}
-	if len(aliases) == 0 {
-		return nil, nil
-	}
 	var out []clientBinding
-	strArg := func(call *ast.CallExpr, i int) (string, error) {
-		if i >= len(call.Args) {
-			return "", fmt.Errorf("directive needs %d string arguments", i+1)
-		}
-		lit, ok := call.Args[i].(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			return "", fmt.Errorf("directive argument %d must be a string literal", i+1)
-		}
-		v, err := strconv.Unquote(lit.Value)
-		if err != nil {
-			return "", err
-		}
-		return v, nil
-	}
 	var walk func([]parser.Node) error
 	walk = func(nodes []parser.Node) error {
 		for _, n := range nodes {
@@ -61,58 +36,34 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 			}
 			var attrs []parser.Attribute
 			for _, a := range el.Attributes {
-				sa, ok := a.(*parser.SpreadAttributes)
+				ca, ok := a.(*parser.ConstantAttribute)
 				if !ok {
 					attrs = append(attrs, a)
 					continue
 				}
-				expr, err := goparser.ParseExpr(sa.Expression.Value)
-				if err != nil {
-					attrs = append(attrs, a)
-					continue
-				}
-				call, ok := expr.(*ast.CallExpr)
-				if !ok {
-					attrs = append(attrs, a)
-					continue
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					attrs = append(attrs, a)
-					continue
-				}
-				id, ok := sel.X.(*ast.Ident)
-				if !ok || !aliases[id.Name] {
-					attrs = append(attrs, a)
-					continue
-				}
+				key := ca.Key.String()
 				var b clientBinding
-				switch sel.Sel.Name {
-				case "Text", "Model", "Show":
-					name, err := strArg(call, 0)
-					if err != nil {
-						return fmt.Errorf("%s.%s: %w", id.Name, sel.Sel.Name, err)
+				switch {
+				case key == "bind:text":
+					b = clientBinding{Kind: "text", Name: ca.Value}
+				case key == "bind:value":
+					b = clientBinding{Kind: "value", Name: ca.Value}
+				case key == "bind:show":
+					b = clientBinding{Kind: "show", Name: ca.Value}
+				case strings.HasPrefix(key, "bind:"):
+					return fmt.Errorf("%s: unknown binding directive %q", ci.name, key)
+				case strings.HasPrefix(key, "on:"):
+					event := strings.ToLower(strings.TrimPrefix(key, "on:"))
+					if !validEventName(event) {
+						return fmt.Errorf("%s: invalid event in %q", ci.name, key)
 					}
-					b = clientBinding{Kind: strings.ToLower(sel.Sel.Name), Name: name}
-				case "On":
-					event, err := strArg(call, 0)
-					if err != nil {
-						return fmt.Errorf("%s.On: %w", id.Name, err)
-					}
-					handler, err := strArg(call, 1)
-					if err != nil {
-						return fmt.Errorf("%s.On: %w", id.Name, err)
-					}
-					b = clientBinding{Kind: "on", Name: handler, Event: strings.ToLower(event)}
+					b = clientBinding{Kind: "on", Name: ca.Value, Event: event}
 				default:
 					attrs = append(attrs, a)
 					continue
 				}
 				if !validBindingName(b.Name) {
-					return fmt.Errorf("directive %s: invalid script identifier %q", sel.Sel.Name, b.Name)
-				}
-				if b.Kind == "on" && !validEventName(b.Event) {
-					return fmt.Errorf("directive On: invalid event name %q", b.Event)
+					return fmt.Errorf("%s: %s must name a script identifier, got %q", ci.name, key, ca.Value)
 				}
 				b.Ref = prefix + "r" + strconv.Itoa(len(out))
 				out = append(out, b)
@@ -120,8 +71,6 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 					Key:   parser.ConstantAttributeKey{Name: "data-tc-ref"},
 					Value: b.Ref,
 				})
-				// Remember the element for later ref checks; AST already carries the attribute.
-				_ = el
 			}
 			el.Attributes = attrs
 			if err := walk(el.Children); err != nil {

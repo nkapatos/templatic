@@ -1,10 +1,6 @@
 package components
 
-import (
-	"strconv"
-
-	"github.com/nkapatos/templatic"
-)
+import "strconv"
 
 // CounterProps are the server-rendered initial props of Counter.
 type CounterProps struct {
@@ -16,10 +12,10 @@ type CounterProps struct {
 templ Counter(props CounterProps) {
 	<section class="counter">
 		<h1>Counter</h1>
-		<p>Count: <strong { templatic.Text("count")... }>{ strconv.Itoa(props.Start) }</strong></p>
+		<p>Count: <strong bind:text="count">{ strconv.Itoa(props.Start) }</strong></p>
 		<div class="actions">
-			<button type="button" { templatic.On("click", "increment")... }>+1</button>
-			<button type="button" { templatic.On("click", "reset")... }>Reset</button>
+			<button type="button" on:click="increment">+1</button>
+			<button type="button" on:click="reset">Reset</button>
 		</div>
 	</section>
 	<script>

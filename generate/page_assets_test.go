@@ -329,10 +329,10 @@ templ Page() {
 
 templ Counter(props Props) {
 	<div class="counter">
-		<span { templatic.Text("count")... }>{ "1" }</span>
-		<input { templatic.Model("name")... }/>
-		<p { templatic.Show("saved")... }>saved</p>
-		<button { templatic.On("click", "increment")... }>+</button>
+		<span bind:text="count">{ "1" }</span>
+		<input bind:value="name"/>
+		<p bind:show="saved">saved</p>
+		<button on:click="increment">+</button>
 	</div>
 	<script>
 		const count = state(props?.count ?? 0);
@@ -383,9 +383,9 @@ func main() {
 		t.Fatal("generated component must not use a runtime attribute binder")
 	}
 	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templ.go"))
-	for _, attr := range []string{"data-tc-text", "data-tc-model", "data-tc-show", "data-tc-on-click"} {
+	for _, attr := range []string{"bind:text", "bind:value", "bind:show", "on:click"} {
 		if strings.Contains(goOut, attr) {
-			t.Fatalf("SSR markup must not emit directive runtime attribute %s:\n%s", attr, goOut)
+			t.Fatalf("SSR markup must not emit directive %s:\n%s", attr, goOut)
 		}
 	}
 }

@@ -1,11 +1,9 @@
 package components
 
-import "github.com/nkapatos/templatic"
-
 // Brand is shared by every page; its script and style are shared assets.
 templ Brand() {
-	<button class="brand" type="button" { templatic.On("click", "next")... }>
-		<span { templatic.Text("label")... }>templatic</span>
+	<button class="brand" type="button" on:click="next">
+		<span bind:text="label">templatic</span>
 	</button>
 	<script>
 		const labels = ["templatic", "server-first", "generated"];

@@ -325,7 +325,7 @@ func clientComponentTS(cc *clientComponent, script string) string {
 				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { __el_%s.hidden = !%s.value; };\n", b.Ref, b.Ref, b.Name)
 				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
 				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
-			case "model":
+			case "value":
 				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;\n", b.Ref, b.Ref)
 				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { const v = String(%s.value ?? \"\"); if (__el_%s.value !== v) __el_%s.value = v; };\n", b.Ref, b.Name, b.Ref, b.Ref)
 				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)

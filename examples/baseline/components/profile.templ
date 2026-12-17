@@ -1,7 +1,5 @@
 package components
 
-import "github.com/nkapatos/templatic"
-
 // ProfileProps are the server-rendered initial props of Profile.
 type ProfileProps struct {
 	Name  string `json:"name"`
@@ -12,13 +10,13 @@ type ProfileProps struct {
 templ Profile(props ProfileProps) {
 	<section class="profile">
 		<h1>Settings</h1>
-		<p>Signed in as <span { templatic.Text("name")... }>{ props.Name }</span> ({ props.Email })</p>
+		<p>Signed in as <span bind:text="name">{ props.Name }</span> ({ props.Email })</p>
 		<label>
 			Display name
-			<input type="text" value={ props.Name } { templatic.Model("name")... }/>
+			<input type="text" value={ props.Name } bind:value="name"/>
 		</label>
-		<button type="button" { templatic.On("click", "save")... }>Save</button>
-		<p class="saved" hidden { templatic.Show("saved")... }>Saved locally.</p>
+		<button type="button" on:click="save">Save</button>
+		<p class="saved" hidden bind:show="saved">Saved locally.</p>
 	</section>
 	<script>
 		const name = state(props?.name ?? "");
