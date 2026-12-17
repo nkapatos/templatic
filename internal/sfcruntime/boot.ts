@@ -1,14 +1,19 @@
-type ComponentModule = {
-	marker: string;
-	mount(root: HTMLElement): void;
+type ManifestModule = {
+	file?: string;
+	css?: string[];
 };
 
 type Manifest = {
-	modules?: Record<string, { file?: string; css?: string[] }>;
+	modules?: Record<string, ManifestModule>;
+};
+
+type Config = {
+	assets?: string;
+	manifest?: Manifest;
 };
 
 const linked = new Set(
-	Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), (l) => l.href),
+	Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), (l) => l.getAttribute("href")),
 );
 
 function linkStylesheet(href: string): void {
@@ -20,22 +25,26 @@ function linkStylesheet(href: string): void {
 	document.head.appendChild(link);
 }
 
+function readConfig(): Config {
+	const el = document.querySelector("script[type='application/tc-config']");
+	if (!el?.textContent) return {};
+	return JSON.parse(el.textContent) as Config;
+}
+
 async function boot(): Promise<void> {
-	const base = new URL("./", import.meta.url);
-	const res = await fetch(new URL("tc.json", base));
-	if (!res.ok) throw new Error(`templatic: manifest unavailable (${res.status})`);
-	const manifest = (await res.json()) as Manifest;
-	const entries = Object.entries(manifest.modules ?? {}).filter(([name]) => name.startsWith("components/"));
-	await Promise.all(
-		entries.map(async ([, mod]) => {
-			for (const css of mod.css ?? []) linkStylesheet(new URL(css, base).href);
-			if (!mod.file) return;
-			const loaded = (await import(new URL(mod.file, base).href)) as ComponentModule;
-			for (const root of document.querySelectorAll<HTMLElement>(`[data-tc-component="${loaded.marker}"]`)) {
-				loaded.mount(root);
-			}
-		}),
-	);
+	const config = readConfig();
+	const assets = (config.assets ?? "").replace(/\/+$/, "");
+	let manifest = config.manifest;
+	if (!manifest) {
+		const res = await fetch(`${assets}/tc.json`);
+		if (!res.ok) throw new Error(`templatic: manifest unavailable (${res.status})`);
+		manifest = (await res.json()) as Manifest;
+	}
+	const app = manifest.modules?.app;
+	if (!app) return;
+	for (const css of app.css ?? []) linkStylesheet(`${assets}/${css}`);
+	if (!app.file) return;
+	await import(`${assets}/${app.file}`);
 }
 
 if (document.readyState === "loading") {

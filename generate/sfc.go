@@ -545,7 +545,9 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 
-	for _, c := range components {
+	var app strings.Builder
+	app.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
+	for i, c := range components {
 		if strings.TrimSpace(c.CSS) != "" {
 			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".css"), c.CSS); err != nil {
 				return err
@@ -554,8 +556,20 @@ func writeClient(root string, components []component) error {
 		if err := writeGenerated(filepath.Join(componentsDir, c.Name+".ts"), componentTS(c)); err != nil {
 			return err
 		}
+		fmt.Fprintf(&app, "import * as mod%d from \"./components/%s.ts\";\n", i, c.Name)
 	}
-	if err := os.Remove(filepath.Join(genDir, "app.ts")); err != nil && !os.IsNotExist(err) {
+	app.WriteString("\nconst components = [\n")
+	for i, c := range components {
+		fmt.Fprintf(&app, "\t{ marker: %q, mount: mod%d.mount },\n", c.Name, i)
+	}
+	app.WriteString("];\n\n")
+	app.WriteString("function boot(): void {\n")
+	app.WriteString("\tfor (const component of components) {\n")
+	app.WriteString("\t\tconst roots = document.querySelectorAll<HTMLElement>(`[data-tc-component=\"${component.marker}\"]`);\n")
+	app.WriteString("\t\tfor (const root of roots) component.mount(root);\n")
+	app.WriteString("\t}\n}\n\n")
+	app.WriteString("if (document.readyState === \"loading\") {\n\tdocument.addEventListener(\"DOMContentLoaded\", boot);\n} else {\n\tboot();\n}\n")
+	if err := writeGenerated(filepath.Join(genDir, "app.ts"), app.String()); err != nil {
 		return err
 	}
 	runtimeDir := filepath.Join(genDir, "runtime")
@@ -571,9 +585,7 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 	b.OnEntries(func(table *Entries) error {
-		for _, c := range components {
-			table.Add("components/"+c.Name, filepath.Join(componentsDir, c.Name+".ts"))
-		}
+		table.Add("app", filepath.Join(genDir, "app.ts"))
 		return nil
 	})
 	return bundle(opts, &Summary{}, b)
@@ -585,7 +597,6 @@ func componentTS(c component) string {
 	if strings.TrimSpace(c.CSS) != "" {
 		fmt.Fprintf(&sb, "import \"./%s.css\";\n", c.Name)
 	}
-	fmt.Fprintf(&sb, "\nexport const marker = %q;\n", c.Name)
 	sb.WriteString("\n")
 	if strings.TrimSpace(c.Script) == "" {
 		sb.WriteString("export function mount(_root: HTMLElement): void {}\n")
