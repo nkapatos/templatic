@@ -15,6 +15,8 @@ templ page() {
 			<main>
 				<h1>Single-file component</h1>
 				@components.Counter(3)
+				<h2>Composed split</h2>
+				@components.CounterSplit(5)
 			</main>
 			<script type="module" src="/assets/app.js"></script>
 		</body>
