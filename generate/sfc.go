@@ -546,10 +546,11 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 
-	var styles strings.Builder
+	var styles, client strings.Builder
 	styles.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
+	client.WriteString("// @tc-generated: overwritten by templatic generate from the component templates.\n\n")
 	styleCount := 0
-	var scriptComponents []component
+	clientCount := 0
 	for _, c := range components {
 		if strings.TrimSpace(c.CSS) != "" {
 			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".css"), c.CSS); err != nil {
@@ -562,13 +563,20 @@ func writeClient(root string, components []component) error {
 			if err := writeGenerated(filepath.Join(componentsDir, c.Name+".ts"), componentTS(c)); err != nil {
 				return err
 			}
-			scriptComponents = append(scriptComponents, c)
+			fmt.Fprintf(&client, "import \"./components/%s.ts\";\n", c.Name)
+			clientCount++
 		}
 	}
-	var stylesPath string
+	var stylesPath, clientPath string
 	if styleCount > 0 {
 		stylesPath = filepath.Join(genDir, "styles.ts")
 		if err := writeGenerated(stylesPath, styles.String()); err != nil {
+			return err
+		}
+	}
+	if clientCount > 0 {
+		clientPath = filepath.Join(genDir, "client.ts")
+		if err := writeGenerated(clientPath, client.String()); err != nil {
 			return err
 		}
 	}
@@ -583,8 +591,8 @@ func writeClient(root string, components []component) error {
 		return err
 	}
 	b.OnEntries(func(table *Entries) error {
-		for _, c := range scriptComponents {
-			table.Add("components/"+c.Name, filepath.Join(componentsDir, c.Name+".ts"))
+		if clientPath != "" {
+			table.Add("client", clientPath)
 		}
 		if stylesPath != "" {
 			table.Add("styles", stylesPath)

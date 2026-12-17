@@ -7,7 +7,7 @@ const loaded = new Map<string, Promise<void>>();
 /** registerEntries indexes the manifest's modules (app, modules/<name>) against baseURL. */
 export function registerEntries(m: Manifest, baseURL: string): void {
 	for (const [name, mod] of Object.entries(m.modules ?? {})) {
-		if (name !== "app" && !name.startsWith("modules/") && !name.startsWith("components/")) continue;
+		if (name !== "app" && name !== "client" && !name.startsWith("modules/") && !name.startsWith("components/")) continue;
 		if (mod.file) entries.set(name, new URL(mod.file, baseURL).href);
 		entryCSS.set(name, (mod.css ?? []).map((u) => new URL(u, baseURL).href));
 	}
@@ -36,7 +36,7 @@ export function loadEntry(name: string): Promise<void> {
 	linkCSS(name);
 	if (!url) {
 		p = Promise.resolve();
-		if (name !== "app" && !entryCSS.has(name)) console.warn(`tc: module ${name} missing from the manifest`);
+		if (name !== "app" && name !== "client" && !entryCSS.has(name)) console.warn(`tc: module ${name} missing from the manifest`);
 	} else {
 		p = import(url).then(() => undefined);
 	}

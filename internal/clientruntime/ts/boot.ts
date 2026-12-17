@@ -51,11 +51,14 @@ async function boot(): Promise<void> {
 
 	// app runs before the island and hook scans so its hooks exist at first paint.
 	await phase("app", () => loadEntry("app"));
+	await phase("client", () => loadEntry("client"));
 	await phase("modules", () => {
 		void requestModules(cfg.modules ?? []);
 		void scanModules(document);
 	});
-	await phase("components", () => scanComponents(document));
+	await phase("components", () => {
+		scanComponents(document);
+	});
 
 	// onSwapped is registered before connect so the first live frame's island hosts hydrate.
 	// Chunk loading is not awaited: a slow or failed chunk must not delay connect.
@@ -65,7 +68,7 @@ async function boot(): Promise<void> {
 		onSwapped((region) => {
 			void scanIslands(region);
 			void scanModules(region);
-			void scanComponents(region);
+			scanComponents(region);
 		});
 		void scanIslands(document);
 	});

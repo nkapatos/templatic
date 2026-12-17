@@ -1,5 +1,3 @@
-import { loadEntry } from "./modules";
-
 /** ComponentCallbacks is the lifecycle generated component scripts implement. */
 export interface ComponentCallbacks {
 	mounted?(root: HTMLElement): void;
@@ -15,39 +13,24 @@ export function defineComponent(name: string, callbacks: ComponentCallbacks): vo
 		return;
 	}
 	defs.set(name, callbacks);
-	if (typeof document !== "undefined") {
-		void scanComponents(document).catch((err: unknown) => {
-			console.error(`tc: component ${name} scan failed`, err);
-		});
-	}
 }
 
-/** scanComponents loads the manifest entry for each marked component under root and mounts it once. */
-export async function scanComponents(root: ParentNode = document): Promise<void> {
-	const names = new Set<string>();
-	for (const el of root.querySelectorAll<HTMLElement>("[data-tc-component]")) {
+/** scanComponents mounts every marked component under root whose module is registered. */
+export function scanComponents(root: ParentNode = document): void {
+	const self = root as Partial<Element>;
+	const roots: Element[] = [];
+	if (typeof self.getAttribute === "function" && self.getAttribute("data-tc-component") !== null) roots.push(root as Element);
+	for (const el of root.querySelectorAll<HTMLElement>("[data-tc-component]")) roots.push(el);
+	for (const el of roots) {
+		if (mounted.has(el)) continue;
 		const name = el.getAttribute("data-tc-component");
-		if (name) names.add(name);
+		if (!name) continue;
+		const def = defs.get(name);
+		if (!def) {
+			console.warn(`tc: component ${name} is not registered in the client bundle`);
+			continue;
+		}
+		mounted.add(el);
+		def.mounted?.(el as HTMLElement);
 	}
-	await Promise.allSettled(
-		[...names].map(async (name) => {
-			await loadEntry(`components/${name}`);
-			const def = defs.get(name);
-			if (!def) {
-				console.warn(`tc: component ${name} missing from the client bundle`);
-				return;
-			}
-			const roots: Element[] = [];
-			const self = root as Partial<Element>;
-			if (typeof self.getAttribute === "function" && self.getAttribute("data-tc-component") === name) {
-				roots.push(root as Element);
-			}
-			for (const el of root.querySelectorAll<HTMLElement>(`[data-tc-component="${name}"]`)) roots.push(el);
-			for (const el of roots) {
-				if (mounted.has(el)) continue;
-				mounted.add(el);
-				def.mounted?.(el as HTMLElement);
-			}
-		}),
-	);
 }
