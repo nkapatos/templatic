@@ -1,0 +1,25 @@
+package components
+
+// Feature is one item in the static features list.
+type Feature struct {
+	Title string
+	Body  string
+}
+
+var defaultFeatures = []Feature{
+	{Title: "Server rendered", Body: "Markup and state come from Go on the server."},
+	{Title: "Generated client", Body: "Only the interactive parts run in the browser."},
+	{Title: "Per-page assets", Body: "Each page loads only the scripts and styles it uses."},
+}
+
+// Features is a plain templ component composed inside a templc page.
+templ Features(items []Feature) {
+	<ul class="features">
+		for _, item := range items {
+			<li>
+				<h2>{ item.Title }</h2>
+				<p>{ item.Body }</p>
+			</li>
+		}
+	</ul>
+}

@@ -2,10 +2,9 @@ package components
 
 import "github.com/nkapatos/templatic"
 
-// Layout is the document every page renders. Head and Boot are in the head so
-// the page stylesheet, preloads, config and deferred module load like a standard
-// meta-framework document.
-templ Layout(title string) {
+// Layout is the templc document every templatic page renders. It mixes
+// templatic Head/Boot and interactive components with plain templ components.
+templc Layout(title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -19,11 +18,14 @@ templ Layout(title string) {
 			<header class="site-header">
 				<nav>
 					<a href="/">Home</a>
+					<a href="/about">About</a>
 					<a href="/settings">Settings</a>
+					<a href="/static">Static</a>
 				</nav>
 				@Brand()
 			</header>
 			<main>{ children... }</main>
+			@SiteFooter()
 		</body>
 	</html>
 }

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic"
 	"github.com/nkapatos/templatic/live"
 	"github.com/nkapatos/templatic/ui"
@@ -44,7 +44,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
-		templ.Handler(components.Home(count, nil)).ServeHTTP(rw, r)
+		templc.Handler(components.Home(count, nil)).ServeHTTP(rw, r)
 	})
 	// One handler serves the runtime-enhanced form and its native fallback.
 	// The fields decode into AddIn and Validate runs; with JavaScript the

@@ -1,14 +1,29 @@
 package components
 
-// HomePage is /.
-templ HomePage() {
+// HomePage is /: a templatic interactive page mixing plain templ composition.
+templc HomePage() {
 	@Layout("Home") {
 		@Counter(CounterProps{Start: 3})
+		@Notice("Templatic page") {
+			<p>The counter and brand are interactive; the footer is a plain templ component.</p>
+		}
 	}
 }
 
-// SettingsPage is /settings.
-templ SettingsPage() {
+// AboutPage is /about: a templc page with only static templ markup and Go logic,
+// composed from plain templ components.
+templc AboutPage() {
+	@Layout("About") {
+		<h1>About baseline</h1>
+		@Features(defaultFeatures)
+		@Notice("Interoperability") {
+			<p>A .templc page can compose plain .templ components and stay static.</p>
+		}
+	}
+}
+
+// SettingsPage is /settings: a templatic interactive page.
+templc SettingsPage() {
 	@Layout("Settings") {
 		@Profile(ProfileProps{Name: "Ada", Email: "ada@example.com"})
 	}

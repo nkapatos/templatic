@@ -1,7 +1,7 @@
 package components
 
 // Brand is shared by every page; its script and style are shared assets.
-templ Brand() {
+templc Brand() {
 	<button class="brand" type="button" on:click="next">
 		<span bind:text="label">templatic</span>
 	</button>

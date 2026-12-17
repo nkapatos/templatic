@@ -17,7 +17,7 @@ func TestTemplcCanUsePlainTemplComponent(t *testing.T) {
 
 import "github.com/nkapatos/templatic"
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
 	<body>@Plain("plain from templ")</body></html>
 }

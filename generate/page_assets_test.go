@@ -34,7 +34,7 @@ type Props struct {
 	Count int `+"`json:\"count\"`"+`
 }
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html>
 	<html>
 		<head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
@@ -42,7 +42,7 @@ templ Page() {
 	</html>
 }
 
-templ Counter(props Props) {
+templc Counter(props Props) {
 	<div class="counter">
 		<span>{ strconv.Itoa(props.Count) }</span>
 	</div>
@@ -126,19 +126,19 @@ func TestPageAssetsArePerPageWithSharedChunksAndGlobalApp(t *testing.T) {
 
 import "github.com/nkapatos/templatic"
 
-templ PageA() {
+templc PageA() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
 	<body>@A()<hr/>@Shared()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
 }
 
-templ PageB() {
+templc PageB() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
 	<body>@B()<hr/>@Shared()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
 }
 
-templ A() {<div class="a">A</div><script>root.dataset.a = "1";</script><style>.a{color:red}</style>}
-templ B() {<div class="b">B</div><script>root.dataset.b = "1";</script><style>.b{color:blue}</style>}
-templ Shared() {<div class="s">S</div><script>root.dataset.s = "1";</script><style>.s{color:green}</style>}
+templc A() {<div class="a">A</div><script>root.dataset.a = "1";</script><style>.a{color:red}</style>}
+templc B() {<div class="b">B</div><script>root.dataset.b = "1";</script><style>.b{color:blue}</style>}
+templc Shared() {<div class="s">S</div><script>root.dataset.s = "1";</script><style>.s{color:green}</style>}
 `)
 	write("main.go", `package main
 
@@ -216,23 +216,23 @@ func TestResourceOnlyComponentsHoistIntoComposingComponent(t *testing.T) {
 
 import "github.com/nkapatos/templatic"
 
-templ Script() {
+templc Script() {
 	<script>
 		import { bump } from "../client/external";
 		bump(root);
 	</script>
 }
 
-templ Style() {
+templc Style() {
 	<style>.counter { color: red; }</style>
 }
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
 	<body>@Counter()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
 }
 
-templ Counter() {
+templc Counter() {
 	<div class="counter">Counter</div>
 	@Script()
 	@Style()
@@ -289,12 +289,12 @@ import (
 
 var Page = templ.Handler(page())
 
-templ page() {
+templc page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
 	<body>@Thing()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
 }
 
-templ Thing() {<div>thing</div><script>root.dataset.t = "1";</script>}
+templc Thing() {<div>thing</div><script>root.dataset.t = "1";</script>}
 `
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -322,12 +322,12 @@ type Props struct {
 	Count int ` + "`json:\"count\"`" + `
 }
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
 	<body>@Counter(Props{Count: 1})</body></html>
 }
 
-templ Counter(props Props) {
+templc Counter(props Props) {
 	<div class="counter">
 		<span bind:text="count">{ "1" }</span>
 		<input bind:value="name"/>
@@ -406,12 +406,12 @@ func TestDirectiveTargetsMustResolveInScript(t *testing.T) {
 
 import "github.com/nkapatos/templatic"
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
 	<body>@Counter()</body></html>
 }
 
-templ Counter() {
+templc Counter() {
 	<button on:click="missing">+</button>
 	<script>
 		const increment = () => {};
@@ -425,12 +425,12 @@ templ Counter() {
 
 import "github.com/nkapatos/templatic"
 
-templ Page() {
+templc Page() {
 	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</head>
 	<body>@Counter()</body></html>
 }
 
-templ Counter() {
+templc Counter() {
 	<span bind:text="count">0</span>
 	<script>
 		const count = 1;

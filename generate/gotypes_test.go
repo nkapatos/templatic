@@ -12,7 +12,7 @@ import (
 const cardTempl = `package views
 
 //templatic:island tag=x-card props=%s%s
-templ Card(props %s) {
+templc Card(props %s) {
 	<div></div>
 }
 `

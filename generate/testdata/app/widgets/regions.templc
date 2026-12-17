@@ -5,22 +5,22 @@ import "strings"
 const PanelTopic = "w.panel"
 
 //templatic:region topic=w.list
-templ ListRegion(items []string, title string) {
+templc ListRegion(items []string, title string) {
 	<h2>{ title }</h2>
 	<p>{ strings.Join(items, ",") }</p>
 }
 
 //templatic:region topic-of=PanelTopic
-templ Panel(p CardProps) {
+templc Panel(p CardProps) {
 	<p>{ p.Name }</p>
 }
 
 //templatic:region topic=w.empty
-templ Empty() {
+templc Empty() {
 	<p></p>
 }
 
 //templatic:region topic=w.named name=NamedRegion
-templ namedCard() {
+templc namedCard() {
 	<p>named</p>
 }

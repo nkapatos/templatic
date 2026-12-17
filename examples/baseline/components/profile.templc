@@ -7,7 +7,7 @@ type ProfileProps struct {
 }
 
 // Profile is the settings page's interactive component.
-templ Profile(props ProfileProps) {
+templc Profile(props ProfileProps) {
 	<section class="profile">
 		<h1>Settings</h1>
 		<p>Signed in as <span bind:text="name">{ props.Name }</span> ({ props.Email })</p>

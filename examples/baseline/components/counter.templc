@@ -9,7 +9,7 @@ type CounterProps struct {
 
 // Counter is interactive through generated directives; the script declares
 // state and handlers, never DOM queries.
-templ Counter(props CounterProps) {
+templc Counter(props CounterProps) {
 	<section class="counter">
 		<h1>Counter</h1>
 		<p>Count: <strong bind:text="count">{ strconv.Itoa(props.Start) }</strong></p>

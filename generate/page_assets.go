@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,11 +116,11 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 
 	for _, rel := range files {
 		abs := filepath.Join(root, filepath.FromSlash(rel))
-		tf, err := parser.Parse(abs)
+		isTemplatic := strings.HasSuffix(rel, ".templc")
+		tf, err := parseTemplFile(abs, rel, isTemplatic)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", rel, err)
 		}
-		isTemplatic := strings.HasSuffix(rel, ".templc")
 		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf), templatic: isTemplatic}
 		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
 		var specs map[int]Island
@@ -640,7 +641,7 @@ func findPageComponents(root, module string, p *prepared) ([]*compInfo, error) {
 				return true
 			}
 			ip, ok := gi.imports[id.Name]
-			if !ok || (ip != "github.com/a-h/templ" && ip != "github.com/nkapatos/templatic/templ") {
+			if !ok || (ip != "github.com/a-h/templ" && ip != "github.com/nkapatos/templatic/templ" && ip != "github.com/nkapatos/templatic/templc") {
 				return true
 			}
 			if sel.Sel.Name != "Handler" && sel.Sel.Name != "ComponentHandler" {
@@ -782,4 +783,44 @@ func templateText(tf *parser.TemplateFile) string {
 	var b bytes.Buffer
 	_ = tf.Write(&b)
 	return b.String()
+}
+
+var templcDecl = regexp.MustCompile(`(?m)^templc([ \t]+)`)
+
+// parseTemplFile parses a plain .templ file with templ's parser or a .templc
+// file through templatic's keyword extension, which lowers templc declarations
+// onto templ's parser/AST without changing any line or column positions.
+func parseTemplFile(abs, rel string, templatic bool) (*parser.TemplateFile, error) {
+	src, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, err
+	}
+	text := string(src)
+	if !templatic {
+		if templcDecl.MatchString(text) {
+			return nil, fmt.Errorf("templc component declarations belong in .templc files")
+		}
+		tf, err := parser.ParseString(text)
+		if err != nil {
+			return nil, err
+		}
+		tf.Filepath = abs
+		return tf, nil
+	}
+	transformed := templcDecl.ReplaceAllString(text, "templ $1")
+	tf, err := parser.ParseString(transformed)
+	if err != nil {
+		return nil, err
+	}
+	tf.Filepath = abs
+	ncomp := 0
+	for _, n := range tf.Nodes {
+		if _, ok := n.(*parser.HTMLTemplate); ok {
+			ncomp++
+		}
+	}
+	if nkw := len(templcDecl.FindAllStringIndex(text, -1)); nkw != ncomp {
+		return nil, fmt.Errorf("component declarations in .templc files must use the templc keyword")
+	}
+	return tf, nil
 }

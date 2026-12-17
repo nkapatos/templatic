@@ -68,6 +68,10 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
+		formatted, err = rewriteTemplcImports(formatted)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
 		goPath := strings.TrimSuffix(abs, ".templc") + "_templc.go"
 		if err := writeAtomic(goPath, formatted); err != nil {
 			return err
@@ -110,6 +114,17 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			*pending = append(*pending, unresolvedQuals{rel: rel, genPath: genPath, names: unresolved})
 		}
 		if wrote {
+			genBytes, err := os.ReadFile(genPath)
+			if err != nil {
+				return err
+			}
+			genBytes, err = rewriteTemplcImports(genBytes)
+			if err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+			if err := writeAtomic(genPath, genBytes); err != nil {
+				return err
+			}
 			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_tc.go")
 		}
 		s.Islands = append(s.Islands, islands...)

@@ -1,0 +1,10 @@
+package components
+
+// Notice is a templc component with only templ markup and Go logic; it has no
+// templatic directives, script or style.
+templc Notice(title string) {
+	<aside class="notice">
+		<strong>{ title }</strong>
+		{ children... }
+	</aside>
+}
