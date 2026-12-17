@@ -1,3 +1,4 @@
+import { destroyComponents } from "./components";
 import { scope, type IslandContext, type Mounted } from "./context";
 import { on, recordListenerError } from "./tc";
 
@@ -212,6 +213,7 @@ export const morphCallbacks = {
 	},
 	beforeNodeRemoved(node: Node): boolean {
 		if (typeof (node as Partial<Element>).querySelectorAll === "function" || typeof (node as Partial<Element>).getAttribute === "function") {
+			destroyComponents(node as unknown as ParentNode);
 			destroyUnder(node as unknown as ParentNode);
 		}
 		return true;

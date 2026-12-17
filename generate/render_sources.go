@@ -251,17 +251,20 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		propsType = cc.PropsType + " | null"
 	}
 	if len(cc.Params) > 0 {
-		fmt.Fprintf(&sb, "\tmounted(root: HTMLElement, props: %s): void {\n", propsType)
+		fmt.Fprintf(&sb, "\tmounted(root: HTMLElement, props: %s): void | (() => void) {\n", propsType)
 	} else {
-		sb.WriteString("\tmounted(root: HTMLElement, props: unknown): void {\n")
+		sb.WriteString("\tmounted(root: HTMLElement, props: unknown): void | (() => void) {\n")
 	}
 	sb.WriteString("\t\t// Component scripts run with the SSR root element and the server-provided props in scope.\n")
 	fmt.Fprintf(&sb, "\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
+	sb.WriteString("\t\tconst cleanups: Array<() => void> = [];\n")
+	sb.WriteString("\t\tconst onUnmount = (fn: () => void): void => { cleanups.push(fn); };\n")
 	trimmed := dedentScript(body)
 	if trimmed != "" {
 		sb.WriteString(indentLines(trimmed, "\t\t"))
 		sb.WriteString("\n")
 	}
+	sb.WriteString("\t\treturn () => { for (const fn of cleanups.splice(0)) fn(); };\n")
 	sb.WriteString("\t},\n});\n")
 	return sb.String()
 }

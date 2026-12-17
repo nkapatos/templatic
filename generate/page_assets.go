@@ -592,7 +592,7 @@ func findPageComponents(root, module string, p *prepared) ([]*compInfo, error) {
 			return true
 		})
 	}
-	for _, gi := range files {
+	scanFile := func(gi *goFileInfo) {
 		ast.Inspect(gi.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -623,6 +623,35 @@ func findPageComponents(root, module string, p *prepared) ([]*compInfo, error) {
 			}
 			return true
 		})
+	}
+	for _, gi := range files {
+		scanFile(gi)
+	}
+	// Handlers may also be declared in top-level Go blocks of .templ files.
+	for _, u := range p.units {
+		dir := filepath.Dir(u.pf.abs)
+		imp := map[string]string{}
+		for alias, ip := range u.pf.imports {
+			importDir, ok := resolveImportDir(root, module, ip)
+			name := alias
+			if ok {
+				if n := packageNameIn(importDir); n != "" {
+					name = n
+				}
+			}
+			imp[name] = ip
+		}
+		for _, node := range u.pf.tf.Nodes {
+			expr, ok := node.(*parser.TemplateFileGoExpression)
+			if !ok {
+				continue
+			}
+			f, err := goparser.ParseFile(fset, u.pf.abs, "package p\n"+expr.Expression.Value, 0)
+			if err != nil {
+				continue
+			}
+			scanFile(&goFileInfo{path: u.pf.abs, dir: dir, file: f, imports: imp})
+		}
 	}
 	slices.SortFunc(roots, func(a, b *compInfo) int { return strings.Compare(componentID(a, root), componentID(b, root)) })
 	return roots, nil

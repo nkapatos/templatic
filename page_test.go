@@ -14,6 +14,7 @@ func pageManifest() *templatic.Manifest {
 		Version: 2,
 		Modules: map[string]templatic.ManifestModule{
 			"boot": {File: "boot-1111111111.js", Imports: []string{"chunks/runtime-AAAAAAAA.js"}},
+			"app":  {File: "app-4444444444.js", CSS: []string{"app-5555555555.css"}},
 			"pages/home": {
 				File:    "pages/home-2222222222.js",
 				CSS:     []string{"pages/home-3333333333.css"},
@@ -39,8 +40,8 @@ func TestPageHeadLinksAndPreloadsItsOwnEntry(t *testing.T) {
 			t.Fatalf("missing %s in %s", want, got)
 		}
 	}
-	if strings.Contains(got, `href="/_templatic/boot-1111111111.js"`) {
-		t.Fatalf("boot must not be preloaded for a page entry: %s", got)
+	if strings.Contains(got, `href="/_templatic/boot-1111111111.js"`) || strings.Contains(got, `app-5555555555.css`) || strings.Contains(got, `app-4444444444.js`) {
+		t.Fatalf("boot and the separate app entry must not be linked for a page entry: %s", got)
 	}
 	if strings.Count(got, "runtime-AAAAAAAA") != 1 {
 		t.Fatalf("shared runtime chunk must be preloaded once: %s", got)
@@ -62,5 +63,8 @@ func TestPageBootLoadsPageEntryInsteadOfBoot(t *testing.T) {
 	}
 	if !strings.Contains(got, `<script type="application/tc-config">`) {
 		t.Fatalf("config script missing: %s", got)
+	}
+	if strings.Contains(got, `"app":`) {
+		t.Fatalf("page entry already imported the app entry; it must not be in the runtime manifest: %s", got)
 	}
 }

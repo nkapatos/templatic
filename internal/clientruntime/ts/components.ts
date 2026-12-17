@@ -2,12 +2,13 @@ import { readProps } from "./props";
 
 /** ComponentCallbacks is the lifecycle generated component scripts implement. */
 export interface ComponentCallbacks {
-	mounted?(root: HTMLElement, props: unknown): void;
+	mounted?(root: HTMLElement, props: unknown): void | (() => void);
 	unmounted?(root: HTMLElement): void;
 }
 
 const defs = new Map<string, ComponentCallbacks>();
 const mounted = new WeakSet<Element>();
+const cleanups = new WeakMap<Element, () => void>();
 
 /** defineComponent registers a generated component module and mounts matching roots already on the page. */
 export function defineComponent(name: string, callbacks: ComponentCallbacks): void {
@@ -34,6 +35,25 @@ export function scanComponents(root: ParentNode = document): void {
 			continue;
 		}
 		mounted.add(el);
-		def.mounted?.(el as HTMLElement, readProps(el));
+		const cleanup = def.mounted?.(el as HTMLElement, readProps(el));
+		cleanups.set(el, () => {
+			cleanup?.();
+			def.unmounted?.(el as HTMLElement);
+		});
+	}
+}
+
+/** destroyComponents unmounts generated components in root and calls their cleanup. */
+export function destroyComponents(root: ParentNode): void {
+	const els: Element[] = [];
+	const self = root as Partial<Element>;
+	if (typeof self.getAttribute === "function" && self.getAttribute("data-tc-component") !== null) els.push(root as Element);
+	for (const el of root.querySelectorAll<HTMLElement>("[data-tc-component]")) els.push(el);
+	for (const el of els) {
+		const cleanup = cleanups.get(el);
+		if (!cleanup) continue;
+		cleanups.delete(el);
+		mounted.delete(el);
+		cleanup();
 	}
 }

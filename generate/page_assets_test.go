@@ -199,3 +199,114 @@ console.log("global app");
 		t.Fatalf("pages must have distinct JS and CSS assets: A=%#v B=%#v", ma, mb)
 	}
 }
+
+func TestResourceOnlyComponentsHoistIntoComposingComponent(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(opts.Root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("behaviors/beh.templ", `package behaviors
+
+import "github.com/nkapatos/templatic"
+
+templ Script() {
+	<script>
+		import { bump } from "../client/external";
+		bump(root);
+	</script>
+}
+
+templ Style() {
+	<style>.counter { color: red; }</style>
+}
+
+templ Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
+	<body>@Counter()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+}
+
+templ Counter() {
+	<div class="counter">Counter</div>
+	@Script()
+	@Style()
+}
+`)
+	write("client/external.ts", `export function bump(root: HTMLElement): void { root.dataset.touched = "1"; }
+`)
+	write("main.go", `package main
+
+import (
+	"net/http"
+	"github.com/a-h/templ"
+	"testdata.example/templatic-app/behaviors"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", templ.Handler(behaviors.Page()))
+	_ = mux
+}
+`)
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "behaviors_Counter.ts"))
+	if !strings.Contains(comp, "bump(root)") || !strings.Contains(comp, "behaviors_Counter.css") {
+		t.Fatalf("composed resources missing from Counter module:\n%s", comp)
+	}
+	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "components", "behaviors_Script.ts")); !os.IsNotExist(err) {
+		t.Fatal("resource-only component must not get its own client module")
+	}
+	page := read(t, filepath.Join(opts.Root, ".templatic", "pages", "behaviors", "Page.ts"))
+	if !strings.Contains(page, "behaviors_Counter.ts") || strings.Contains(page, "behaviors_Script.ts") {
+		t.Fatalf("page entry wrong:\n%s", page)
+	}
+	css := read(t, filepath.Join(opts.Root, ".templatic", "components", "behaviors_Counter.css"))
+	if !strings.Contains(css, "color: red") {
+		t.Fatalf("composed style missing:\n%s", css)
+	}
+}
+
+func TestPageHandlerDeclaredInTemplGoBlock(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	p := filepath.Join(opts.Root, "widgets", "page.templ")
+	body := `package widgets
+
+import (
+	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic"
+)
+
+var Page = templ.Handler(page())
+
+templ page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
+	<body>@Thing()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+}
+
+templ Thing() {<div>thing</div><script>root.dataset.t = "1";</script>}
+`
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Run(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Pages) != 1 || s.Pages[0].ID != "widgets/page" {
+		t.Fatalf("pages = %#v", s.Pages)
+	}
+}
