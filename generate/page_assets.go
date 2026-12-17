@@ -9,12 +9,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	parser "github.com/a-h/templ/parser/v2"
+	"github.com/nkapatos/templatic/internal/templcsyntax"
 )
 
 // Page is one page entry generated for a component rendered through templ.Handler.
@@ -116,11 +116,16 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 
 	for _, rel := range files {
 		abs := filepath.Join(root, filepath.FromSlash(rel))
-		isTemplatic := strings.HasSuffix(rel, ".templc")
-		tf, err := parseTemplFile(abs, rel, isTemplatic)
+		isTemplatic := templcsyntax.IsTemplc(rel)
+		src, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, nil, err
+		}
+		tf, err := templcsyntax.Parse(rel, src)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", rel, err)
 		}
+		tf.Filepath = abs
 		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf), templatic: isTemplatic}
 		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
 		var specs map[int]Island
@@ -783,38 +788,4 @@ func templateText(tf *parser.TemplateFile) string {
 	var b bytes.Buffer
 	_ = tf.Write(&b)
 	return b.String()
-}
-
-var templcDecl = regexp.MustCompile(`(?m)^templc([ \t]+)`)
-
-// parseTemplFile parses a plain .templ file with templ's parser or a .templc
-// file through templatic's keyword extension, which lowers templc declarations
-// onto templ's parser/AST without changing any line or column positions.
-func parseTemplFile(abs, rel string, templatic bool) (*parser.TemplateFile, error) {
-	src, err := os.ReadFile(abs)
-	if err != nil {
-		return nil, err
-	}
-	text := string(src)
-	if !templatic {
-		if templcDecl.MatchString(text) {
-			return nil, fmt.Errorf("templc component declarations belong in .templc files")
-		}
-		tf, err := parser.ParseString(text)
-		if err != nil {
-			return nil, err
-		}
-		tf.Filepath = abs
-		return tf, nil
-	}
-	// .templc is templ extended: templc declarations are lowered to templ
-	// declarations for templ's parser, while plain templ declarations in the
-	// same file parse as-is.
-	transformed := templcDecl.ReplaceAllString(text, "templ $1")
-	tf, err := parser.ParseString(transformed)
-	if err != nil {
-		return nil, err
-	}
-	tf.Filepath = abs
-	return tf, nil
 }

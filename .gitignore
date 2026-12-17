@@ -21,6 +21,9 @@ node_modules
 /examples/**/*_templc.go
 /examples/**/*_tc.go
 
+# Built editor parser libraries
+/editors/**/parser/*.so
+
 # Local binaries
 /bin/
 /templatic
