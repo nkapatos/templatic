@@ -109,3 +109,93 @@ func main() {
 		t.Fatal("generator must not scaffold client component files")
 	}
 }
+
+func TestPageAssetsArePerPageWithSharedChunksAndGlobalApp(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templ", "chart.templ", "regions.templ", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(opts.Root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("widgets/pages.templ", `package widgets
+
+import "github.com/nkapatos/templatic"
+
+templ PageA() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
+	<body>@A()<hr/>@Shared()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+}
+
+templ PageB() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
+	<body>@B()<hr/>@Shared()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+}
+
+templ A() {<div class="a">A</div><script>root.dataset.a = "1";</script><style>.a{color:red}</style>}
+templ B() {<div class="b">B</div><script>root.dataset.b = "1";</script><style>.b{color:blue}</style>}
+templ Shared() {<div class="s">S</div><script>root.dataset.s = "1";</script><style>.s{color:green}</style>}
+`)
+	write("main.go", `package main
+
+import (
+	"net/http"
+	"github.com/a-h/templ"
+	"testdata.example/templatic-app/widgets"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("GET /a", templ.Handler(widgets.PageA()))
+	mux.Handle("GET /b", templ.Handler(widgets.PageB()))
+	_ = mux
+}
+`)
+	write("client/app.ts", `import "./app.css";
+console.log("global app");
+`)
+	write("client/app.css", `.app { color: black; }
+`)
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	pageA := read(t, filepath.Join(opts.Root, ".templatic", "pages", "widgets", "PageA.ts"))
+	pageB := read(t, filepath.Join(opts.Root, ".templatic", "pages", "widgets", "PageB.ts"))
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+		avoid     []string
+	}{
+		{"A", pageA, []string{"widgets_A.ts", "widgets_Shared.ts", "client/app.ts"}, []string{"widgets_B.ts", "runtime/boot"}},
+		{"B", pageB, []string{"widgets_B.ts", "widgets_Shared.ts", "client/app.ts"}, []string{"widgets_A.ts", "runtime/boot"}},
+	} {
+		for _, w := range tc.want {
+			if !strings.Contains(tc.src, w) {
+				t.Fatalf("page %s missing %s:\n%s", tc.name, w, tc.src)
+			}
+		}
+		for _, a := range tc.avoid {
+			if strings.Contains(tc.src, a) {
+				t.Fatalf("page %s must not import %s:\n%s", tc.name, a, tc.src)
+			}
+		}
+	}
+	mods := entriesOf(t, opts.Root)
+	ma, mb := mods["pages/widgets/PageA"], mods["pages/widgets/PageB"]
+	if ma.File == "" || mb.File == "" || len(ma.CSS) == 0 || len(mb.CSS) == 0 {
+		t.Fatalf("page modules wrong: A=%#v B=%#v all=%#v", ma, mb, mods)
+	}
+	if len(ma.Imports) == 0 {
+		t.Fatalf("shared components/runtime should produce imports: %#v", ma)
+	}
+	if ma.File == mb.File || strings.Join(ma.CSS, ",") == strings.Join(mb.CSS, ",") {
+		t.Fatalf("pages must have distinct JS and CSS assets: A=%#v B=%#v", ma, mb)
+	}
+}

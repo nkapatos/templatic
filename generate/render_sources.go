@@ -3,10 +3,8 @@ package generate
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	parser "github.com/a-h/templ/parser/v2"
@@ -156,11 +154,13 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 			compAbs := filepath.Join(root, filepath.FromSlash(cc.ScriptFile))
 			relToComp = append(relToComp, relSlash(pageAbs, compAbs))
 		}
+		appAbs := filepath.Join(root, opts.ClientDir, "app.ts")
+		if fileExists(appAbs) {
+			fmt.Fprintf(&sb, "import %q;\n", relSlash(pageAbs, appAbs))
+		}
 		if ps.needsBoot {
 			bootAbs := filepath.Join(root, GenDir, "runtime", "boot.ts")
 			fmt.Fprintf(&sb, "import %q;\n", relSlash(pageAbs, bootAbs))
-		} else {
-			// The generated page entry only mounts component scripts.
 		}
 		for _, r := range relToComp {
 			fmt.Fprintf(&sb, "import %q;\n", r)
@@ -300,10 +300,6 @@ func splitScriptImports(script string) (imports []string, body string) {
 	}
 	return imports, strings.Join(kept, "\n")
 }
-
-func namedPathJoin(elem ...string) string { return path.Join(elem...) }
-
-var _ = slices.Sort[[]string]
 
 func dedentScript(s string) string {
 	lines := strings.Split(s, "\n")

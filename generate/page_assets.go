@@ -195,14 +195,6 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	}
 	for _, ci := range pageRoots {
 		id := componentID(ci, root)
-		helper := "tcPage" + ci.name
-		u := unitOf(p, ci)
-		if u == nil {
-			continue
-		}
-		u.extra = append(u.extra, fmt.Sprintf("func %s(ctx context.Context) context.Context { return templatic.UsePage(ctx, %q) }", helper, id))
-		// Mark the context before the page renders its document/head.
-		ci.comp.Children = append([]parser.Node{&parser.GoCode{Expression: parser.Expression{Value: "ctx = " + helper + "(ctx)"}}}, ci.comp.Children...)
 		ps := &pageSpec{ID: id, ci: ci, spec: Page{ID: id, Component: ci.name, File: ci.file.rel}}
 		p.pages = append(p.pages, ps)
 		p.pageByCi[ci] = ps
@@ -268,6 +260,19 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	}
 	slices.SortFunc(p.client, func(a, b *clientComponent) int { return strings.Compare(a.ID, b.ID) })
 
+	// Mark the page context after component roots are wrapped so the GoCode stays
+	// at the top of the page component even when the page itself has a script.
+	for _, ps := range p.pages {
+		ci := ps.ci
+		u := unitOf(p, ci)
+		if u == nil {
+			continue
+		}
+		helper := "tcPage" + ci.name
+		u.extra = append(u.extra, fmt.Sprintf("func %s(ctx context.Context) context.Context { return templatic.UsePage(ctx, %q) }", helper, ps.ID))
+		ci.comp.Children = append([]parser.Node{&parser.GoCode{Expression: parser.Expression{Value: "ctx = " + helper + "(ctx)"}}}, ci.comp.Children...)
+	}
+
 	// Resolve the component modules each page needs through composition.
 	for _, ps := range p.pages {
 		seen := map[*compInfo]bool{}
@@ -293,9 +298,6 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			}
 		}
 		walk(ps.ci)
-		if fileExists(filepath.Join(root, opts.ClientDir, "app.ts")) {
-			needsBoot = true
-		}
 		ps.comps = ids
 		ps.needsBoot = needsBoot
 		ps.spec.Components = append([]string(nil), ids...)

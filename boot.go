@@ -49,6 +49,12 @@ func Boot(o BootOptions) templ.Component {
 			o.Manifest = pagestate.Manifest(ctx) // templatic.WithAssets
 		}
 		assets := strings.TrimSuffix(o.Assets, "/")
+		page := pagestate.Page(ctx)
+		hasPage := false
+		if o.Manifest != nil {
+			_, hasPage = o.Manifest.Modules["pages/"+page]
+			hasPage = hasPage && page != ""
+		}
 		cfg := struct {
 			Stream   string           `json:"stream"`
 			Commands string           `json:"commands"`
@@ -60,7 +66,7 @@ func Boot(o BootOptions) templ.Component {
 			Stream:   base + "/stream",
 			Commands: base + "/commands",
 			Assets:   assets,
-			Manifest: newRuntimeManifest(o.Manifest),
+			Manifest: newRuntimeManifestForPage(o.Manifest, page, hasPage),
 			Token:    token,
 			Modules:  o.Modules,
 		}
@@ -131,8 +137,22 @@ type runtimeManifest struct {
 }
 
 func newRuntimeManifest(m *Manifest) *runtimeManifest {
+	return newRuntimeManifestForPage(m, "", false)
+}
+
+func newRuntimeManifestForPage(m *Manifest, page string, hasPage bool) *runtimeManifest {
 	if m == nil {
 		return nil
 	}
-	return &runtimeManifest{Modules: m.Modules, Binds: m.Binds}
+	mods := m.Modules
+	if hasPage {
+		mods = make(map[string]ManifestModule, len(m.Modules))
+		for name, mod := range m.Modules {
+			if name == "app" {
+				continue
+			}
+			mods[name] = mod
+		}
+	}
+	return &runtimeManifest{Modules: mods, Binds: m.Binds}
 }

@@ -44,7 +44,8 @@ func Head(o HeadOptions) templ.Component {
 		}
 
 		styles, modules := o.Styles, o.Modules
-		if _, ok := m.Modules["app"]; ok {
+		pageMod, hasPage := m.Modules["pages/"+pagestate.Page(ctx)]
+		if _, ok := m.Modules["app"]; ok && !hasPage {
 			styles = append([]string{"app"}, styles...)
 			modules = append([]string{"app"}, modules...)
 		}
@@ -54,7 +55,6 @@ func Head(o HeadOptions) templ.Component {
 		for _, tag := range o.Preload {
 			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules["islands/"+tag].CSS...)
 		}
-		pageMod, hasPage := m.Modules["pages/"+pagestate.Page(ctx)]
 		if !hasPage {
 			preload(m.Modules["boot"])
 		}
