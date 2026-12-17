@@ -40,7 +40,7 @@ let ready = false;
 const readyListeners: Array<() => void> = [];
 
 /** Phase names a boot phase. */
-export type Phase = "config" | "live" | "manifest" | "app" | "modules" | "islands" | "hooks" | "actions" | "forms";
+export type Phase = "config" | "live" | "manifest" | "app" | "modules" | "components" | "islands" | "hooks" | "actions" | "forms";
 type PhaseStatus = "ok" | "failed";
 const phases = new Map<Phase, PhaseStatus>();
 const phaseErrors = new Map<Phase, string>();

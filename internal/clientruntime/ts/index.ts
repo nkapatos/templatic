@@ -11,6 +11,8 @@ export { CommandError, submitKey } from "./commands";
 export type { IslandContext } from "./context";
 export { defineHook } from "./hooks";
 export type { HookCallbacks, HookContext } from "./hooks";
+export { defineComponent } from "./components";
+export type { ComponentCallbacks } from "./components";
 
 /** SendOptions tunes send. */
 export interface SendOptions {

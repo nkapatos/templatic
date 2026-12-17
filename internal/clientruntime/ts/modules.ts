@@ -7,7 +7,7 @@ const loaded = new Map<string, Promise<void>>();
 /** registerEntries indexes the manifest's modules (app, modules/<name>) against baseURL. */
 export function registerEntries(m: Manifest, baseURL: string): void {
 	for (const [name, mod] of Object.entries(m.modules ?? {})) {
-		if (name !== "app" && !name.startsWith("modules/")) continue;
+		if (name !== "app" && !name.startsWith("modules/") && !name.startsWith("components/")) continue;
 		if (mod.file) entries.set(name, new URL(mod.file, baseURL).href);
 		entryCSS.set(name, (mod.css ?? []).map((u) => new URL(u, baseURL).href));
 	}
