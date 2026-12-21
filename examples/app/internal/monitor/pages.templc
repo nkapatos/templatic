@@ -19,7 +19,7 @@ const (
 
 // livePage is the traffic chart and the log, each with the buttons that
 // change it for every page.
-templc livePage(series *live.Cell[[]int], window *live.Cell[int], logs LogProps, rate *live.Cell[int]) {
+templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Collection[Row], rate *live.Cell[int]) {
 	@page.Layout("Live") {
 		<h1 class="text-2xl font-bold">Live</h1>
 		<section class={ card }>
@@ -54,7 +54,7 @@ templc livePage(series *live.Cell[[]int], window *live.Cell[int], logs LogProps,
 					}
 				}
 			</div>
-			@LogListIsland(logs)
+			@LogList(rows)
 		</section>
 	}
 }
@@ -116,25 +116,19 @@ templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 	</script>
 }
 
-// The body is the fallback: the newest rows as plain HTML. The lit element
-// replaces it with a virtual list of every row when it mounts.
-//
-//templatic:island tag=log-list props=LogProps variant=lit bind=rows:log.rows
-templc LogList(props LogProps) {
+// LogList is the server-rendered live log collection.
+templc LogList(rows *live.Collection[Row]) {
 	<div class="mt-4">
-		{{ rows := props.Rows.Items() }}
-		<p class={ muted }>{ strconv.Itoa(len(rows)) } rows at load time; the newest { strconv.Itoa(fallbackRows) } are below. Scrolling through all of them needs JavaScript.</p>
-		<ol class="mt-2 font-mono text-[13px] leading-7">
-			for _, r := range rows[:min(fallbackRows, len(rows))] {
-				<li class="flex gap-4 whitespace-nowrap">
-					<span class="w-18 text-slate-500">#{ strconv.Itoa(r.ID) }</span>
-					<span>{ r.At }</span>
-					<span class={ "w-12", levelClass(r.Level) }>{ r.Level }</span>
-					<span>{ r.Text }</span>
-				</li>
-			}
-		</ol>
+		@rows.With(templ.Attributes{"class": "mt-2 font-mono text-[13px] leading-7"})
 	</div>
+}
+
+// logRow renders one row inside the collection's item element.
+templc logRow(r Row) {
+	<span class="w-18 text-slate-500">#{ strconv.Itoa(r.ID) }</span>
+	<span>{ r.At }</span>
+	<span class={ "w-12", levelClass(r.Level) }>{ r.Level }</span>
+	<span>{ r.Text }</span>
 }
 
 func latestPoint(series []int) int {
@@ -144,7 +138,7 @@ func latestPoint(series []int) int {
 	return series[len(series)-1]
 }
 
-// levelClass colors a log level; client/islands/log-list.ts uses the same classes.
+// levelClass colors a log level.
 func levelClass(level string) string {
 	switch level {
 	case "warn":
