@@ -25,8 +25,13 @@ export function state<T>(initial: T): Signal<T> {
 	};
 }
 
+type BoundElement<Tag extends string> = Tag extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[Tag]
+	: Tag extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[Tag] : Element;
+
 /** Bindings wires generated element refs to a component script's signals and handlers. */
 export interface Bindings {
+	/** element returns the current target or null when it isn't rendered. */
+	element<Tag extends string>(ref: string, tag: Tag): BoundElement<Tag> | null;
 	/** text binds an element's textContent to a signal. */
 	text<T>(ref: string, signal: Signal<T>): void;
 	/** show binds an element's hidden property to a signal. */
@@ -56,7 +61,16 @@ export function bindings(root: HTMLElement): Bindings {
 		listeners: [string, EventListener][];
 		updates: (() => void)[];
 	}>();
-	const find = (id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-tc-ref="${id}"]`);
+	const find = (id: string): HTMLElement | null => {
+		const selector = `[data-tc-ref="${id}"]`;
+		const first = root.querySelector<HTMLElement>(selector);
+		if (!first || first.closest(root.localName) === root) return first;
+		// Recursive instances have the same compile-time target identifiers.
+		for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+			if (el.closest(root.localName) === root) return el;
+		}
+		return null;
+	};
 	const target = (id: string) => {
 		let entry = targets.get(id);
 		if (!entry) {
@@ -80,6 +94,11 @@ export function bindings(root: HTMLElement): Bindings {
 		add(signal.subscribe(apply));
 	};
 	return {
+		element<Tag extends string>(id: string, tag: Tag): BoundElement<Tag> | null {
+			if (disposed) return null;
+			const el = target(id).el;
+			return el?.localName === tag ? el as BoundElement<Tag> : null;
+		},
 		text<T>(id: string, signal: Signal<T>): void {
 			watch(id, signal, (el) => {
 				const text = String(signal.value ?? "");

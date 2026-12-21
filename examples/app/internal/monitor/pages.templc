@@ -64,9 +64,9 @@ templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Col
 templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 	{{ values := series.Get() }}
 	<div class="mt-4">
-		<p class={ latest }><span data-latest>{ strconv.Itoa(latestPoint(values)) }</span> <span class={ muted }>req/s now</span></p>
-		<div data-chart hidden class="relative mt-2 h-56"><canvas></canvas></div>
-		<div data-fallback>
+		<p class={ latest }><span bind:text="latest">{ strconv.Itoa(latestPoint(values)) }</span> <span class={ muted }>req/s now</span></p>
+		<div bind:this="chartHost" hidden class="relative mt-2 h-56"><canvas bind:this="canvas"></canvas></div>
+		<div bind:this="fallback">
 			if n := len(values); n > 0 {
 				<p class={ latest }>{ strconv.Itoa(values[n-1]) } <span class={ muted }>req/s now</span></p>
 				<table class="mt-2 text-sm tabular-nums">
@@ -86,13 +86,11 @@ templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 		import { CategoryScale, Chart, LinearScale, LineController, LineElement, PointElement } from "chart.js";
 
 		Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale);
-		const chartEl = root.querySelector("[data-chart]") as HTMLElement | null;
-		const fallback = root.querySelector("[data-fallback]") as HTMLElement | null;
-		const latestEl = root.querySelector("[data-latest]") as HTMLElement | null;
-		const canvas = chartEl?.querySelector("canvas") as HTMLCanvasElement | null;
-		if (!chartEl || !fallback || !canvas) return;
+		const latest = state("–");
+		const { chartHost, fallback, canvas } = refs;
+		if (!chartHost || !fallback || !canvas) return;
 		fallback.hidden = true;
-		chartEl.hidden = false;
+		chartHost.hidden = false;
 		const chart = new Chart<"line", number[], string>(canvas, {
 			type: "line",
 			data: { labels: [], datasets: [{ data: [], borderColor: "#4f46e5", borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
@@ -103,7 +101,7 @@ templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 			chart.data.labels = data.map((_, i) => `${i - data.length + 1}s`);
 			chart.data.datasets[0]!.data = data;
 			chart.update();
-			if (latestEl) latestEl.textContent = String(data.at(-1) ?? "–");
+			latest.value = String(data.at(-1) ?? "–");
 		};
 		render();
 		const stopSeries = series.subscribe(render);

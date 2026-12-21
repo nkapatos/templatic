@@ -262,6 +262,17 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	sb.WriteString("\t\t\t\tconst root = this;\n")
 	fmt.Fprintf(&sb, "\t\t\t\tlet props = readProps<%s>(root);\n", propsGeneric)
 	sb.WriteString("\t\t\t\tconst __bind = (this.__bindings = bindings(root));\n")
+	var refs strings.Builder
+	for _, b := range cc.Bindings {
+		if b.Kind == "this" {
+			fmt.Fprintf(&refs, "\t\t\t\t\tget %s() { return __bind.element(%q, %q); },\n", b.Name, b.Ref, b.Tag)
+		}
+	}
+	if refs.Len() > 0 {
+		sb.WriteString("\t\t\t\tconst refs = {\n")
+		sb.WriteString(refs.String())
+		sb.WriteString("\t\t\t\t};\n")
+	}
 	if len(cc.LiveParams) > 0 {
 		sb.WriteString("\t\t\t\tconst __live = readLiveProps(root);\n")
 		for _, lp := range cc.LiveParams {

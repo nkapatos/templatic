@@ -324,6 +324,7 @@ var (
 )
 
 var directiveNames = map[string]string{
+	"bind:this":  "Expose a typed element to the component script: `bind:this=\"canvas\"` creates `refs.canvas`.",
 	"bind:text":  "Bind an element's text content to a component script signal: `bind:text=\"count\"`.",
 	"bind:value": "Bind a form control's value to a component script signal: `bind:value=\"name\"`.",
 	"bind:show":  "Bind an element's visibility to a component script boolean signal: `bind:show=\"saved\"`.",
@@ -395,12 +396,12 @@ func analyze(path, text string) []diagnostic {
 					continue
 				}
 				switch {
-				case key == "bind:text", key == "bind:value", key == "bind:show":
+				case key == "bind:text", key == "bind:value", key == "bind:show", key == "bind:this":
 					if !jsIdent.MatchString(ca.Value) {
 						out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("%s value %q must be a script identifier", key, ca.Value)})
 					}
 				case strings.HasPrefix(key, "bind:"):
-					out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("unknown binding directive %q (use bind:text, bind:value or bind:show)", key)})
+					out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("unknown binding directive %q (use bind:text, bind:value, bind:show or bind:this)", key)})
 				default:
 					ev := strings.TrimPrefix(key, "on:")
 					if !eventName.MatchString(ev) || hasSuffix(ev, ".") {
@@ -456,7 +457,7 @@ func completions(text string, pos position, path string) []completionItem {
 	var items []completionItem
 	switch {
 	case regexp.MustCompile(`bind:[A-Za-z]*$`).MatchString(prefix):
-		for _, label := range []string{"bind:text", "bind:value", "bind:show"} {
+		for _, label := range []string{"bind:text", "bind:value", "bind:show", "bind:this"} {
 			items = append(items, completionItem{Label: label, Kind: 14, InsertText: label, Detail: directiveNames[label]})
 		}
 	case regexp.MustCompile(`on:[A-Za-z.]*$`).MatchString(prefix):

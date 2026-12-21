@@ -35,7 +35,7 @@ templc queuePage(queue, stats *live.Region) {
 // tasksView is the queue region. Dragging sends the typed move command; the
 // forms carry the native fallback.
 templc tasksView(tasks []Task) {
-	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40">
+	<ol bind:this="list" class="grid gap-1 [&_.sortable-ghost]:opacity-40">
 		for i, t := range tasks {
 			<li class={ taskLi } id={ "task-" + t.ID } data-id={ t.ID }>
 				<span class={ "grip cursor-grab select-none", muted } aria-hidden="true">⠿</span>
@@ -52,7 +52,7 @@ templc tasksView(tasks []Task) {
 		import Sortable from "sortablejs";
 		import { send } from "templatic/commands";
 
-		const list = root.querySelector("ol") as HTMLElement | null;
+		const list = refs.list;
 		if (list) {
 			let before: string[] = [];
 			const sortable = Sortable.create(list, {
@@ -67,7 +67,7 @@ templc tasksView(tasks []Task) {
 					send("queue.move", { id, to: e.newIndex }).catch(() => sortable.sort(before));
 				},
 			});
-			onUnmount(() => Sortable.get(list)?.destroy());
+			onUnmount(() => sortable.destroy());
 		}
 	</script>
 }

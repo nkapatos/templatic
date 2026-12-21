@@ -33,8 +33,8 @@ var Page = templ.Handler(mapPage(offices))
 
 // PlaceMap is the offices table without JS and a Leaflet map with JS.
 templc PlaceMap(props MapProps) {
-	<div data-map hidden class="map mt-4 h-96 bg-slate-100 dark:bg-slate-700" role="img" aria-label="Map of the offices"></div>
-	<div data-fallback>
+	<div bind:this="map" hidden class="map mt-4 h-96 bg-slate-100 dark:bg-slate-700" role="img" aria-label="Map of the offices"></div>
+	<div bind:this="fallback">
 		<table class="mt-4 text-sm tabular-nums">
 			<caption class="text-left text-slate-500 dark:text-slate-400">Offices</caption>
 			<thead><tr><th class="pr-4 text-left">Place</th><th class="pr-4 text-left">Latitude</th><th class="text-left">Longitude</th></tr></thead>
@@ -48,13 +48,11 @@ templc PlaceMap(props MapProps) {
 	<script>
 		import "leaflet/dist/leaflet.css";
 
-		const mapEl = root.querySelector("[data-map]") as HTMLElement | null;
-		const fallback = root.querySelector("[data-fallback]") as HTMLElement | null;
-		if (!mapEl || !fallback) return;
-		fallback.hidden = true;
-		mapEl.hidden = false;
 		void import("leaflet").then(({ default: L }) => {
-			if (!mapEl.isConnected || !props) return;
+			const { map: mapEl, fallback } = refs;
+			if (!mapEl || !fallback || !props) return;
+			fallback.hidden = true;
+			mapEl.hidden = false;
 			const map = L.map(mapEl);
 			const points = props.places.map((p) => {
 				L.circleMarker([p.lat, p.lng], { radius: 8 }).bindTooltip(p.name, { permanent: true }).addTo(map);
@@ -66,7 +64,7 @@ templc PlaceMap(props MapProps) {
 	</script>
 }
 
-// mapPage is the only page that renders the island, so the only one that loads Leaflet.
+// mapPage is the only page that loads Leaflet.
 templc mapPage(props MapProps) {
 	@page.Layout("Map") {
 		<h1 class="text-2xl font-bold">Offices</h1>

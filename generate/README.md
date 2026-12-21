@@ -11,6 +11,18 @@ the plugin API:
 
 Plugins that ship with templatic are in [`plugins/`](../plugins).
 
+## Component element refs
+
+In a `.templc` component, `<canvas bind:this="plot"></canvas>` exposes
+`refs.plot` to the script as a read-only `HTMLCanvasElement | null`. The tag
+sets the type. Each name identifies one element in that component, not a list:
+use unique names and keep `bind:this` outside `for` blocks.
+
+Read `refs.plot` when you need the current element. A conditional can leave it
+absent, and a server redraw can replace it. `onUpdate` runs after the retained
+component's props and bindings refresh. Use `onUnmount` to release resources
+such as a chart instance.
+
 ## Files
 
 | File | Holds |
@@ -19,6 +31,9 @@ Plugins that ship with templatic are in [`plugins/`](../plugins).
 | `generate.go` | `Options`, `Mode`, `Summary` and `Run`; finding template files; removing orphaned generated files |
 | `layout.go` | `GenDir` (`.templatic`), the marker file, path checks, dist generations, atomic writes |
 | `render_file.go` | template Go emission and style text extraction |
+| `directives.go` | lowers template bindings, element refs and events |
+| `render_sources.go` | emits component modules, lifecycle callbacks and page entries |
+| `page_assets.go`, `region_assets.go` | resolve page dependencies through composition and live regions |
 | `gen_go.go` | the `_tc.go` writer: imports and unresolved qualifier check |
 | `program.go` | type-checks the module with `go/packages` and collects calls into `live` |
 | `commands.go` | writes `.templatic/commands.ts` from `live.NewCommand` calls |

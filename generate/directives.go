@@ -9,27 +9,27 @@ import (
 )
 
 type clientBinding struct {
-	Kind  string // text, value, show, on
+	Kind  string // text, value, show, this, on
 	Ref   string
-	Name  string // signal or handler identifier
+	Name  string
 	Event string
+	Tag   string
 }
 
-// compileDirectives lowers templatic's first-class template directives
-// (bind:text, bind:value, bind:show, on:<event>) into generated element refs
-// and direct client binding descriptors. The directive attributes are removed
-// from the SSR markup.
+// compileDirectives replaces template directives with one target per element.
 func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error) {
 	prefix := sanitizeID(componentID) + "_"
 	var out []clientBinding
 	nextRef := 0
-	var walk func([]parser.Node) error
-	walk = func(nodes []parser.Node) error {
+	names := map[string]bool{}
+	var walk func([]parser.Node, bool) error
+	walk = func(nodes []parser.Node, repeated bool) error {
 		for _, n := range nodes {
 			el, ok := n.(*parser.Element)
 			if !ok {
 				if c, ok := n.(parser.CompositeNode); ok {
-					if err := walk(c.ChildNodes()); err != nil {
+					_, loop := n.(*parser.ForExpression)
+					if err := walk(c.ChildNodes(), repeated || loop); err != nil {
 						return err
 					}
 				}
@@ -47,6 +47,15 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 				key := ca.Key.String()
 				var b clientBinding
 				switch {
+				case key == "bind:this":
+					if repeated {
+						return fmt.Errorf("%s: bind:this=%q needs a single element, not a loop", ci.name, ca.Value)
+					}
+					if names[ca.Value] {
+						return fmt.Errorf("%s: duplicate element ref %q", ci.name, ca.Value)
+					}
+					names[ca.Value] = true
+					b = clientBinding{Kind: "this", Name: ca.Value, Tag: el.Name}
 				case key == "bind:text":
 					b = clientBinding{Kind: "text", Name: ca.Value}
 				case key == "bind:value":
@@ -86,13 +95,13 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 			// An input handler must see the updated value regardless of attribute order.
 			out = append(out, events...)
 			el.Attributes = attrs
-			if err := walk(el.Children); err != nil {
+			if err := walk(el.Children, repeated); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := walk(ci.comp.Children); err != nil {
+	if err := walk(ci.comp.Children, false); err != nil {
 		return nil, err
 	}
 	return out, nil

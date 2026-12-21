@@ -11,10 +11,10 @@ type SearchProps struct {
 
 // SearchForm searches the orders in place with JS and GETs the page without it.
 templc SearchForm(props SearchProps) {
-	<form class="mt-4 flex gap-2" method="get" action="/orders" on:submit="submit">
-		<input type="hidden" name="status" value={ props.Status }/>
-		<input type="hidden" name="sort" value={ props.Sort }/>
-		<input type="hidden" name="dir" value={ props.Dir }/>
+	<form class="mt-4 flex gap-2" method="get" action="/orders" bind:this="form" on:submit="submit">
+		<input type="hidden" name="status" value={ props.Status } bind:value="status"/>
+		<input type="hidden" name="sort" value={ props.Sort } bind:value="sort"/>
+		<input type="hidden" name="dir" value={ props.Dir } bind:value="dir"/>
 		<input class={ field } type="search" name="q" value={ props.Query } placeholder="Customer or order number" aria-label="Search orders" on:input="input" bind:value="query"/>
 		<button class={ button } type="submit">Search</button>
 	</form>
@@ -23,12 +23,14 @@ templc SearchForm(props SearchProps) {
 
 		const action = props?.action ?? "";
 		const query = state(props?.query ?? "");
-		const form = root.querySelector("form") as HTMLFormElement | null;
-		const hidden = Array.from(root.querySelectorAll<HTMLInputElement>("input[type=hidden]"));
+		const status = state(props?.status ?? "");
+		const sort = state(props?.sort ?? "");
+		const dir = state(props?.dir ?? "");
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let inflight = 0;
 
 		const search = (): void => {
+			const form = refs.form;
 			if (!form) return;
 			clearTimeout(timer);
 			inflight++;
@@ -49,7 +51,9 @@ templc SearchForm(props SearchProps) {
 		};
 		const stop = on("nav", ({ url }) => {
 			const params = new URL(url, location.href).searchParams;
-			for (const h of hidden) h.value = params.get(h.name) ?? "";
+			status.value = params.get("status") ?? "";
+			sort.value = params.get("sort") ?? "";
+			dir.value = params.get("dir") ?? "";
 			if (inflight > 0) return;
 			const next = params.get("q") ?? "";
 			if (query.value.trim() !== next) query.value = next;
