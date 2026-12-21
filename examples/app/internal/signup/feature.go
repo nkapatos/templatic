@@ -27,7 +27,7 @@ type users struct {
 }
 
 // Register declares the taken-names cell on w with ada and grace taken,
-// handles the island's SignUp send and returns the handlers.
+// handles SignUp and returns the handlers.
 func Register(w *live.World) *Feature {
 	names := []string{"ada", "grace"}
 	u := &users{names: names, taken: live.NewCell(w, "signup.taken", strings.Join(names, ", "))}

@@ -1,6 +1,5 @@
-// Package signup is the /signup page: a TanStack Form island
-// that checks fields while typing and sends a typed command, over a
-// server-rendered form with a native fallback. Both reach the same rules.
+// Package signup is the /signup page: a server-rendered form with a
+// native fallback that sends the typed SignUp command.
 package signup
 
 import (
@@ -20,12 +19,12 @@ var Reserved = []string{"admin", "root", "support", "templatic"}
 
 var usernameRE = regexp.MustCompile(`^[a-z0-9-]{3,20}$`)
 
-// FormProps are the props of the signup-form island.
+// FormProps are the props of the signup form.
 type FormProps struct {
 	Plans []string `json:"plans"`
 }
 
-// In is SignUp's input, from the island's typed send or a plain form POST.
+// In is SignUp's input, from the enhanced form or a plain form POST.
 type In struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
@@ -33,7 +32,7 @@ type In struct {
 }
 
 // Validate refuses a malformed or reserved username, an email without @ and an
-// unknown plan, all at once. The island checks the same shapes while typing.
+// unknown plan, all at once.
 func (in In) Validate() error {
 	var errs []error
 	switch {

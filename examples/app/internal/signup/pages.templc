@@ -29,7 +29,7 @@ templc signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 			or reserved name: { strings.Join(Reserved, ", ") }.
 		</p>
 		<section class={ card }>
-			@FormIsland(props, failed)
+			@Form(props, failed)
 		</section>
 		<section class={ card }>
 			<h2 class="text-lg font-semibold">Taken names</h2>
@@ -38,10 +38,8 @@ templc signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 	}
 }
 
-// The server-rendered body is the no-JS fallback for the same command; the
-// lit element replaces it with a lit-form form when JavaScript loads.
-//
-//templatic:island tag=signup-form props=FormProps variant=lit
+// Form is the signup form: the runtime enhances it, and it posts natively
+// without JavaScript; validation is the server's Validate.
 templc Form(props FormProps, failed ui.Option) {
 	@ui.FormFor(SignUp, ui.PostTo("/signup"), failed, ui.Class(formClass)) {
 		@ui.FormError(ui.Class(errText))
