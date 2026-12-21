@@ -41,15 +41,8 @@ templc tablePage(rows *live.Cell[int], last *live.Cell[string], r Result) {
 		</p>
 		@subnav()
 		// Outside the region, so neither a swap nor a refresh morphs what is
-		// being typed. Without JS it GETs this page; with JS the search hook
-		// raises Navigate.
-		<form class="mt-4 flex gap-2" method="get" action="/orders" { ui.Hook("search", Navigate.Name())... }>
-			<input type="hidden" name="status" value={ r.View.Status }/>
-			<input type="hidden" name="sort" value={ r.View.Sort }/>
-			<input type="hidden" name="dir" value={ r.View.Dir }/>
-			<input class={ field } type="search" name="q" value={ r.View.Q } placeholder="Customer or order number" aria-label="Search orders"/>
-			<button class={ button } type="submit">Search</button>
-		</form>
+		// being typed. Without JS it GETs this page; with JS it raises Navigate.
+		@SearchForm(SearchProps{Action: Navigate.Name(), Status: r.View.Status, Sort: r.View.Sort, Dir: r.View.Dir, Query: r.View.Q})
 		// First paint of the region; Navigate and every change swap it.
 		@TableRegion.Render(r)
 	}

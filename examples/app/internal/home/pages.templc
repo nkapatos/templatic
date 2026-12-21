@@ -73,9 +73,9 @@ templc homePage(st *state, tip int, failed ui.Option) {
 				<button type="submit" class={ button }>Add</button>
 			}
 		</section>
-		// Without JS the link opens the help page; with JS the hook opens
-		// the same content as a modal dialog.
-		<p class="mt-8"><a class={ linkText } href="/help" { ui.Hook("dialog", DialogArgs{ID: "help-dialog"})... }>Open help</a></p>
+		// Without JS the link opens the help page; with JS it opens the same
+		// content as a modal dialog.
+		<p class="mt-8">@DialogLink(DialogLinkProps{ID: "help-dialog"})</p>
 		// Render paints the region marker with the tip inside.
 		@TipCardRegion.Render(tip)
 		// No padding on the dialog itself: a click with the dialog as its
@@ -125,18 +125,15 @@ templc helpBody() {
 }
 
 // TipCard is tip n's card. The id differs per tip, so a swap inserts a new
-// card instead of morphing the old one: the menu hook mounts on it.
+// card instead of morphing the old one: MoreMenu mounts on it.
 templc TipCard(n int) {
 	<article class={ card } id={ "tip-" + strconv.Itoa(n) }>
 		<header class="flex items-center justify-between">
 			<h2 class="text-lg font-semibold">{ tips[n].Title }</h2>
-			<details class="relative" { ui.Hook("menu", nil)... }>
-				<summary class={ page.SummaryClass }>More</summary>
-				<ul class={ page.MenuClass + " right-0" }>
-					<li><a class={ page.MenuItemClass } href={ templ.SafeURL(tipURL(n)) }>Link to this tip</a></li>
-					<li><a class={ page.MenuItemClass } href="/help">Help</a></li>
-				</ul>
-			</details>
+			@page.MoreMenu(page.MenuProps{Class: "right-0"}) {
+				<li><a class={ page.MenuItemClass } href={ templ.SafeURL(tipURL(n)) }>Link to this tip</a></li>
+				<li><a class={ page.MenuItemClass } href="/help">Help</a></li>
+			}
 		</header>
 		<p class="mt-2">{ tips[n].Body }</p>
 		@ui.Link(ShowTip, TipIn{N: next(n)}, tipURL(next(n)), ui.Class("mt-3 inline-block "+linkText)) {

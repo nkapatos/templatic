@@ -97,9 +97,3 @@ func tipIndex(s string) int {
 func tipURL(n int) string { return fmt.Sprintf("/?tip=%d", n) }
 
 func next(n int) int { return (n + 1) % len(tips) }
-
-// DialogArgs are the dialog hook's arguments; client/dialog.ts declares
-// the same shape by hand.
-type DialogArgs struct {
-	ID string `json:"id"` // the id of the <dialog> the hooked link opens
-}

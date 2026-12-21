@@ -2,7 +2,6 @@ package page
 
 import (
 	"github.com/nkapatos/templatic"
-	"github.com/nkapatos/templatic/ui"
 )
 
 // Link is one entry of the site navigation.
@@ -70,14 +69,11 @@ templc document(title string, nav []Link, isLive bool) {
 							}
 						>{ l.Label }</a>
 					}
-					// Without JS a <details> still opens and closes; the hook adds
+					// Without JS a <details> still opens and closes; MoreMenu adds
 					// Escape and click-outside.
-					<details class="relative" { ui.Hook("menu", nil)... }>
-						<summary class={ SummaryClass }>More</summary>
-						<ul class={ MenuClass }>
-							<li><a class={ MenuItemClass } href="/help">Help</a></li>
-						</ul>
-					</details>
+					@MoreMenu(MenuProps{}) {
+						<li><a class={ MenuItemClass } href="/help">Help</a></li>
+					}
 					@ThemeToggle(themeToggleProps(in))
 				</nav>
 			</header>

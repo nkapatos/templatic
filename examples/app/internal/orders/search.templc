@@ -1,0 +1,62 @@
+package orders
+
+// SearchProps are the server-rendered fields of the orders search form.
+type SearchProps struct {
+	Action string `json:"action"`
+	Status string `json:"status"`
+	Sort   string `json:"sort"`
+	Dir    string `json:"dir"`
+	Query  string `json:"query"`
+}
+
+// SearchForm searches the orders in place with JS and GETs the page without it.
+templc SearchForm(props SearchProps) {
+	<form class="mt-4 flex gap-2" method="get" action="/orders" on:submit="submit">
+		<input type="hidden" name="status" value={ props.Status }/>
+		<input type="hidden" name="sort" value={ props.Sort }/>
+		<input type="hidden" name="dir" value={ props.Dir }/>
+		<input class={ field } type="search" name="q" value={ props.Query } placeholder="Customer or order number" aria-label="Search orders" on:input="input" bind:value="query"/>
+		<button class={ button } type="submit">Search</button>
+	</form>
+	<script>
+		import { send, on } from "templatic";
+
+		const action = props?.action ?? "";
+		const query = state(props?.query ?? "");
+		const form = root.querySelector("form") as HTMLFormElement | null;
+		const hidden = Array.from(root.querySelectorAll<HTMLInputElement>("input[type=hidden]"));
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let inflight = 0;
+
+		const search = (): void => {
+			if (!form) return;
+			clearTimeout(timer);
+			inflight++;
+			send(action, Object.fromEntries(new FormData(form)))
+				.catch((err: unknown) => console.warn(`search: ${action} failed`, err))
+				.finally(() => inflight--);
+		};
+		const submit = (ev: Event): void => {
+			ev.preventDefault();
+			search();
+		};
+		const input = (): void => {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				const here = new URL(location.href).searchParams.get("q") ?? "";
+				if (query.value.trim() !== here) search();
+			}, 300);
+		};
+		const stop = on("nav", ({ url }) => {
+			const params = new URL(url, location.href).searchParams;
+			for (const h of hidden) h.value = params.get(h.name) ?? "";
+			if (inflight > 0) return;
+			const next = params.get("q") ?? "";
+			if (query.value.trim() !== next) query.value = next;
+		});
+		onUnmount(() => {
+			clearTimeout(timer);
+			stop();
+		});
+	</script>
+}
