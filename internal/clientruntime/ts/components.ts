@@ -35,6 +35,8 @@ export interface Bindings {
 	value<T>(ref: string, signal: Signal<T>): void;
 	/** on registers an event listener on a referenced element. */
 	on(ref: string, event: string, handler: EventListener): void;
+	/** refresh reconciles retained signals and listeners with the current DOM. */
+	refresh(): void;
 	/** onDispose registers a cleanup to run when the component element disconnects. */
 	onDispose(fn: () => void): void;
 	/** dispose runs every cleanup once. */
@@ -49,46 +51,67 @@ export function bindings(root: HTMLElement): Bindings {
 		if (disposed) fn();
 		else cleanups.push(fn);
 	};
-	const ref = (id: string): HTMLElement => {
-		const el = root.matches(`[data-tc-ref="${id}"]`) ? root : root.querySelector(`[data-tc-ref="${id}"]`);
-		if (!el) throw new Error(`tc: missing element ref ${id}`);
-		return el as HTMLElement;
+	const targets = new Map<string, {
+		el: HTMLElement | null;
+		listeners: [string, EventListener][];
+		updates: (() => void)[];
+	}>();
+	const find = (id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-tc-ref="${id}"]`);
+	const target = (id: string) => {
+		let entry = targets.get(id);
+		if (!entry) {
+			entry = { el: find(id), listeners: [], updates: [] };
+			targets.set(id, entry);
+		}
+		return entry;
+	};
+	const listen = (id: string, event: string, handler: EventListener): void => {
+		const entry = target(id);
+		entry.listeners.push([event, handler]);
+		entry.el?.addEventListener(event, handler);
+	};
+	const watch = <T>(id: string, signal: Signal<T>, write: (el: HTMLElement) => void): void => {
+		const entry = target(id);
+		const apply = (): void => {
+			if (entry.el) write(entry.el);
+		};
+		entry.updates.push(apply);
+		apply();
+		add(signal.subscribe(apply));
 	};
 	return {
 		text<T>(id: string, signal: Signal<T>): void {
-			const el = ref(id);
-			const apply = (): void => {
-				el.textContent = String(signal.value ?? "");
-			};
-			apply();
-			add(signal.subscribe(apply));
+			watch(id, signal, (el) => {
+				const text = String(signal.value ?? "");
+				if (el.textContent !== text) el.textContent = text;
+			});
 		},
 		show<T>(id: string, signal: Signal<T>): void {
-			const el = ref(id);
-			const apply = (): void => {
-				el.hidden = !signal.value;
-			};
-			apply();
-			add(signal.subscribe(apply));
+			watch(id, signal, (el) => { el.hidden = !signal.value; });
 		},
 		value<T>(id: string, signal: Signal<T>): void {
-			const el = ref(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-			const apply = (): void => {
+			type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+			watch(id, signal, (el) => {
 				const v = String(signal.value ?? "");
-				if (el.value !== v) el.value = v;
-			};
-			apply();
-			const input = (): void => {
-				signal.value = el.value as T;
-			};
-			el.addEventListener("input", input);
-			add(() => el.removeEventListener("input", input));
-			add(signal.subscribe(apply));
+				if ((el as Field).value !== v) (el as Field).value = v;
+			});
+			listen(id, "input", (event) => {
+				signal.value = (event.currentTarget as Field).value as T;
+			});
 		},
-		on(id: string, event: string, handler: EventListener): void {
-			const el = ref(id);
-			el.addEventListener(event, handler);
-			add(() => el.removeEventListener(event, handler));
+		on: listen,
+		refresh(): void {
+			for (const [id, entry] of targets) {
+				const next = find(id);
+				if (next !== entry.el) {
+					for (const [event, handler] of entry.listeners) {
+						entry.el?.removeEventListener(event, handler);
+						next?.addEventListener(event, handler);
+					}
+					entry.el = next;
+				}
+				for (const apply of entry.updates) apply();
+			}
 		},
 		onDispose(fn: () => void): void {
 			add(fn);
@@ -96,6 +119,10 @@ export function bindings(root: HTMLElement): Bindings {
 		dispose(): void {
 			if (disposed) return;
 			disposed = true;
+			for (const { el, listeners } of targets.values()) {
+				for (const [event, handler] of listeners) el?.removeEventListener(event, handler);
+			}
+			targets.clear();
 			for (const fn of cleanups.splice(0)) fn();
 		},
 	};

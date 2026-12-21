@@ -255,11 +255,12 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	}
 	fmt.Fprintf(&sb, "if (!customElements.get(%q)) {\n", cc.Tag)
 	fmt.Fprintf(&sb, "\tcustomElements.define(\n\t\t%q,\n\t\tclass extends HTMLElement {\n", cc.Tag)
-	sb.WriteString("\t\t\tprivate __bindings: ReturnType<typeof bindings> | undefined;\n\n")
+	sb.WriteString("\t\t\tprivate __bindings: ReturnType<typeof bindings> | undefined;\n")
+	sb.WriteString("\t\t\t__tcAfterMorph: (() => void) | undefined;\n\n")
 	sb.WriteString("\t\t\tconnectedCallback(): void {\n")
 	sb.WriteString("\t\t\t\tif (this.__bindings) return;\n")
 	sb.WriteString("\t\t\t\tconst root = this;\n")
-	fmt.Fprintf(&sb, "\t\t\t\tconst props = readProps<%s>(root);\n", propsGeneric)
+	fmt.Fprintf(&sb, "\t\t\t\tlet props = readProps<%s>(root);\n", propsGeneric)
 	sb.WriteString("\t\t\t\tconst __bind = (this.__bindings = bindings(root));\n")
 	if len(cc.LiveParams) > 0 {
 		sb.WriteString("\t\t\t\tconst __live = readLiveProps(root);\n")
@@ -272,6 +273,8 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("\t\t\t\tconst state = createState;\n")
 	}
 	fmt.Fprintf(&sb, "\t\t\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
+	fmt.Fprintf(&sb, "\t\t\t\tconst __updates: Array<(el: HTMLElement, props: %s) => void> = [];\n", propsType)
+	sb.WriteString("\t\t\t\tconst onUpdate = (fn: typeof __updates[number]): void => { __updates.push(fn); };\n")
 	sb.WriteString("\t\t\t\tconst onUnmount = (fn: () => void): void => { __bind.onDispose(fn); };\n")
 	trimmed := dedentScript(body)
 	if trimmed != "" {
@@ -290,8 +293,18 @@ func clientComponentTS(cc *clientComponent, script string) string {
 			fmt.Fprintf(&sb, "\t\t\t\t__bind.on(%q, %q, %s);\n", b.Ref, b.Event, b.Name)
 		}
 	}
+	sb.WriteString("\t\t\t\tthis.__tcAfterMorph = () => {\n")
+	if cc.propsMarker != "" {
+		fmt.Fprintf(&sb, "\t\t\t\t\tprops = readProps<%s>(root);\n", propsGeneric)
+	}
+	if len(cc.Bindings) > 0 {
+		sb.WriteString("\t\t\t\t\t__bind.refresh();\n")
+	}
+	sb.WriteString("\t\t\t\t\tfor (const fn of __updates) fn(root, props);\n")
+	sb.WriteString("\t\t\t\t};\n")
 	sb.WriteString("\t\t\t}\n\n")
 	sb.WriteString("\t\t\tdisconnectedCallback(): void {\n")
+	sb.WriteString("\t\t\t\tthis.__tcAfterMorph = undefined;\n")
 	sb.WriteString("\t\t\t\tthis.__bindings?.dispose();\n")
 	sb.WriteString("\t\t\t\tthis.__bindings = undefined;\n")
 	sb.WriteString("\t\t\t}\n")

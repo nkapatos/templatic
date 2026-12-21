@@ -86,8 +86,6 @@ templc statsView(s Stats) {
 		<dd>@stamp(s.Now, "datetime")</dd>
 	</dl>
 	<script>
-		import { on } from "templatic";
-
 		const units: [Intl.RelativeTimeFormatUnit, number][] = [["second", 60], ["minute", 60], ["hour", 24], ["day", Infinity]];
 		const ago = (ms: number): string => {
 			let n = (ms - Date.now()) / 1000;
@@ -119,15 +117,10 @@ templc statsView(s Stats) {
 		const formatAll = (): void => {
 			for (const el of root.querySelectorAll("[data-intl]")) format(el, el.getAttribute("data-intl") ?? "");
 		};
-		formatAll();
+		onMount(formatAll);
+		onUpdate(formatAll);
 		const timer = setInterval(formatAll, 1000);
-		const stop = on("swap:after", ({ el }) => {
-			if (el === root || el.contains(root) || root.contains(el)) formatAll();
-		});
-		onUnmount(() => {
-			clearInterval(timer);
-			stop();
-		});
+		onUnmount(() => clearInterval(timer));
 	</script>
 }
 

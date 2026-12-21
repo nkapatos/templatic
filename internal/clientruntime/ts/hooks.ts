@@ -185,7 +185,12 @@ export const morphCallbacks = {
 		return true;
 	},
 	afterNodeMorphed(oldNode: Node): void {
-		const el = oldNode as Element;
+		const el = oldNode as Element & { __tcAfterMorph?: () => void };
+		try {
+			el.__tcAfterMorph?.();
+		} catch (err) {
+			recordListenerError(`component ${el.localName} update`, err);
+		}
 		const insts = instances.get(el);
 		if (!insts || insts.length === 0) return;
 		const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
