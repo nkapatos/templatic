@@ -32,10 +32,10 @@ templc queuePage(queue, stats *live.Region) {
 	}
 }
 
-// tasksView is the queue region. The sortable hook drags its items; the
+// tasksView is the queue region. Dragging sends the typed move command; the
 // forms carry the native fallback.
 templc tasksView(tasks []Task) {
-	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40" { ui.Hook("sortable", nil)... }>
+	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40">
 		for i, t := range tasks {
 			<li class={ taskLi } id={ "task-" + t.ID } data-id={ t.ID }>
 				<span class={ "grip cursor-grab select-none", muted } aria-hidden="true">⠿</span>
@@ -48,23 +48,89 @@ templc tasksView(tasks []Task) {
 			</li>
 		}
 	</ol>
+	<script>
+		import Sortable from "sortablejs";
+		import { send } from "templatic/commands";
+
+		const list = root.querySelector("ol") as HTMLElement | null;
+		if (list) {
+			let before: string[] = [];
+			const sortable = Sortable.create(list, {
+				handle: ".grip",
+				dataIdAttr: "data-id",
+				onStart: () => {
+					before = sortable.toArray();
+				},
+				onEnd: (e) => {
+					const id = e.item.dataset.id;
+					if (!id || e.newIndex === undefined || e.newIndex === e.oldIndex) return;
+					send("queue.move", { id, to: e.newIndex }).catch(() => sortable.sort(before));
+				},
+			});
+			onUnmount(() => Sortable.get(list)?.destroy());
+		}
+	</script>
 }
 
-// statsView is the stats region. The text is the server's fallback; the
-// intl hook reformats it from the value and datetime attributes.
+// statsView is the stats region. The server text is the fallback; the script
+// reformats the values in the browser's locale.
 templc statsView(s Stats) {
 	<dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
 		<dt class={ muted }>Revenue</dt>
-		<dd><data value={ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } data-currency={ s.Currency } { ui.Hook("intl", "currency")... }>{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</data></dd>
+		<dd><data value={ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } data-currency={ s.Currency } data-intl="currency">{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</data></dd>
 		<dt class={ muted }>Visitors</dt>
-		<dd><data value={ strconv.Itoa(s.Visitors) } { ui.Hook("intl", "number")... }>{ strconv.Itoa(s.Visitors) }</data></dd>
+		<dd><data value={ strconv.Itoa(s.Visitors) } data-intl="number">{ strconv.Itoa(s.Visitors) }</data></dd>
 		<dt class={ muted }>Last reorder</dt>
 		<dd>@stamp(s.Reordered, "relative")</dd>
 		<dt class={ muted }>Server time</dt>
 		<dd>@stamp(s.Now, "datetime")</dd>
 	</dl>
+	<script>
+		import { on } from "templatic";
+
+		const units: [Intl.RelativeTimeFormatUnit, number][] = [["second", 60], ["minute", 60], ["hour", 24], ["day", Infinity]];
+		const ago = (ms: number): string => {
+			let n = (ms - Date.now()) / 1000;
+			for (const [unit, size] of units) {
+				if (Math.abs(n) < size) return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(n), unit);
+				n /= size;
+			}
+			return "";
+		};
+		const format = (el: Element, kind: string): void => {
+			const raw = el.getAttribute(kind === "datetime" || kind === "relative" ? "datetime" : "value") ?? "";
+			const n = kind === "number" || kind === "currency" ? Number(raw) : Date.parse(raw);
+			if (raw === "" || Number.isNaN(n)) return;
+			switch (kind) {
+				case "number":
+					el.textContent = new Intl.NumberFormat().format(n);
+					break;
+				case "currency":
+					el.textContent = new Intl.NumberFormat(undefined, { style: "currency", currency: el.getAttribute("data-currency") ?? "EUR" }).format(n);
+					break;
+				case "datetime":
+					el.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(n);
+					break;
+				case "relative":
+					el.textContent = ago(n);
+					break;
+			}
+		};
+		const formatAll = (): void => {
+			for (const el of root.querySelectorAll("[data-intl]")) format(el, el.getAttribute("data-intl") ?? "");
+		};
+		formatAll();
+		const timer = setInterval(formatAll, 1000);
+		const stop = on("swap:after", ({ el }) => {
+			if (el === root || el.contains(root) || root.contains(el)) formatAll();
+		});
+		onUnmount(() => {
+			clearInterval(timer);
+			stop();
+		});
+	</script>
 }
 
 templc stamp(t time.Time, kind string) {
-	<time datetime={ t.UTC().Format(time.RFC3339) } { ui.Hook("intl", kind)... }>{ t.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
+	<time datetime={ t.UTC().Format(time.RFC3339) } data-intl={ kind }>{ t.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
 }
