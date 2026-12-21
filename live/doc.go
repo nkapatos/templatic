@@ -31,10 +31,15 @@
 // such cells under one topic prefix, for one cell per entity; its Get returns
 // an error for a key outside the topic grammar, since keys come from data.
 //
+// Render a cell directly with @count for live text, or spread
+// { count.Attr("value")... } for a live attribute. Use count.Get() for a
+// snapshot in Go. A session declaration takes the page's initial value with
+// @count.Render(value) or { count.Attr("value", value)... }.
+//
 // A cell is published whole: each change sends the entire value to the
 // sessions whose page uses the cell, and a new stream starts with the world
-// cells its page uses. A page uses a cell when its markup shows it, an island
-// binds it or its script reads it. A page lists what it uses when its stream
+// cells its page uses. A page uses a cell when its markup shows it or a
+// component script subscribes to it. A page lists what it uses when its stream
 // connects, markup that arrives later adds its own, and the page unsubscribes
 // topics its markup no longer shows. That suits small
 // values, such as a count, a status or a short list. A dataset that changes

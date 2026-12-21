@@ -41,9 +41,9 @@ type regionGraph struct {
 	values     map[regionSlot][]regionSource
 }
 
-// regionAssets connects rendered page parameters to World.Region callbacks, using
-// the same type-checked Go program as prop and command generation.
-func (p *prepared) regionAssets(prog *program) map[*compInfo][]*compInfo {
+// liveAssets identifies components that render live state and follows page regions
+// to their callbacks. Reading a Go snapshot alone needs no browser runtime.
+func (p *prepared) liveAssets(prog *program) map[*compInfo][]*compInfo {
 	g := regionGraph{
 		components: map[*types.Func]*compInfo{}, bodies: map[*types.Func]*ast.BlockStmt{},
 		infos: map[*types.Package]*types.Info{}, values: map[regionSlot][]regionSource{},
@@ -74,9 +74,10 @@ func (p *prepared) regionAssets(prog *program) map[*compInfo][]*compInfo {
 			}
 		}
 	}
+	out := map[*compInfo][]*compInfo{}
 	uses := map[*compInfo][]regionSlot{}
 	for fn, ci := range g.components {
-		if !pages[ci] || g.bodies[fn] == nil {
+		if g.bodies[fn] == nil {
 			continue
 		}
 		info := g.infos[fn.Pkg()]
@@ -86,14 +87,22 @@ func (p *prepared) regionAssets(prog *program) map[*compInfo][]*compInfo {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if ok && sel.Sel.Name == "Render" && isRegion(info.TypeOf(sel.X)) {
+			if !ok || (sel.Sel.Name != "Render" && sel.Sel.Name != "With" && sel.Sel.Name != "Attr") {
+				return true
+			}
+			method := typeutil.StaticCallee(info, call)
+			if method == nil || method.Pkg() == nil || method.Pkg().Path() != liveImport || method.Signature().Recv() == nil {
+				return true
+			}
+			out[ci] = nil
+			if pages[ci] && isRegion(info.TypeOf(sel.X)) {
 				uses[ci] = append(uses[ci], regionLocation(info, sel.X))
 			}
 			return true
 		})
 	}
 	if len(uses) == 0 {
-		return nil
+		return out
 	}
 	for _, pkg := range prog.pkgs {
 		if pkg.TypesInfo != nil {
@@ -102,7 +111,6 @@ func (p *prepared) regionAssets(prog *program) map[*compInfo][]*compInfo {
 			}
 		}
 	}
-	out := map[*compInfo][]*compInfo{}
 	for page, slots := range uses {
 		seen := map[regionSlot]bool{}
 		for _, slot := range slots {

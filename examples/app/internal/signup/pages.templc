@@ -33,7 +33,7 @@ templc signupPage(props FormProps, failed ui.Option, taken *live.Cell[string]) {
 		</section>
 		<section class={ card }>
 			<h2 class="text-lg font-semibold">Taken names</h2>
-			<p class="mt-2">@ui.Cell(taken)</p>
+			<p class="mt-2">@taken</p>
 		</section>
 	}
 }

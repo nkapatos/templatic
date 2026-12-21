@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/internal/markup"
+	"github.com/nkapatos/templatic/templ"
 )
 
 // Option configures a component's element: Swaps, Class, Attrs, Multipart or

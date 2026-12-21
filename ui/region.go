@@ -8,8 +8,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/internal/markup"
+	"github.com/nkapatos/templatic/templ"
 )
 
 // Region marks its children as the live region published under topic, with

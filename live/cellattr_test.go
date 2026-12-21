@@ -1,4 +1,4 @@
-package ui_test
+package live_test
 
 import (
 	"testing"
@@ -6,13 +6,12 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
 )
 
 func TestCellAttrRendersThroughTheRenderRule(t *testing.T) {
 	w := live.NewWorld()
 	state := live.NewCell(w, "orb.state", "idle")
-	got := ui.CellAttr(state, "data-state")
+	got := state.Attr("data-state")
 	want := templ.Attributes{"data-tc-a": "", "data-tc-a-data-state": "orb.state", "data-state": "idle"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v", got)
@@ -23,12 +22,12 @@ func TestCellAttrRendersThroughTheRenderRule(t *testing.T) {
 		}
 	}
 	for _, v := range []any{"", nil} {
-		a := ui.SessionCellAttr("orb.badge", "aria-label", v)
+		a := live.DeclareSessionCell("orb.badge", v).Attr("aria-label", v)
 		if _, ok := a["aria-label"]; ok || a["data-tc-a-aria-label"] != "orb.badge" {
 			t.Fatalf("%v: %v", v, a)
 		}
 	}
-	if a := ui.SessionCellAttr("n", "value", 3); a["value"] != "3" {
+	if a := live.DeclareSessionCell("n", 0).Attr("value", 3); a["value"] != "3" {
 		t.Fatalf("numbers render literally: %v", a)
 	}
 
@@ -36,7 +35,7 @@ func TestCellAttrRendersThroughTheRenderRule(t *testing.T) {
 
 func TestCellAttrAllowlist(t *testing.T) {
 	for _, ok := range []string{"data-state", "aria-busy", "class", "value", "Data-State"} {
-		ui.SessionCellAttr("t", ok, "x")
+		live.DeclareSessionCell("t", "").Attr(ok, "x")
 	}
 	for _, bad := range []string{"href", "src", "style", "onclick", "data-", "aria-", "data-tc-cell", "id", "data-x y", `data-"x`} {
 		func() {
@@ -45,7 +44,7 @@ func TestCellAttrAllowlist(t *testing.T) {
 					t.Errorf("%q did not panic", bad)
 				}
 			}()
-			ui.SessionCellAttr("t", bad, "x")
+			live.DeclareSessionCell("t", "").Attr(bad, "x")
 		}()
 	}
 	func() {
@@ -54,6 +53,6 @@ func TestCellAttrAllowlist(t *testing.T) {
 				t.Error("bad topic did not panic")
 			}
 		}()
-		ui.SessionCellAttr("bad topic", "class", "x")
+		live.DeclareSessionCell("bad topic", "").Attr("class", "x")
 	}()
 }

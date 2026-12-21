@@ -34,7 +34,7 @@ templc tablePage(rows *live.Cell[int], last *live.Cell[string], r Result) {
 	@page.Layout("Orders") {
 		<h1 class="text-2xl font-bold">Orders</h1>
 		<p class="mt-2 text-slate-600 dark:text-slate-300">
-			Rows: <strong>@ui.Cell(rows)</strong>, last update: <strong>@ui.Cell(last)</strong>.
+			Rows: <strong>@rows</strong>, last update: <strong>@last</strong>.
 			The server changes a few orders every few seconds; your tab, search,
 			sort and page live in the URL and stay as they are.
 		</p>

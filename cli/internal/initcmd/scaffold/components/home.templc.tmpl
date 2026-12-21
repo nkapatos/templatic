@@ -11,7 +11,7 @@ templc Home(count *live.Cell[int], failed ui.Option) {
 	@Layout("{{.Name}}") {
 		<h1>{{.Name}}</h1>
 		// A cell binding: every open page updates in place when it changes.
-		<p>Count: <strong>@ui.Cell(count)</strong></p>
+		<p>Count: <strong>@count</strong></p>
 		// The runtime enhances this form; without JavaScript it posts natively
 		// to /add through Add.Form and the same handler.
 		@ui.FormFor(Add, ui.PostTo("/add"), failed) {

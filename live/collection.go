@@ -13,9 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/a-h/templ"
-	templruntime "github.com/a-h/templ/runtime"
 	"github.com/nkapatos/templatic/internal/markup"
+	"github.com/nkapatos/templatic/templ"
+	templruntime "github.com/nkapatos/templatic/templ/runtime"
 )
 
 // DefaultHistory is how many bytes of recent ops a collection keeps to catch a page up.

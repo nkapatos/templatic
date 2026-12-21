@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic/templ"
 
 	"github.com/nkapatos/templatic/internal/form"
 	"github.com/nkapatos/templatic/internal/markup"

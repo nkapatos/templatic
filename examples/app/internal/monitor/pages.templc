@@ -43,7 +43,7 @@ templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Col
 			<h2 class="text-lg font-semibold">Log</h2>
 			<p class={ muted }>
 				The server keeps the last { strconv.Itoa(LogSize) } rows and adds
-				<strong>@ui.Cell(rate)</strong> a second. Each new row is sent on
+				<strong>@rate</strong> a second. Each new row is sent on
 				its own, to the pages that show the log.
 			</p>
 			<div class={ actions }>

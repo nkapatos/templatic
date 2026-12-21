@@ -23,7 +23,7 @@ type Feature struct {
 type users struct {
 	mu    sync.Mutex
 	names []string
-	taken *live.Cell[string] // names joined, for ui.Cell
+	taken *live.Cell[string] // names joined for display
 }
 
 // Register declares the taken-names cell on w with ada and grace taken,

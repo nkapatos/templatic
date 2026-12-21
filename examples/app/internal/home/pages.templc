@@ -29,11 +29,11 @@ templc homePage(st *state, tip int, failed ui.Option) {
 			<p class="mt-1 text-slate-600 dark:text-slate-300">The server drains it by one every second. Anyone can fill it.</p>
 			<p class="mt-3 text-5xl font-semibold tabular-nums">
 				// Text: the runtime replaces the span's text on every change.
-				@ui.Cell(st.tank)
+				@st.tank
 				<span class="ml-1 text-xl font-normal text-slate-500">/ { strconv.Itoa(Capacity) }</span>
 			</p>
 			// Attribute: the same value drives the meter's value attribute.
-			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } { ui.CellAttr(st.tank, "value")... }></meter>
+			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } { st.tank.Attr("value")... }></meter>
 			// Buttons are enhanced by the runtime and carry a native fallback action.
 			<div class="mt-4 flex gap-2">
 				@ui.Button(Fill, FillIn{Amount: 10}, ui.PostTo("/tank/fill"), ui.Class(button)) {
@@ -52,7 +52,7 @@ templc homePage(st *state, tip int, failed ui.Option) {
 			<p class="mt-3 text-lg">
 				Count:
 				<strong class="font-mono text-4xl text-indigo-600 dark:text-indigo-300">
-					@ui.Cell(st.count)
+					@st.count
 				</strong>
 			</p>
 			<div class="mt-3">

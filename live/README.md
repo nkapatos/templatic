@@ -20,6 +20,7 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/live
 | --- | --- |
 | `world.go` | `World`, `NewWorld`, world options, `Mount`, `SSE`, `Commands`, topic checks, subscription registry, lifecycle callbacks |
 | `cell.go` | `Cell`, `NewCell`, deprecated `SessionCell` |
+| `cell_render.go` | live text and attribute rendering for world and session cells |
 | `family.go` | `CellFamily`, a keyed set of cells |
 | `region.go` | `Region`, `World.Swap` |
 | `collection.go` | `Collection`, `CollectionFamily`, the op history ring |

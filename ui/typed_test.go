@@ -68,10 +68,10 @@ func TestStyleHooksOnContainers(t *testing.T) {
 
 func TestBindDeclaredSessionCell(t *testing.T) {
 	count := live.DeclareSessionCell("assistant.count", "")
-	if got := renderString(t, context.Background(), Bind(count, "3")); got != `<span data-tc-cell="assistant.count">3</span>` {
+	if got := renderString(t, context.Background(), count.Render("3")); got != `<span data-tc-cell="assistant.count">3</span>` {
 		t.Fatal(got)
 	}
-	if a := BindAttr(count, "data-n", "3"); a["data-tc-a-data-n"] != "assistant.count" {
+	if a := count.Attr("data-n", "3"); a["data-tc-a-data-n"] != "assistant.count" {
 		t.Fatal(a)
 	}
 }

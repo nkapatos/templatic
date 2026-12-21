@@ -18,7 +18,7 @@ import (
 func renderPrepared(opts Options, p *prepared, s *Summary, pending *[]unresolvedQuals) error {
 	for _, u := range p.units {
 		rel := u.pf.rel
-		tf := u.pf.tf
+		tf := u.pf.tf.TemplateFile
 		abs := u.pf.abs
 
 		if !u.templatic {

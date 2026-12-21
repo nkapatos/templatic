@@ -44,28 +44,28 @@ func TestCellPaintMatchesWireRenderRule(t *testing.T) {
 			t.Fatalf("cell %s painted %q, want %q (markup %q)", name, text, want, got)
 		}
 	}
-	paint("nil", "", ui.Cell(live.NewCell(w, "t.nil", any(nil))))
-	paint("string", "hi", ui.Cell(live.NewCell(w, "t.str", "hi")))
-	paint("markup", "<b>", ui.Cell(live.NewCell(w, "t.mark", "<b>")))
-	paint("number", "1.5", ui.Cell(live.NewCell(w, "t.num", 1.5)))
-	paint("bool", "true", ui.Cell(live.NewCell(w, "t.bool", true)))
-	paint("object", `{"a":1}`, ui.Cell(live.NewCell(w, "t.obj", map[string]int{"a": 1})))
-	paint("array", `[1,2]`, ui.Cell(live.NewCell(w, "t.arr", []int{1, 2})))
-	paint("struct", `{"A":1}`, ui.Cell(live.NewCell(w, "t.struct", inner{A: 1})))
+	paint("nil", "", live.NewCell(w, "t.nil", any(nil)))
+	paint("string", "hi", live.NewCell(w, "t.str", "hi"))
+	paint("markup", "<b>", live.NewCell(w, "t.mark", "<b>"))
+	paint("number", "1.5", live.NewCell(w, "t.num", 1.5))
+	paint("bool", "true", live.NewCell(w, "t.bool", true))
+	paint("object", `{"a":1}`, live.NewCell(w, "t.obj", map[string]int{"a": 1}))
+	paint("array", `[1,2]`, live.NewCell(w, "t.arr", []int{1, 2}))
+	paint("struct", `{"A":1}`, live.NewCell(w, "t.struct", inner{A: 1}))
 }
 
 func TestCellEmitsMarkerWithEscapedValue(t *testing.T) {
 	w := live.NewWorld()
 	tick := live.NewCell(w, "tick", "a<b")
 
-	got := render(t, ui.Cell(tick))
+	got := render(t, tick)
 	if got != `<span data-tc-cell="tick">a&lt;b</span>` {
 		t.Fatalf("unexpected cell markup: %q", got)
 	}
 }
 
 func TestSessionCellEmitsMarkerWithEscapedValue(t *testing.T) {
-	got := render(t, ui.SessionCell("assistant.count", "a<b"))
+	got := render(t, live.DeclareSessionCell("assistant.count", "").Render("a<b"))
 	if got != `<span data-tc-cell="assistant.count">a&lt;b</span>` {
 		t.Fatalf("unexpected session cell markup: %q", got)
 	}
@@ -81,8 +81,8 @@ func TestSessionCellPaintMatchesCellPaint(t *testing.T) {
 	}
 	for name, v := range values {
 		topic := "t." + name
-		want := render(t, ui.Cell(live.NewCell(w, topic, v)))
-		if got := render(t, ui.SessionCell(topic, v)); got != want {
+		want := render(t, live.NewCell(w, topic, v))
+		if got := render(t, live.DeclareSessionCell(topic, v).Render(v)); got != want {
 			t.Fatalf("session cell %s painted %q, world cell %q", name, got, want)
 		}
 	}
@@ -94,7 +94,7 @@ func TestSessionCellRejectsBadTopic(t *testing.T) {
 			t.Fatal("expected a panic for an invalid topic")
 		}
 	}()
-	ui.SessionCell("bad topic", "")
+	live.DeclareSessionCell("bad topic", "")
 }
 
 func TestActionEmitsTriggerWithEscapedArgs(t *testing.T) {

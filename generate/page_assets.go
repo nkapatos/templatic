@@ -182,16 +182,15 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 			return nil, fmt.Errorf("%s: %w", rel, err)
 		}
 		tf.Filepath = abs
-		if strings.Contains(templateText(tf), "//templatic:") {
+		if len(tf.Diagnostics) > 0 {
+			d := tf.Diagnostics[0]
+			return nil, fmt.Errorf("%s:%d:%d: %s", rel, d.Position.Line+1, d.Position.Col+1, d.Message)
+		}
+		if strings.Contains(templateText(tf.TemplateFile), "//templatic:") {
 			return nil, fmt.Errorf("%s: templatic pragmas are not supported", rel)
 		}
-		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf), templatic: isTemplatic}
+		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf.TemplateFile), templatic: isTemplatic}
 		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
-		if !isTemplatic {
-			if err := rejectTemplaticSyntax(rel, tf); err != nil {
-				return nil, err
-			}
-		}
 		for i, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
 			if !ok {
@@ -275,10 +274,7 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 		script := strings.Join(scripts, "\n\n")
 		css := strings.Join(styles, "\n")
 		id := componentID(ci, root)
-		bindings, err := compileDirectives(ci, id)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", ci.file.rel, err)
-		}
+		bindings := compileDirectives(ci.file.tf.Targets[ci.comp], id)
 		hasScript := len(bindings) > 0 || strings.TrimSpace(script) != ""
 		if !hasScript && strings.TrimSpace(css) == "" {
 			continue
@@ -371,7 +367,7 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 }
 
 func (p *prepared) resolvePageAssets(prog *program) {
-	regions := p.regionAssets(prog)
+	live := p.liveAssets(prog)
 	for _, ps := range p.pages {
 		seen := map[*compInfo]bool{}
 		var ids []string
@@ -385,7 +381,7 @@ func (p *prepared) resolvePageAssets(prog *program) {
 			if cc := p.byComp[ci]; cc != nil {
 				ids = append(ids, cc.ID)
 			}
-			if componentNeedsBoot(ci) {
+			if _, rendered := live[ci]; rendered || componentNeedsBoot(ci) {
 				needsBoot = true
 			}
 			if cc := p.byComp[ci]; cc != nil && len(cc.LiveParams) > 0 {
@@ -396,11 +392,8 @@ func (p *prepared) resolvePageAssets(prog *program) {
 			}
 		}
 		walk(ps.ci)
-		if rendered, ok := regions[ps.ci]; ok {
-			needsBoot = true
-			for _, ci := range rendered {
-				walk(ci)
-			}
+		for _, ci := range live[ps.ci] {
+			walk(ci)
 		}
 		ps.comps = ids
 		ps.needsBoot = needsBoot
@@ -847,7 +840,7 @@ func fillLiveParamTSTypes(prog *program, cc *clientComponent) error {
 func componentNeedsBoot(ci *compInfo) bool {
 	var found bool
 	expr := func(v string) {
-		for _, needle := range []string{"ui.Hook", "ui.Button", "ui.Link", "ui.FormFor", "ui.Cell", "ui.SessionCell", "live.", "Live:", "Modules:", "Preload:", "ui.Dialog", "ui.PostTo"} {
+		for _, needle := range []string{"ui.Hook", "ui.Button", "ui.Link", "ui.FormFor", "Live:", "Modules:", "Preload:", "ui.Dialog", "ui.PostTo"} {
 			if strings.Contains(v, needle) {
 				found = true
 				return
@@ -869,48 +862,6 @@ func componentNeedsBoot(ci *compInfo) bool {
 		}
 	})
 	return found
-}
-
-// rejectTemplaticSyntax keeps plain .templ files plain: templatic pragmas and
-// directives must live in .templc files.
-func rejectTemplaticSyntax(rel string, tf *parser.TemplateFile) error {
-	if strings.Contains(templateText(tf), "//templatic:") {
-		return fmt.Errorf("%s: templatic pragmas are not supported", rel)
-	}
-	var bad string
-	var walk func([]parser.Node)
-	walk = func(nodes []parser.Node) {
-		for _, n := range nodes {
-			if bad != "" {
-				return
-			}
-			if el, ok := n.(*parser.Element); ok {
-				for _, a := range el.Attributes {
-					if ca, ok := a.(*parser.ConstantAttribute); ok {
-						k := ca.Key.String()
-						if strings.HasPrefix(k, "bind:") || strings.HasPrefix(k, "on:") {
-							bad = k
-							return
-						}
-					}
-				}
-				walk(el.Children)
-				continue
-			}
-			if c, ok := n.(parser.CompositeNode); ok {
-				walk(c.ChildNodes())
-			}
-		}
-	}
-	for _, n := range tf.Nodes {
-		if comp, ok := n.(*parser.HTMLTemplate); ok {
-			walk(comp.Children)
-		}
-	}
-	if bad != "" {
-		return fmt.Errorf("%s: templatic directive %q belongs in a .templc file", rel, bad)
-	}
-	return nil
 }
 
 func templateText(tf *parser.TemplateFile) string {

@@ -15,7 +15,7 @@ templc List(items []Item, likes map[string]*live.Cell[int]) {
 			for _, it := range items {
 				<li class="flex justify-between py-2">
 					<a class="text-indigo-700 underline dark:text-indigo-300" href={ "/items/" + it.ID }>{ it.Name }</a>
-					<span class="tabular-nums text-slate-500">@ui.Cell(likes[it.ID]) likes</span>
+					<span class="tabular-nums text-slate-500">@likes[it.ID] likes</span>
 				</li>
 			}
 		</ul>
@@ -27,7 +27,7 @@ templc Detail(it Item, likes *live.Cell[int]) {
 	@page.Layout(it.Name) {
 		<h1 class="text-2xl font-bold">{ it.Name }</h1>
 		<p class="mt-2">{ it.Note }</p>
-		<p class="mt-4 text-2xl tabular-nums text-slate-500">@ui.Cell(likes) likes</p>
+		<p class="mt-4 text-2xl tabular-nums text-slate-500">@likes likes</p>
 		@ui.FormFor(Like, ui.PostTo("/items/"+it.ID+"/like"), ui.Class("mt-4")) {
 			<button type="submit" class="rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500">Like</button>
 		}

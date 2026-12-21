@@ -17,7 +17,7 @@
 //     [live.World] with cells, regions, collections and commands, pushed to
 //     browsers over Server-Sent Events.
 //   - [github.com/nkapatos/templatic/ui] holds the templ components that
-//     bind markup to that state (ui.Cell, ui.Region, ui.Button and others).
+//     render forms and command triggers alongside live values.
 //
 // # Mounting an app
 //

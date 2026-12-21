@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	ahparse "github.com/a-h/parse"
-	parser "github.com/a-h/templ/parser/v2"
 
 	"github.com/nkapatos/templatic/internal/templcsyntax"
 )
@@ -318,11 +317,6 @@ func applyChange(text string, start, end position, replacement string) string {
 	return text[:a] + replacement + text[b:]
 }
 
-var (
-	jsIdent   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
-	eventName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-)
-
 var directiveNames = map[string]string{
 	"bind:this":  "Expose a typed element, or an array inside a loop: `bind:this=\"canvas\"` creates `refs.canvas`.",
 	"bind:text":  "Bind an element's text to a signal or synchronous getter: `bind:text=\"count\"`.",
@@ -364,61 +358,10 @@ func analyze(path, text string) []diagnostic {
 		})
 		return out
 	}
-	templc := templcsyntax.IsTemplc(rel)
-	var walk func([]parser.Node)
-	walk = func(nodes []parser.Node) {
-		for _, n := range nodes {
-			el, ok := n.(*parser.Element)
-			if !ok {
-				if c, ok := n.(parser.CompositeNode); ok {
-					walk(c.ChildNodes())
-				}
-				continue
-			}
-			for _, a := range el.Attributes {
-				ca, ok := a.(*parser.ConstantAttribute)
-				if !ok {
-					continue
-				}
-				key := ca.Key.String()
-				if !strings.HasPrefix(key, "bind:") && !strings.HasPrefix(key, "on:") {
-					continue
-				}
-				line := int(ca.Range.From.Line)
-				col := int(ca.Range.From.Col)
-				if line > 0 {
-					line--
-				}
-				pos := position{Line: line, Character: col}
-				rng := lspRange{Start: pos, End: position{Line: pos.Line, Character: pos.Character + len(key)}}
-				if !templc {
-					out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("templatic directive %q belongs in a .templc file", key)})
-					continue
-				}
-				switch {
-				case key == "bind:text", key == "bind:value", key == "bind:show", key == "bind:this":
-					if !jsIdent.MatchString(ca.Value) {
-						out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("%s value %q must be a script identifier", key, ca.Value)})
-					}
-				case strings.HasPrefix(key, "bind:"):
-					out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("unknown binding directive %q (use bind:text, bind:value, bind:show or bind:this)", key)})
-				default:
-					ev := strings.TrimPrefix(key, "on:")
-					if !eventName.MatchString(ev) || hasSuffix(ev, ".") {
-						out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("invalid event name %q", ev)})
-					}
-					if !jsIdent.MatchString(ca.Value) {
-						out = append(out, diagnostic{Range: rng, Severity: 1, Source: "templatic", Message: fmt.Sprintf("%s value %q must be a script identifier", key, ca.Value)})
-					}
-				}
-			}
-			walk(el.Children)
-		}
-	}
-	for _, n := range tf.Nodes {
-		if comp, ok := n.(*parser.HTMLTemplate); ok {
-			walk(comp.Children)
-		}
+	for _, d := range tf.Diagnostics {
+		pos := position{Line: int(d.Position.Line), Character: int(d.Position.Col)}
+		end := position{Line: pos.Line, Character: pos.Character + len(d.Key)}
+		out = append(out, diagnostic{Range: lspRange{Start: pos, End: end}, Severity: 1, Source: "templatic", Message: d.Message})
 	}
 	return out
 }

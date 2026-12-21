@@ -16,16 +16,32 @@ var TemplcDecl = regexp.MustCompile(`(?m)^templc([ \t]+)`)
 // IsTemplc reports whether rel is a .templc source path.
 func IsTemplc(rel string) bool { return strings.HasSuffix(rel, ".templc") }
 
-// Parse parses source at rel. Plain .templ accepts only templ's language;
-// .templc additionally accepts the templc keyword, preserving positions by
-// substituting an equal-length "templ " prefix before templ's parser runs.
-func Parse(rel string, src []byte) (*parser.TemplateFile, error) {
+// File associates templatic directives with their original templ AST nodes.
+type File struct {
+	*parser.TemplateFile
+	Targets     map[*parser.HTMLTemplate][]Target
+	Diagnostics []Diagnostic
+}
+
+// Parse returns templ's AST and the directive analysis shared by generation and tooling.
+func Parse(rel string, src []byte) (*File, error) {
 	text := string(src)
-	if !IsTemplc(rel) {
-		if TemplcDecl.MatchString(text) {
-			return nil, fmt.Errorf("templc component declarations belong in .templc files")
-		}
-		return parser.ParseString(text)
+	enabled := IsTemplc(rel)
+	if enabled {
+		// Preserve source offsets by replacing the extra character with a space.
+		text = TemplcDecl.ReplaceAllString(text, "templ $1")
+	} else if TemplcDecl.MatchString(text) {
+		return nil, fmt.Errorf("templc component declarations belong in .templc files")
 	}
-	return parser.ParseString(TemplcDecl.ReplaceAllString(text, "templ $1"))
+	tf, err := parser.ParseString(text)
+	if err != nil {
+		return nil, err
+	}
+	f := &File{TemplateFile: tf, Targets: make(map[*parser.HTMLTemplate][]Target)}
+	for _, node := range tf.Nodes {
+		if comp, ok := node.(*parser.HTMLTemplate); ok {
+			f.analyze(comp, enabled)
+		}
+	}
+	return f, nil
 }

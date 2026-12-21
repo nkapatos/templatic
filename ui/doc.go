@@ -1,10 +1,10 @@
 // Package ui provides the templ components and attribute builders for templatic markup.
 //
-// Every component here returns a [github.com/a-h/templ.Component], or a
-// [github.com/a-h/templ.Attributes] value to spread on an element, so they
-// are used from .templ files as ordinary components:
+// The helpers return [github.com/nkapatos/templatic/templ.Component] or
+// [github.com/nkapatos/templatic/templ.Attributes] for use in templates.
+// Live values render directly alongside them:
 //
-//	<p>Count: <strong>@ui.Cell(count)</strong></p>
+//	<p>Count: <strong>@count</strong></p>
 //
 // The components render the page's first paint on the server and mark the
 // elements with data-tc-* attributes. The client runtime, started by
@@ -18,11 +18,9 @@
 //
 // # Binding state
 //
-//   - [Cell] shows a [live.Cell] and updates in place. [CellAttr] binds a cell
-//     to an attribute (data-*, aria-*, class or value) of the element it is
-//     spread on.
-//   - [Bind] and [BindAttr] do the same for a session cell declared with
-//     [live.DeclareSessionCell], painted with the value the page passes.
+//   - A [live.Cell] renders directly with @. Spread [live.Cell.Attr] on an
+//     element for a live attribute. Session declarations take a page value
+//     through [live.SessionCellDecl.Render] or [live.SessionCellDecl.Attr].
 //   - [Region] marks its children as the region published under a topic; the
 //     page supplies the first render, and [live.World.Redraw] or
 //     [live.World.Swap] replace the contents later. Render a session region
@@ -78,7 +76,6 @@
 //
 // # Deprecated
 //
-// [Action], [ActionLink], [Form] and [SessionCell] and [SessionCellAttr] are
-// the untyped forms taking a name or topic string. They remain for
-// compatibility; use [Button], [Link], [FormFor], [Bind] and [BindAttr].
+// [Action], [ActionLink] and [Form] take untyped command names. Use [Button],
+// [Link] and [FormFor] instead.
 package ui

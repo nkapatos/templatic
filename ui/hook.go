@@ -4,7 +4,7 @@ import (
 	"encoding/json/v2"
 	"strings"
 
-	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic/templ"
 
 	"github.com/nkapatos/templatic/internal/markup"
 )

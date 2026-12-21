@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic/templ"
 
 	"github.com/nkapatos/templatic/internal/markup"
 	"github.com/nkapatos/templatic/internal/pagestate"

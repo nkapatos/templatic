@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/internal/markup"
+	"github.com/nkapatos/templatic/templ"
 )
 
 // Region is a server-rendered fragment the world can redraw.

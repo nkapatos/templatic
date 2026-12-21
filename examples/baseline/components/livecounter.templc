@@ -11,7 +11,7 @@ import (
 templc LiveCounter(count *live.Cell[int]) {
 	<section class="live">
 		<h1>Live counter</h1>
-		<p>Server count: <strong bind:text="count">{ strconv.Itoa(count.Get()) }</strong></p>
+		<p>Server count: <strong>@count</strong></p>
 		<p>Script saw: <span bind:text="seen">{ "initial " + strconv.Itoa(count.Get()) }</span></p>
 	</section>
 	<script>

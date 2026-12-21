@@ -13,13 +13,14 @@ import (
 	"strings"
 
 	parser "github.com/a-h/templ/parser/v2"
+	"github.com/nkapatos/templatic/internal/templcsyntax"
 	"golang.org/x/mod/modfile"
 )
 
 type parsedFile struct {
 	abs       string
 	rel       string
-	tf        *parser.TemplateFile
+	tf        *templcsyntax.File
 	imports   map[string]string
 	templatic bool
 }

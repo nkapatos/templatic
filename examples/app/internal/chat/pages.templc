@@ -85,7 +85,7 @@ templc roomPage(u User, room string, chat *live.Collection[Message], activity *l
 			<aside>
 				<h2 class="text-lg font-semibold">Notice</h2>
 				<p class="mt-1 rounded-md bg-amber-50 p-2 dark:bg-amber-950">
-					@ui.Cell(notice)
+					@notice
 				</p>
 				if u.Admin {
 					@ui.FormFor(PostNotice, ui.PostTo(roomURL(room)+"/notice"), noticeFailed, ui.Class("mt-2 grid gap-2")) {

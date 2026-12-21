@@ -187,7 +187,7 @@ contracts apps rely on:
 | Package | Role |
 |---|---|
 | `templatic` | handlers and middleware, asset manifest, `Head`, `Boot` |
-| `ui` | components used in templ markup (`ui.Cell`, `ui.FormFor`, `ui.Hook`, …) |
+| `ui` | components used in templ markup (`ui.Button`, `ui.FormFor`, `ui.Hook`, …) |
 | `live` | server state: cells, regions, collections, commands, sessions |
 | `live/livetest` | test helpers |
 | `generate` | the build step and the plugin API |

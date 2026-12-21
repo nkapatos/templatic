@@ -8,17 +8,15 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 
 ## Neighbours
 
-- `live` declares the cells, regions, collections and commands these components
-  take as arguments.
+- `live` owns commands and renders cells, regions and collections directly.
 - The root package provides `Head` and `Boot`, which load the client runtime
   that these markers depend on.
-- Used from `.templ` files, for example `@ui.Cell(count)`.
+- Use `@ui.FormFor(Add, ui.PostTo("/add"))` for a typed form and `@count` for the live cell itself.
 
 ## Files
 
 | File | Holds |
 | --- | --- |
-| `cell.go` | `Cell`, `CellAttr`, `Bind`, `BindAttr`, deprecated `SessionCell` and `SessionCellAttr` |
 | `region.go` | `Region` |
 | `action.go` | `Button`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
 | `form.go` | `FormFor`, `Multipart`, `ClearOnSuccess`, `ResetOnSuccess`, `FocusOnSuccess`, `Hidden`, `Failed`, `Refused`, `FieldError`, `FormError`, `FieldValue`, `FieldValues`, deprecated `Form` |
