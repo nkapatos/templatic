@@ -13,4 +13,4 @@ npm run generate
 go run .
 ```
 
-Open <http://localhost:8080/>, /about, /settings and /static.
+Open <http://localhost:8080/>, /about, /settings, /live and /static.

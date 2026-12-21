@@ -4,7 +4,7 @@ import "github.com/nkapatos/templatic"
 
 // Layout is the templc document every templatic page renders. It mixes
 // templatic Head/Boot and interactive components with plain templ components.
-templc Layout(title string) {
+templc Layout(title string, live bool) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -12,7 +12,11 @@ templc Layout(title string) {
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } · baseline</title>
 			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
-			@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+			if live {
+				@templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/_templatic"})
+			} else {
+				@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+			}
 		</head>
 		<body>
 			<header class="site-header">
@@ -20,6 +24,7 @@ templc Layout(title string) {
 					<a href="/">Home</a>
 					<a href="/about">About</a>
 					<a href="/settings">Settings</a>
+					<a href="/live">Live</a>
 					<a href="/static">Static</a>
 				</nav>
 				@Brand()

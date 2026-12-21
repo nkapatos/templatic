@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	goparser "go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path"
 	"path/filepath"
@@ -26,6 +27,12 @@ type Page struct {
 }
 
 // clientComponent is a non-pragma component with script and/or style resources.
+type liveClientParam struct {
+	Name       string
+	TSType     string
+	ElemGoType string
+}
+
 type clientComponent struct {
 	ID          string
 	Component   string
@@ -43,8 +50,9 @@ type clientComponent struct {
 	TypesFile   string // GenDir-relative slash path, when PropsType is a struct
 	HasScript   bool
 	HasStyle    bool
-	Bindings    []clientBinding // declarative bindings lowered from template directives
-	propsMarker string          // helper call expression inserted at the root, if any
+	Bindings    []clientBinding   // declarative bindings lowered from template directives
+	LiveParams  []liveClientParam // *live.Cell parameters exposed as client signals
+	propsMarker string            // helper call expression inserted at the root, if any
 }
 
 type sourceUnit struct {
@@ -83,6 +91,32 @@ func componentID(ci *compInfo, root string) string {
 		return ci.name
 	}
 	return filepath.ToSlash(rel) + "/" + ci.name
+}
+
+// liveCellElem returns T for a parameter of type *alias.Cell[T] where alias imports live.
+func liveCellElem(typ string, imports map[string]string) (string, bool) {
+	t := strings.TrimSpace(typ)
+	if !strings.HasPrefix(t, "*") {
+		return "", false
+	}
+	t = strings.TrimSpace(strings.TrimPrefix(t, "*"))
+	dot := strings.IndexByte(t, '.')
+	if dot <= 0 {
+		return "", false
+	}
+	alias := t[:dot]
+	if imports[alias] != liveImport {
+		return "", false
+	}
+	rest := t[dot+1:]
+	if !strings.HasPrefix(rest, "Cell[") || !strings.HasSuffix(rest, "]") {
+		return "", false
+	}
+	elem := strings.TrimSpace(rest[len("Cell[") : len(rest)-1])
+	if elem == "" {
+		return "", false
+	}
+	return elem, true
 }
 
 // componentTag derives the custom element tag for a scripted component ID.
@@ -297,6 +331,11 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		cc.Params = sig.params
+		for _, param := range sig.params {
+			if elem, ok := liveCellElem(param.typ, ci.file.imports); ok {
+				cc.LiveParams = append(cc.LiveParams, liveClientParam{Name: param.name, ElemGoType: elem})
+			}
+		}
 		if len(sig.params) == 1 {
 			t := strings.TrimSpace(sig.params[0].typ)
 			if isIdentType(t) {
@@ -308,7 +347,11 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			helper := "tcProps" + ci.name
 			u := unitOf(p, ci)
 			if u != nil {
-				u.extra = append(u.extra, propsHelperDecl(helper, id, cc.Params))
+				live := map[string]bool{}
+				for _, lp := range cc.LiveParams {
+					live[lp.Name] = true
+				}
+				u.extra = append(u.extra, propsHelperDecl(helper, id, cc.Params, live))
 				cc.propsMarker = helper + "(" + paramNames(cc.Params) + ")"
 				markClientRoot(ci, tag, cc.propsMarker)
 			}
@@ -366,6 +409,9 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			if componentNeedsBoot(ci) {
 				needsBoot = true
 			}
+			if cc := p.byComp[ci]; cc != nil && len(cc.LiveParams) > 0 {
+				needsBoot = true
+			}
 			for _, ref := range ci.refs {
 				walk(ref)
 			}
@@ -410,26 +456,49 @@ func isIslandCi(u *sourceUnit, ci *compInfo) bool {
 	return false
 }
 
-func propsHelperDecl(helper, id string, params []goParam) string {
+func propsHelperDecl(helper, id string, params []goParam, live map[string]bool) string {
 	var decl, args []string
 	for _, p := range params {
 		decl = append(decl, p.name+" "+p.typ)
 		args = append(args, p.name)
 	}
 	value := "nil"
-	switch len(params) {
-	case 1:
-		value = params[0].name
-	case 0:
-	default:
+	if len(live) > 0 {
 		var fields []string
 		for _, p := range params {
-			fields = append(fields, fmt.Sprintf("%q: %s", p.name, p.name))
+			expr := p.name
+			if live[p.name] {
+				expr += ".Get()"
+			}
+			fields = append(fields, fmt.Sprintf("%q: %s", p.name, expr))
 		}
 		value = "map[string]any{" + strings.Join(fields, ", ") + "}"
+	} else {
+		switch len(params) {
+		case 1:
+			value = params[0].name
+		case 0:
+		default:
+			var fields []string
+			for _, p := range params {
+				fields = append(fields, fmt.Sprintf("%q: %s", p.name, p.name))
+			}
+			value = "map[string]any{" + strings.Join(fields, ", ") + "}"
+		}
 	}
+	call := fmt.Sprintf("templatic.ComponentProps(%q, %s", id, value)
+	if len(live) > 0 {
+		var entries []string
+		for _, p := range params {
+			if live[p.name] {
+				entries = append(entries, fmt.Sprintf("%q: %s.Name()", p.name, p.name))
+			}
+		}
+		call += ", map[string]string{" + strings.Join(entries, ", ") + "}"
+	}
+	call += ")"
 	_ = args
-	return fmt.Sprintf("func %s(%s) templ.Component { return templatic.ComponentProps(%q, %s) }", helper, strings.Join(decl, ", "), id, value)
+	return fmt.Sprintf("func %s(%s) templ.Component { return %s }", helper, strings.Join(decl, ", "), call)
 }
 
 func paramNames(params []goParam) string {
@@ -745,6 +814,59 @@ func packageNameIn(dir string) string {
 		}
 	}
 	return ""
+}
+
+// fillLiveParamTSTypes resolves the TypeScript type of each live cell param
+// from the generated Go function signature.
+func fillLiveParamTSTypes(prog *program, cc *clientComponent) error {
+	if len(cc.LiveParams) == 0 {
+		return nil
+	}
+	pkg := prog.pkgInDir(cc.Dir)
+	if pkg == nil || pkg.Types == nil {
+		return fmt.Errorf("generate: live component %s: package not loaded", cc.Component)
+	}
+	obj := pkg.Types.Scope().Lookup(cc.Component)
+	fn, ok := obj.(*types.Func)
+	if !ok {
+		return fmt.Errorf("generate: live component %s not found in %s", cc.Component, cc.File)
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return fmt.Errorf("generate: live component %s has no signature", cc.Component)
+	}
+	byName := map[string]*liveClientParam{}
+	for i := range cc.LiveParams {
+		byName[cc.LiveParams[i].Name] = &cc.LiveParams[i]
+	}
+	for i := 0; i < sig.Params().Len(); i++ {
+		param := sig.Params().At(i)
+		lp := byName[param.Name()]
+		if lp == nil {
+			continue
+		}
+		ptr, ok := types.Unalias(param.Type()).(*types.Pointer)
+		if !ok {
+			return fmt.Errorf("generate: live component %s: parameter %s is not a cell pointer", cc.Component, param.Name())
+		}
+		named, ok := types.Unalias(ptr.Elem()).(*types.Named)
+		if !ok || named.TypeArgs().Len() != 1 {
+			return fmt.Errorf("generate: live component %s: parameter %s is not a live.Cell[T]", cc.Component, param.Name())
+		}
+		conv := &tsConv{
+			out:   &propsTypes{Interfaces: map[string]string{}, Fields: map[string][]string{}},
+			names: map[string]string{},
+			used:  map[string]bool{},
+		}
+		lp.TSType = conv.tsType(named.TypeArgs().At(0))
+		if len(conv.errs) > 0 {
+			return fmt.Errorf("generate: live component %s: parameter %s: %s", cc.Component, param.Name(), strings.Join(conv.errs, "; "))
+		}
+		if len(conv.out.Interfaces) > 0 {
+			return fmt.Errorf("generate: live component %s: parameter %s: struct cell values are not supported yet", cc.Component, param.Name())
+		}
+	}
+	return nil
 }
 
 // componentNeedsBoot reports whether a page uses runtime features beyond mounting component scripts.

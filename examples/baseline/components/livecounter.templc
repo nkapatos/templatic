@@ -1,0 +1,35 @@
+package components
+
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic/live"
+)
+
+// LiveCounter is server-owned: the Go cell updates it, and its script sees
+// every new value through the generated signal.
+templc LiveCounter(count *live.Cell[int]) {
+	<section class="live">
+		<h1>Live counter</h1>
+		<p>Server count: <strong bind:text="count">{ strconv.Itoa(count.Get()) }</strong></p>
+		<p>Script saw: <span bind:text="seen">{ "initial " + strconv.Itoa(count.Get()) }</span></p>
+	</section>
+	<script>
+		const seen = state(`initial ${count.value}`);
+		count.subscribe((v) => {
+			seen.value = `seen ${v}`;
+		});
+	</script>
+	<style>
+		.live {
+			padding: 1rem 1.25rem;
+			border: 1px solid #cbd5e1;
+			border-radius: 0.5rem;
+			font-family: system-ui, sans-serif;
+		}
+		.live strong {
+			font-size: 1.5rem;
+			color: #4338ca;
+		}
+	</style>
+}

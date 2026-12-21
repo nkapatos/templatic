@@ -1,8 +1,10 @@
 package components
 
+import "github.com/nkapatos/templatic/live"
+
 // HomePage is /: a templatic interactive page mixing plain templ composition.
 templc HomePage() {
-	@Layout("Home") {
+	@Layout("Home", false) {
 		@Counter(CounterProps{Start: 3})
 		@Notice("Templatic page") {
 			<p>The counter and brand are interactive; the footer is a plain templ component.</p>
@@ -13,7 +15,7 @@ templc HomePage() {
 // AboutPage is /about: a templc page with only static templ markup and Go logic,
 // composed from plain templ components.
 templc AboutPage() {
-	@Layout("About") {
+	@Layout("About", false) {
 		<h1>About baseline</h1>
 		@Features(defaultFeatures)
 		@Notice("Interoperability") {
@@ -24,7 +26,14 @@ templc AboutPage() {
 
 // SettingsPage is /settings: a templatic interactive page.
 templc SettingsPage() {
-	@Layout("Settings") {
+	@Layout("Settings", false) {
 		@Profile(ProfileProps{Name: "Ada", Email: "ada@example.com"})
+	}
+}
+
+// LivePage is /live: a server cell bound into a scripted component.
+templc LivePage(count *live.Cell[int]) {
+	@Layout("Live", true) {
+		@LiveCounter(count)
 	}
 }

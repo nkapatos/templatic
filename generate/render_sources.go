@@ -164,6 +164,9 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 				return err
 			}
 		}
+		if err := fillLiveParamTSTypes(prog, cc); err != nil {
+			return err
+		}
 		if err := writeGenerated(genTS, clientComponentTS(cc, script)); err != nil {
 			return err
 		}
@@ -269,6 +272,9 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("import { bindings } from \"../runtime/components\";\n")
 	}
 	sb.WriteString("import { readProps } from \"../runtime/props\";\n")
+	if len(cc.LiveParams) > 0 {
+		sb.WriteString("import { liveCell, readLiveProps } from \"../runtime/liveprops\";\n")
+	}
 	if cc.HasStyle {
 		fmt.Fprintf(&sb, "import \"./%s.css\";\n", cc.Name)
 	}
@@ -298,6 +304,13 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	sb.WriteString("\t\t\t\tconst root = this;\n")
 	fmt.Fprintf(&sb, "\t\t\t\tconst props = readProps<%s>(root);\n", propsGeneric)
 	sb.WriteString("\t\t\t\tconst __bind = (this.__bindings = bindings(root));\n")
+	if len(cc.LiveParams) > 0 {
+		sb.WriteString("\t\t\t\tconst __live = readLiveProps(root);\n")
+		for _, lp := range cc.LiveParams {
+			fmt.Fprintf(&sb, "\t\t\t\tconst %s = liveCell<%s>(props, __live, %q);\n", lp.Name, lp.TSType, lp.Name)
+			fmt.Fprintf(&sb, "\t\t\t\t__bind.onDispose(() => %s.dispose());\n", lp.Name)
+		}
+	}
 	if scriptUsesState(cc) {
 		sb.WriteString("\t\t\t\tconst state = createState;\n")
 	}
