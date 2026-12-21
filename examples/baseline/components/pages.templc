@@ -31,9 +31,11 @@ templc SettingsPage() {
 	}
 }
 
-// LivePage is /live: a server cell bound into a scripted component.
-templc LivePage(count *live.Cell[int]) {
+// LivePage is /live: a server cell bound into a scripted component and a
+// server-rendered live collection.
+templc LivePage(count *live.Cell[int], feed *live.Collection[FeedItem]) {
 	@Layout("Live", true) {
 		@LiveCounter(count)
+		@LiveFeed(feed)
 	}
 }
