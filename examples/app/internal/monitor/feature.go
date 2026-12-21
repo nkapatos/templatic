@@ -53,8 +53,7 @@ func Register(w *live.World) *Feature {
 	})
 	return &Feature{
 		Page: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			chart := ChartProps{Series: f.series.Get(), Window: f.window.Get()}
-			templc.Handler(livePage(chart, LogProps{Rows: f.rows.Snapshot()}, f.rate)).ServeHTTP(rw, r)
+			templc.Handler(livePage(f.series, f.window, LogProps{Rows: f.rows.Snapshot()}, f.rate)).ServeHTTP(rw, r)
 		}),
 		Window: SetWindow.Form(w, nil),
 		Rate:   SetRate.Form(w, nil),

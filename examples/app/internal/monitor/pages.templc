@@ -19,7 +19,7 @@ const (
 
 // livePage is the traffic chart and the log, each with the buttons that
 // change it for every page.
-templc livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
+templc livePage(series *live.Cell[[]int], window *live.Cell[int], logs LogProps, rate *live.Cell[int]) {
 	@page.Layout("Live") {
 		<h1 class="text-2xl font-bold">Live</h1>
 		<section class={ card }>
@@ -28,7 +28,7 @@ templc livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
 				The server adds a point every second and keeps the last { strconv.Itoa(MaxPoints) }.
 				Every open page draws the same series.
 			</p>
-			@TrafficChartIsland(chart)
+			@TrafficChart(series, window)
 			<div class={ actions }>
 				Show the last
 				for _, n := range Windows {
@@ -59,26 +59,61 @@ templc livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
 	}
 }
 
-// The body is the fallback: what the first paint and a page without
-// JavaScript show. The lit element replaces it when it mounts.
-//
-//templatic:island tag=traffic-chart props=ChartProps variant=lit bind=series:traffic.series bind=window:traffic.window
-templc TrafficChart(props ChartProps) {
+// TrafficChart draws the live series with Chart.js; the table is the no-JS
+// fallback. Its series and window are live cell props bound by the generator.
+templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
+	{{ values := series.Get() }}
 	<div class="mt-4">
-		if n := len(props.Series); n > 0 {
-			<p class={ latest }>{ strconv.Itoa(props.Series[n-1]) } <span class={ muted }>req/s now</span></p>
-			<table class="mt-2 text-sm tabular-nums">
-				<caption class={ "text-left", muted }>Last { strconv.Itoa(min(n, 5)) } seconds, newest first</caption>
-				<tbody>
-					for i := n - 1; i >= max(n-5, 0); i-- {
-						<tr><th class="pr-4 text-right font-normal">{ strconv.Itoa(i-n+1) }s</th><td class="text-right">{ strconv.Itoa(props.Series[i]) }</td></tr>
-					}
-				</tbody>
-			</table>
-		} else {
-			<p class="mt-2">No traffic yet.</p>
-		}
+		<p class={ latest }><span data-latest>{ strconv.Itoa(latestPoint(values)) }</span> <span class={ muted }>req/s now</span></p>
+		<div data-chart hidden class="relative mt-2 h-56"><canvas></canvas></div>
+		<div data-fallback>
+			if n := len(values); n > 0 {
+				<p class={ latest }>{ strconv.Itoa(values[n-1]) } <span class={ muted }>req/s now</span></p>
+				<table class="mt-2 text-sm tabular-nums">
+					<caption class={ "text-left", muted }>Last { strconv.Itoa(min(n, 5)) } seconds, newest first</caption>
+					<tbody>
+						for i := n - 1; i >= max(n-5, 0); i-- {
+							<tr><th class="pr-4 text-right font-normal">{ strconv.Itoa(i-n+1) }s</th><td class="text-right">{ strconv.Itoa(values[i]) }</td></tr>
+						}
+					</tbody>
+				</table>
+			} else {
+				<p class="mt-2">No traffic yet.</p>
+			}
+		</div>
 	</div>
+	<script>
+		import { CategoryScale, Chart, LinearScale, LineController, LineElement, PointElement } from "chart.js";
+
+		Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale);
+		const chartEl = root.querySelector("[data-chart]") as HTMLElement | null;
+		const fallback = root.querySelector("[data-fallback]") as HTMLElement | null;
+		const latestEl = root.querySelector("[data-latest]") as HTMLElement | null;
+		const canvas = chartEl?.querySelector("canvas") as HTMLCanvasElement | null;
+		if (!chartEl || !fallback || !canvas) return;
+		fallback.hidden = true;
+		chartEl.hidden = false;
+		const chart = new Chart<"line", number[], string>(canvas, {
+			type: "line",
+			data: { labels: [], datasets: [{ data: [], borderColor: "#4f46e5", borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
+			options: { animation: false, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+		});
+		const render = (): void => {
+			const data = series.value.slice(-window.value);
+			chart.data.labels = data.map((_, i) => `${i - data.length + 1}s`);
+			chart.data.datasets[0]!.data = data;
+			chart.update();
+			if (latestEl) latestEl.textContent = String(data.at(-1) ?? "–");
+		};
+		render();
+		const stopSeries = series.subscribe(render);
+		const stopWindow = window.subscribe(render);
+		onUnmount(() => {
+			stopSeries();
+			stopWindow();
+			chart.destroy();
+		});
+	</script>
 }
 
 // The body is the fallback: the newest rows as plain HTML. The lit element
@@ -100,6 +135,13 @@ templc LogList(props LogProps) {
 			}
 		</ol>
 	</div>
+}
+
+func latestPoint(series []int) int {
+	if len(series) == 0 {
+		return 0
+	}
+	return series[len(series)-1]
 }
 
 // levelClass colors a log level; client/islands/log-list.ts uses the same classes.

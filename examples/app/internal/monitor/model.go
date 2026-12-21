@@ -1,6 +1,6 @@
-// Package monitor is the /live page: a traffic chart island bound to two
-// cells and a virtual log island bound to a collection. The server feeds
-// both; buttons set the chart's window and the log's rate for every page.
+// Package monitor is the /live page: a traffic chart bound to two cells and a
+// virtual log bound to a collection. The server feeds both; buttons set the
+// chart's window and the log's rate for every page.
 package monitor
 
 import (
@@ -16,14 +16,6 @@ const MaxPoints = 60
 
 // Windows are the window sizes the chart buttons offer, in points.
 var Windows = []int{15, 30, 60}
-
-// ChartProps are the props of the traffic-chart island.
-type ChartProps struct {
-	// Series is requests per second, oldest first, at most MaxPoints long.
-	Series []int `json:"series"`
-	// Window is how many of the latest points the chart shows.
-	Window int `json:"window"`
-}
 
 // WindowIn is the input of SetWindow.
 type WindowIn struct {
