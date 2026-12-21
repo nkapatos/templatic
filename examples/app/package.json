@@ -10,11 +10,9 @@
 		"check": "go tool templatic check-ts && go vet ./..."
 	},
 	"dependencies": {
-		"@tanstack/lit-table": "9.3.1",
 		"chart.js": "4.6.2",
 		"idiomorph": "0.8.0",
 		"leaflet": "1.9.4",
-		"lit": "3.3.3",
 		"sortablejs": "1.15.7"
 	},
 	"devDependencies": {

@@ -30,19 +30,17 @@ func onTable(path string) bool { return path == "/orders" || path == FreshPath }
 
 // Feature holds the handlers the app routes.
 type Feature struct {
-	Table  http.Handler // GET /orders and GET /orders/fresh
-	New    http.Handler // GET /orders/new
-	Edit   http.Handler // GET /orders/{id}/edit
-	Save   http.Handler // POST /orders and POST /orders/{id}
-	Client http.Handler // GET /orders/client
+	Table http.Handler // GET /orders and GET /orders/fresh
+	New   http.Handler // GET /orders/new
+	Edit  http.Handler // GET /orders/{id}/edit
+	Save  http.Handler // POST /orders and POST /orders/{id}
 }
 
-// feature wires the store to a world: the collection, the summary cells
-// and every session's table.
+// feature wires the store to a world: the summary cells and every
+// session's table.
 type feature struct {
 	w    *live.World
 	st   *store
-	all  *live.Collection[Order]
 	rows *live.Cell[int]
 	last *live.Cell[string]
 }
@@ -54,12 +52,8 @@ func Register(w *live.World) *Feature {
 	f := &feature{
 		w:    w,
 		st:   st,
-		all:  live.NewCollection(w, CollectionTopic, Order.Key).Tail(),
 		rows: live.NewCell(w, "orders.rows", st.len()),
 		last: live.NewCell(w, "orders.last", "none yet"),
-	}
-	if err := f.all.Reset(st.all()); err != nil {
-		panic(err)
 	}
 	// A session on the table starts at the view its page was loaded with;
 	// on FreshPath its table also catches up with changes made since.
@@ -116,9 +110,6 @@ func Register(w *live.World) *Feature {
 		// Success moves to the table with the order open; refused input
 		// renders the form again with 422.
 		Save: Save.Form(w, page.Refused(edit)),
-		Client: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			templc.Handler(clientPage(TableProps{Orders: f.all.Snapshot()})).ServeHTTP(rw, r)
-		}),
 	}
 }
 
@@ -133,12 +124,9 @@ func (f *feature) navigate(s *live.Session, in View) (any, error) {
 	return live.At(res.View.URL()), nil
 }
 
-// changed pushes changed orders everywhere they show: the island's
-// collection, the summary cells and every table session's own view.
+// changed pushes changed orders everywhere they show: the summary cells
+// and every table session's own view.
 func (f *feature) changed(orders []Order, now time.Time) {
-	if err := f.all.Upsert(orders...); err != nil {
-		log.Printf("orders: collection: %v", err)
-	}
 	f.rows.Set(f.st.len())
 	f.last.Set(now.Format("15:04:05"))
 	err := TableRegion.Refresh(f.w, func(s *live.Session) (Result, bool) {

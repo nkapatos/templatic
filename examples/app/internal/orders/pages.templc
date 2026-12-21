@@ -25,7 +25,6 @@ const (
 templc subnav() {
 	<p class="mt-2 flex flex-wrap gap-4 text-sm">
 		<a class={ linkText } href="/orders/new">New order</a>
-		<a class={ linkText } href="/orders/client">Client-side table</a>
 		<a class={ linkText } href={ templ.SafeURL(FreshPath) }>Table that catches up on connect</a>
 	</p>
 }
@@ -202,41 +201,6 @@ templc orderFields(o Order) {
 		}
 		@ui.FieldError("tags", ui.Class(errText))
 	</fieldset>
-}
-
-// clientPage is the same orders in a table that sorts, searches and pages
-// in the browser.
-templc clientPage(props TableProps) {
-	@page.Layout("Orders in the browser") {
-		<h1 class="text-2xl font-bold">Orders in the browser</h1>
-		<p class="mt-2 text-slate-600 dark:text-slate-300">
-			All orders ship with the page; sorting, search and paging run in the
-			browser. Every change on the server reaches this table too, and it
-			keeps its own sort, search and page.
-		</p>
-		@subnav()
-		<div class={ card }>
-			@OrderTableIsland(props)
-		</div>
-	}
-}
-
-// The body is the fallback: every order in a plain table, in id order.
-// The lit element replaces it with the sortable, filtered, paged table.
-//
-//templatic:island tag=order-table props=TableProps variant=lit bind=orders:orders.all
-templc OrderTable(props TableProps) {
-	<div>
-		<p>{ strconv.Itoa(len(props.Orders.Items())) } orders. Sorting, search and paging need JavaScript.</p>
-		<table class="mt-3 w-full text-sm">
-			<thead><tr><th class="text-left">#</th><th class="text-left">Customer</th><th class="text-left">Status</th><th class="text-right">Amount</th><th class="text-left">Placed</th></tr></thead>
-			<tbody>
-				for _, o := range props.Orders.Items() {
-					<tr><td>{ strconv.Itoa(o.ID) }</td><td>{ o.Customer }</td><td>{ o.Status }</td><td class="text-right tabular-nums">{ money(o.Amount) }</td><td>{ o.Placed }</td></tr>
-				}
-			</tbody>
-		</table>
-	</div>
 }
 
 func current(on bool) ui.Option {

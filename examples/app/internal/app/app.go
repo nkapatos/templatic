@@ -99,7 +99,6 @@ func New() (*App, error) {
 			{"GET", "/orders", od.Table},
 			{"GET", orders.FreshPath, od.Table},
 			{"GET", "/orders/new", od.New},
-			{"GET", "/orders/client", od.Client},
 			{"GET", "/orders/{id}/edit", od.Edit},
 			{"POST", "/orders", od.Save},
 			{"POST", "/orders/{id}", od.Save},
