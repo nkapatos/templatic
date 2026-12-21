@@ -37,6 +37,7 @@ type clientComponent struct {
 	Params      []goParam
 	PropsType   string
 	PropsParam  string
+	Tag         string // custom element tag for scripted components
 	ScriptFile  string // GenDir-relative slash path
 	StyleFile   string // GenDir-relative slash path
 	TypesFile   string // GenDir-relative slash path, when PropsType is a struct
@@ -83,6 +84,32 @@ func componentID(ci *compInfo, root string) string {
 		return ci.name
 	}
 	return filepath.ToSlash(rel) + "/" + ci.name
+}
+
+// componentTag derives the custom element tag for a scripted component ID.
+func componentTag(id string) string {
+	var sb strings.Builder
+	sb.WriteString("tc-")
+	dash := true
+	for _, r := range id {
+		if r >= 'A' && r <= 'Z' {
+			r += 'a' - 'A'
+		}
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			sb.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash {
+			sb.WriteByte('-')
+			dash = true
+		}
+	}
+	out := strings.TrimSuffix(sb.String(), "-")
+	if out == "tc-" {
+		return "tc-component"
+	}
+	return out
 }
 
 func sanitizeID(id string) string {
@@ -232,6 +259,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	slices.SortFunc(p.pages, func(a, b *pageSpec) int { return strings.Compare(a.ID, b.ID) })
 
 	// Build client modules for every non-pragma component with script/style.
+	seenTags := map[string]*clientComponent{}
 	for _, ci := range all {
 		if islandByCi[ci] || !ci.hasMarkup {
 			continue
@@ -242,10 +270,19 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		scripts, styles := effectiveResources(ci)
 		script := strings.Join(scripts, "\n\n")
 		css := strings.Join(styles, "\n")
-		if strings.TrimSpace(script) == "" && strings.TrimSpace(css) == "" {
+		hasScript := strings.TrimSpace(script) != ""
+		if !hasScript && strings.TrimSpace(css) == "" {
 			continue
 		}
 		id := componentID(ci, root)
+		tag := ""
+		if hasScript {
+			tag = componentTag(id)
+			if prev, dup := seenTags[tag]; dup {
+				return nil, nil, fmt.Errorf("%s: %s: custom element tag %q is already used by %s (%s)", ci.file.rel, ci.name, tag, prev.File, prev.Component)
+			}
+			css = tag + " { display: contents; }\n" + css
+		}
 		cc := &clientComponent{
 			ID:        id,
 			Component: ci.name,
@@ -254,9 +291,13 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			Dir:       ci.dir,
 			Script:    script,
 			CSS:       css,
-			HasScript: strings.TrimSpace(script) != "",
+			Tag:       tag,
+			HasScript: hasScript,
 			HasStyle:  strings.TrimSpace(css) != "",
 			Bindings:  nil,
+		}
+		if hasScript {
+			seenTags[tag] = cc
 		}
 		sig, err := parseComponentSig(ci.comp.Expression.Value)
 		if err != nil {
@@ -276,10 +317,10 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			if u != nil {
 				u.extra = append(u.extra, propsHelperDecl(helper, id, cc.Params))
 				cc.propsMarker = helper + "(" + paramNames(cc.Params) + ")"
-				markClientRoot(ci, id, p, index, root, module, cc.propsMarker)
+				markClientRoot(ci, tag, cc.propsMarker)
 			}
 		} else if cc.HasScript {
-			markClientRoot(ci, id, p, index, root, module, "")
+			markClientRoot(ci, tag, "")
 		}
 		bindings, err := compileDirectives(ci, cc.ID)
 		if err != nil {
@@ -406,55 +447,18 @@ func paramNames(params []goParam) string {
 	return strings.Join(out, ", ")
 }
 
-// markClientRoot puts data-tc-component on the component's single root element,
-// or wraps multiple roots, and inserts the props marker as the first child.
-func markClientRoot(ci *compInfo, id string, p *prepared, index map[string]*compInfo, root, module, propsCall string) {
-	attr := &parser.ConstantAttribute{
-		Key:   parser.ConstantAttributeKey{Name: "data-tc-component"},
-		Value: id,
-	}
-	var significant []parser.Node
-	for _, n := range ci.kept {
-		switch x := n.(type) {
-		case *parser.Whitespace, *parser.GoComment, *parser.HTMLComment:
-			continue
-		case *parser.TemplElementExpression:
-			if len(x.Children) == 0 {
-				if target := resolveComponentExpr(ci, x.Expression.Value, index, root, module); target != nil && !target.hasMarkup {
-					continue
-				}
-			}
-		case *parser.CallTemplateExpression:
-			if target := resolveComponentExpr(ci, x.Expression.Value, index, root, module); target != nil && !target.hasMarkup {
-				continue
-			}
-		}
-		significant = append(significant, n)
-	}
-	var propsNode parser.Node
+// markClientRoot wraps a scripted component in its custom element host and puts
+// the props marker as its first child; the browser upgrades the host when the
+// component module defines the tag.
+func markClientRoot(ci *compInfo, tag, propsCall string) {
+	children := make([]parser.Node, 0, len(ci.kept)+1)
 	if propsCall != "" {
-		propsNode = &parser.TemplElementExpression{Expression: parser.Expression{Value: propsCall}}
+		children = append(children, &parser.TemplElementExpression{Expression: parser.Expression{Value: propsCall}})
 	}
-	if len(significant) == 1 {
-		if el, ok := significant[0].(*parser.Element); ok {
-			el.Attributes = append(el.Attributes, attr)
-			if propsNode != nil {
-				el.Children = append([]parser.Node{propsNode}, el.Children...)
-			}
-			return
-		}
-	}
-	children := append([]parser.Node(nil), ci.kept...)
-	if propsNode != nil {
-		children = append([]parser.Node{propsNode}, children...)
-	}
-	div := &parser.Element{
-		Name:       "div",
-		Attributes: []parser.Attribute{attr},
-		Children:   children,
-	}
-	ci.comp.Children = []parser.Node{div}
-	ci.kept = []parser.Node{div}
+	children = append(children, ci.kept...)
+	host := &parser.Element{Name: tag, Children: children}
+	ci.comp.Children = []parser.Node{host}
+	ci.kept = []parser.Node{host}
 }
 
 // --- page discovery from the app's Go handlers ---
@@ -716,8 +720,7 @@ func packageNameIn(dir string) string {
 // componentNeedsBoot reports whether a page uses runtime features beyond mounting component scripts.
 func componentNeedsBoot(ci *compInfo) bool {
 	var found bool
-	var expr func(string)
-	expr = func(v string) {
+	expr := func(v string) {
 		for _, needle := range []string{"ui.Hook", "ui.Button", "ui.Link", "ui.FormFor", "ui.Cell", "ui.SessionCell", "live.", "Live:", "Modules:", "Preload:", "ui.Dialog", "ui.PostTo"} {
 			if strings.Contains(v, needle) {
 				found = true

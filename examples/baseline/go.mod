@@ -2,13 +2,11 @@ module example.com/baseline
 
 go 1.27.5
 
-require (
-	github.com/a-h/templ v0.3.1118
-	github.com/nkapatos/templatic v0.0.0
-)
+require github.com/nkapatos/templatic v0.0.0
 
 require (
 	github.com/a-h/parse v0.0.42 // indirect
+	github.com/a-h/templ v0.3.1118 // indirect
 	github.com/evanw/esbuild v0.28.2 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/urfave/cli/v3 v3.14.0 // indirect

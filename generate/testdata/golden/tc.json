@@ -24,6 +24,7 @@
     "islands/big-chart": {
       "file": "islands/big-chart-HASH.js",
       "imports": [
+        "chunks/chunk-HASH.js",
         "chunks/chunk-HASH.js"
       ]
     },
@@ -33,6 +34,7 @@
         "islands/user-card-HASH.css"
       ],
       "imports": [
+        "chunks/chunk-HASH.js",
         "chunks/chunk-HASH.js"
       ]
     }

@@ -29,6 +29,7 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			if err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
+			formatted = rewriteTemplImports(formatted)
 			formatted, err = pruneUnusedTemplaticImport(formatted)
 			if err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
@@ -174,18 +175,14 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 		}
 	}
 
-	// Page entries: component modules statically imported. A static page only
-	// brings in the component mount runtime; a page with live/runtime features
-	// also imports the full boot entry.
+	// Page entries: component modules are imported for their custom element
+	// definitions; the browser upgrades the server-rendered hosts directly. A
+	// page with live/runtime features also imports the full boot entry.
 	for _, ps := range p.pages {
 		pageAbs := filepath.Join(root, filepath.FromSlash(ps.file))
 		var sb strings.Builder
 		sb.WriteString("// @tc-generated: overwritten by templatic generate from the page and its components.\n\n")
-		type pageMount struct {
-			id   string
-			name string
-		}
-		var mounts []pageMount
+		imported := false
 		for _, id := range ps.comps {
 			var cc *clientComponent
 			for _, c := range p.client {
@@ -199,46 +196,20 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 			}
 			compAbs := filepath.Join(root, filepath.FromSlash(cc.ScriptFile))
 			rel := strings.TrimSuffix(relSlash(pageAbs, compAbs), ".ts")
-			if cc.HasScript {
-				alias := fmt.Sprintf("__m%d", len(mounts))
-				fmt.Fprintf(&sb, "import { mount as %s } from %q;\n", alias, rel)
-				mounts = append(mounts, pageMount{id: cc.ID, name: alias})
-			} else {
-				fmt.Fprintf(&sb, "import %q;\n", rel)
-			}
+			fmt.Fprintf(&sb, "import %q;\n", rel)
+			imported = true
 		}
 		appAbs := filepath.Join(root, opts.ClientDir, "app.ts")
 		if fileExists(appAbs) {
 			fmt.Fprintf(&sb, "import %q;\n", strings.TrimSuffix(relSlash(pageAbs, appAbs), ".ts"))
+			imported = true
 		}
 		if ps.needsBoot {
 			bootAbs := filepath.Join(root, GenDir, "runtime", "boot.ts")
 			fmt.Fprintf(&sb, "import %q;\n", relSlash(pageAbs, bootAbs))
+			imported = true
 		}
-		if ps.needsBoot {
-			liveAbs := filepath.Join(root, GenDir, "runtime", "live.ts")
-			fmt.Fprintf(&sb, "import { onSwapped } from %q;\n", strings.TrimSuffix(relSlash(pageAbs, liveAbs), ".ts"))
-		}
-		if len(mounts) > 0 {
-			sb.WriteString("\nconst __all = (root: ParentNode, selector: string): HTMLElement[] => {\n")
-			sb.WriteString("\tconst out: HTMLElement[] = [];\n")
-			sb.WriteString("\tconst self = root as Partial<Element>;\n")
-			sb.WriteString("\tif (typeof self.matches === \"function\" && self.matches(selector)) out.push(root as HTMLElement);\n")
-			sb.WriteString("\tfor (const el of root.querySelectorAll<HTMLElement>(selector)) out.push(el);\n")
-			sb.WriteString("\treturn out;\n")
-			sb.WriteString("};\n")
-			sb.WriteString("const __hydrate = (root: ParentNode = document): void => {\n")
-			for _, m := range mounts {
-				fmt.Fprintf(&sb, "\tfor (const el of __all(root, %q)) %s(el);\n", `[data-tc-component="`+m.id+`"]`, m.name)
-			}
-			sb.WriteString("};\n")
-			if ps.needsBoot {
-				sb.WriteString("__hydrate(document);\nonSwapped((region) => __hydrate(region));\n")
-			} else {
-				sb.WriteString("if (document.readyState === \"loading\") document.addEventListener(\"DOMContentLoaded\", () => __hydrate(document), { once: true });\n")
-				sb.WriteString("else __hydrate(document);\n")
-			}
-		} else if !ps.needsBoot {
+		if !imported {
 			sb.WriteString("export {};\n")
 		}
 		if err := os.MkdirAll(filepath.Dir(pageAbs), 0o755); err != nil {
@@ -299,9 +270,9 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	var sb strings.Builder
 	sb.WriteString("// @tc-generated: overwritten by templatic generate from the component template.\n\n")
 	if scriptUsesState(cc) {
-		sb.WriteString("import { trackCleanup, state as createState } from \"../runtime/components\";\n")
+		sb.WriteString("import { bindings, state as createState } from \"../runtime/components\";\n")
 	} else {
-		sb.WriteString("import { trackCleanup } from \"../runtime/components\";\n")
+		sb.WriteString("import { bindings } from \"../runtime/components\";\n")
 	}
 	sb.WriteString("import { readProps } from \"../runtime/props\";\n")
 	if cc.HasStyle {
@@ -319,61 +290,48 @@ func clientComponentTS(cc *clientComponent, script string) string {
 		sb.WriteString("export {};\n")
 		return sb.String()
 	}
-	sb.WriteString("export function mount(root: HTMLElement): void {\n")
 	propsType := "unknown"
 	propsGeneric := "unknown"
 	if cc.PropsType != "" {
 		propsType = cc.PropsType + " | null"
 		propsGeneric = cc.PropsType
 	}
-	fmt.Fprintf(&sb, "\tconst props = readProps<%s>(root);\n", propsGeneric)
-	sb.WriteString("\t// Component scripts run with the SSR root element and the server-provided props in scope.\n")
+	fmt.Fprintf(&sb, "if (!customElements.get(%q)) {\n", cc.Tag)
+	fmt.Fprintf(&sb, "\tcustomElements.define(\n\t\t%q,\n\t\tclass extends HTMLElement {\n", cc.Tag)
+	sb.WriteString("\t\t\tprivate __bindings: ReturnType<typeof bindings> | undefined;\n\n")
+	sb.WriteString("\t\t\tconnectedCallback(): void {\n")
+	sb.WriteString("\t\t\t\tif (this.__bindings) return;\n")
+	sb.WriteString("\t\t\t\tconst root = this;\n")
+	fmt.Fprintf(&sb, "\t\t\t\tconst props = readProps<%s>(root);\n", propsGeneric)
+	sb.WriteString("\t\t\t\tconst __bind = (this.__bindings = bindings(root));\n")
 	if scriptUsesState(cc) {
-		sb.WriteString("\t\tconst state = createState;\n")
+		sb.WriteString("\t\t\t\tconst state = createState;\n")
 	}
-	fmt.Fprintf(&sb, "\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
-	sb.WriteString("\t\tconst cleanups: Array<() => void> = [];\n")
-	sb.WriteString("\t\tconst onUnmount = (fn: () => void): void => { cleanups.push(fn); };\n")
+	fmt.Fprintf(&sb, "\t\t\t\tconst onMount = (fn: (el: HTMLElement, props: %s) => void): void => { fn(root, props); };\n", propsType)
+	sb.WriteString("\t\t\t\tconst onUnmount = (fn: () => void): void => { __bind.onDispose(fn); };\n")
 	trimmed := dedentScript(body)
 	if trimmed != "" {
-		sb.WriteString(indentLines(trimmed, "\t\t"))
+		sb.WriteString(indentLines(trimmed, "\t\t\t\t"))
 		sb.WriteString("\n")
 	}
-	if len(cc.Bindings) > 0 {
-		sb.WriteString("\t\tconst __ref = (id: string): HTMLElement => {\n")
-		sb.WriteString("\t\t\tconst el = root.matches(`[data-tc-ref=\"${id}\"]`) ? root : root.querySelector(`[data-tc-ref=\"${id}\"]`);\n")
-		sb.WriteString("\t\t\tif (!el) throw new Error(`tc: missing element ref ${id}`);\n")
-		sb.WriteString("\t\t\treturn el as HTMLElement;\n")
-		sb.WriteString("\t\t};\n")
-		for _, b := range cc.Bindings {
-			switch b.Kind {
-			case "text":
-				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { __el_%s.textContent = String(%s.value ?? \"\"); };\n", b.Ref, b.Ref, b.Name)
-				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
-				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
-			case "show":
-				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { __el_%s.hidden = !%s.value; };\n", b.Ref, b.Ref, b.Name)
-				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
-				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
-			case "value":
-				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\tconst __apply_%s = (): void => { const v = String(%s.value ?? \"\"); if (__el_%s.value !== v) __el_%s.value = v; };\n", b.Ref, b.Name, b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\t__apply_%s();\n", b.Ref)
-				fmt.Fprintf(&sb, "\t\tconst __input_%s = (): void => { %s.value = __el_%s.value; };\n", b.Ref, b.Name, b.Ref)
-				fmt.Fprintf(&sb, "\t\t__el_%s.addEventListener(\"input\", __input_%s);\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\tcleanups.push(() => __el_%s.removeEventListener(\"input\", __input_%s));\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\tcleanups.push(%s.subscribe(__apply_%s));\n", b.Name, b.Ref)
-			case "on":
-				fmt.Fprintf(&sb, "\t\tconst __el_%s = __ref(%q);\n", b.Ref, b.Ref)
-				fmt.Fprintf(&sb, "\t\t__el_%s.addEventListener(%q, %s);\n", b.Ref, b.Event, b.Name)
-				fmt.Fprintf(&sb, "\t\tcleanups.push(() => __el_%s.removeEventListener(%q, %s));\n", b.Ref, b.Event, b.Name)
-			}
+	for _, b := range cc.Bindings {
+		switch b.Kind {
+		case "text":
+			fmt.Fprintf(&sb, "\t\t\t\t__bind.text(%q, %s);\n", b.Ref, b.Name)
+		case "show":
+			fmt.Fprintf(&sb, "\t\t\t\t__bind.show(%q, %s);\n", b.Ref, b.Name)
+		case "value":
+			fmt.Fprintf(&sb, "\t\t\t\t__bind.value(%q, %s);\n", b.Ref, b.Name)
+		case "on":
+			fmt.Fprintf(&sb, "\t\t\t\t__bind.on(%q, %q, %s);\n", b.Ref, b.Event, b.Name)
 		}
 	}
-	sb.WriteString("\t\ttrackCleanup(root, () => { for (const fn of cleanups.splice(0)) fn(); });\n")
-	sb.WriteString("}\n")
+	sb.WriteString("\t\t\t}\n\n")
+	sb.WriteString("\t\t\tdisconnectedCallback(): void {\n")
+	sb.WriteString("\t\t\t\tthis.__bindings?.dispose();\n")
+	sb.WriteString("\t\t\t\tthis.__bindings = undefined;\n")
+	sb.WriteString("\t\t\t}\n")
+	sb.WriteString("\t\t},\n\t);\n}\n")
 	return sb.String()
 }
 

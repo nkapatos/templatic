@@ -45,8 +45,9 @@ func main() {
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(opts.Root, "widgets", "plain_templ.go")); err != nil {
-		t.Fatalf("plain .templ was not compiled: %v", err)
+	plainGo := read(t, filepath.Join(opts.Root, "widgets", "plain_templ.go"))
+	if !strings.Contains(plainGo, `"github.com/nkapatos/templatic/templ"`) || strings.Contains(plainGo, `"github.com/a-h/templ"`) {
+		t.Fatalf("plain .templ generated Go must use templatic's templ facade:\n%s", plainGo)
 	}
 	if _, err := os.Stat(filepath.Join(opts.Root, "widgets", "page_templc.go")); err != nil {
 		t.Fatalf(".templc output missing: %v", err)

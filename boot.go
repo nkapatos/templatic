@@ -136,10 +136,6 @@ type runtimeManifest struct {
 	} `json:"binds,omitempty"`
 }
 
-func newRuntimeManifest(m *Manifest) *runtimeManifest {
-	return newRuntimeManifestForPage(m, "", false)
-}
-
 func newRuntimeManifestForPage(m *Manifest, page string, hasPage bool) *runtimeManifest {
 	if m == nil {
 		return nil

@@ -1,6 +1,4 @@
-import { readProps } from "./props";
-
-/** Signal is a small reactive value bound into component markup with ui directives. */
+/** Signal is a reactive value used by generated component scripts. */
 export interface Signal<T> {
 	get value(): T;
 	set value(v: T);
@@ -27,66 +25,78 @@ export function state<T>(initial: T): Signal<T> {
 	};
 }
 
-
-/** ComponentCallbacks is the lifecycle generated component scripts implement. */
-export interface ComponentCallbacks {
-	mounted?(root: HTMLElement, props: unknown): void | (() => void);
-	unmounted?(root: HTMLElement): void;
+/** Bindings wires generated element refs to a component script's signals and handlers. */
+export interface Bindings {
+	/** text binds an element's textContent to a signal. */
+	text<T>(ref: string, signal: Signal<T>): void;
+	/** show binds an element's hidden property to a signal. */
+	show<T>(ref: string, signal: Signal<T>): void;
+	/** value binds an input's value to a signal in both directions. */
+	value<T>(ref: string, signal: Signal<T>): void;
+	/** on registers an event listener on a referenced element. */
+	on(ref: string, event: string, handler: EventListener): void;
+	/** onDispose registers a cleanup to run when the component element disconnects. */
+	onDispose(fn: () => void): void;
+	/** dispose runs every cleanup once. */
+	dispose(): void;
 }
 
-const defs = new Map<string, ComponentCallbacks>();
-const mounted = new WeakSet<Element>();
-const cleanups = new WeakMap<Element, () => void>();
-
-/** trackCleanup stores a mounted component's cleanup; a remount replaces and disposes the previous one. */
-export function trackCleanup(root: HTMLElement, cleanup: () => void): void {
-	const old = cleanups.get(root);
-	if (old) old();
-	cleanups.set(root, cleanup);
-	mounted.add(root);
-}
-
-/** defineComponent registers a generated component module and mounts matching roots already on the page. */
-export function defineComponent(name: string, callbacks: ComponentCallbacks): void {
-	if (defs.has(name)) {
-		console.warn(`tc: component ${name} defined twice — keeping the first`);
-		return;
-	}
-	defs.set(name, callbacks);
-}
-
-/** scanComponents mounts every marked component under root whose module is registered. */
-export function scanComponents(root: ParentNode = document): void {
-	const self = root as Partial<Element>;
-	const roots: Element[] = [];
-	if (typeof self.getAttribute === "function" && self.getAttribute("data-tc-component") !== null) roots.push(root as Element);
-	for (const el of root.querySelectorAll<HTMLElement>("[data-tc-component]")) roots.push(el);
-	for (const el of roots) {
-		if (mounted.has(el)) continue;
-		const name = el.getAttribute("data-tc-component");
-		if (!name) continue;
-		const def = defs.get(name);
-		if (!def) continue;
-		mounted.add(el);
-		const cleanup = def.mounted?.(el as HTMLElement, readProps(el));
-		cleanups.set(el, () => {
-			cleanup?.();
-			def.unmounted?.(el as HTMLElement);
-		});
-	}
-}
-
-/** destroyComponents unmounts generated components in root and calls their cleanup. */
-export function destroyComponents(root: ParentNode): void {
-	const els: Element[] = [];
-	const self = root as Partial<Element>;
-	if (typeof self.getAttribute === "function" && self.getAttribute("data-tc-component") !== null) els.push(root as Element);
-	for (const el of root.querySelectorAll<HTMLElement>("[data-tc-component]")) els.push(el);
-	for (const el of els) {
-		const cleanup = cleanups.get(el);
-		if (!cleanup) continue;
-		cleanups.delete(el);
-		mounted.delete(el);
-		cleanup();
-	}
+/** bindings attaches generated bindings to a component's root element. */
+export function bindings(root: HTMLElement): Bindings {
+	const cleanups: Array<() => void> = [];
+	let disposed = false;
+	const add = (fn: () => void): void => {
+		if (disposed) fn();
+		else cleanups.push(fn);
+	};
+	const ref = (id: string): HTMLElement => {
+		const el = root.matches(`[data-tc-ref="${id}"]`) ? root : root.querySelector(`[data-tc-ref="${id}"]`);
+		if (!el) throw new Error(`tc: missing element ref ${id}`);
+		return el as HTMLElement;
+	};
+	return {
+		text<T>(id: string, signal: Signal<T>): void {
+			const el = ref(id);
+			const apply = (): void => {
+				el.textContent = String(signal.value ?? "");
+			};
+			apply();
+			add(signal.subscribe(apply));
+		},
+		show<T>(id: string, signal: Signal<T>): void {
+			const el = ref(id);
+			const apply = (): void => {
+				el.hidden = !signal.value;
+			};
+			apply();
+			add(signal.subscribe(apply));
+		},
+		value<T>(id: string, signal: Signal<T>): void {
+			const el = ref(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+			const apply = (): void => {
+				const v = String(signal.value ?? "");
+				if (el.value !== v) el.value = v;
+			};
+			apply();
+			const input = (): void => {
+				signal.value = el.value as T;
+			};
+			el.addEventListener("input", input);
+			add(() => el.removeEventListener("input", input));
+			add(signal.subscribe(apply));
+		},
+		on(id: string, event: string, handler: EventListener): void {
+			const el = ref(id);
+			el.addEventListener(event, handler);
+			add(() => el.removeEventListener(event, handler));
+		},
+		onDispose(fn: () => void): void {
+			add(fn);
+		},
+		dispose(): void {
+			if (disposed) return;
+			disposed = true;
+			for (const fn of cleanups.splice(0)) fn();
+		},
+	};
 }

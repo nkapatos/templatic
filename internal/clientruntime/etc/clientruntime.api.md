@@ -39,14 +39,6 @@ export class CommandError extends Error {
 }
 
 // @public
-export interface ComponentCallbacks {
-    // (undocumented)
-    mounted?(root: HTMLElement, props: unknown): void | (() => void);
-    // (undocumented)
-    unmounted?(root: HTMLElement): void;
-}
-
-// @public
 export interface DataOp<T = unknown> {
     // (undocumented)
     k: string;
@@ -55,9 +47,6 @@ export interface DataOp<T = unknown> {
     // (undocumented)
     v?: T;
 }
-
-// @public
-export function defineComponent(name: string, callbacks: ComponentCallbacks): void;
 
 // @public
 export function defineHook<A = unknown>(name: string, callbacks: HookCallbacks<A>): void;

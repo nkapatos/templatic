@@ -4,105 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
-	"path/filepath"
 	"strings"
 
 	"github.com/a-h/templ/generator"
 	parser "github.com/a-h/templ/parser/v2"
 )
-
-func renderFile(opts Options, rel string, s *Summary, pending *[]unresolvedQuals, tags map[string]Island) ([]Island, error) {
-	abs := filepath.Join(opts.Root, filepath.FromSlash(rel))
-	tf, err := parser.Parse(abs)
-	if err != nil {
-		return nil, err
-	}
-
-	specs, err := scanIslands(rel, tf)
-	if err != nil {
-		return nil, err
-	}
-	for _, spec := range specs {
-		if prev, dup := tags[spec.Tag]; dup {
-			return nil, fmt.Errorf("island tag %q is used twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, rel, spec.Component)
-		}
-		tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
-	}
-	regions, err := scanRegions(rel, tf, specs)
-	if err != nil {
-		return nil, err
-	}
-
-	var islands []Island
-	for i, node := range tf.Nodes {
-		if _, ok := node.(*parser.HTMLTemplate); !ok {
-			continue
-		}
-		spec, isIsland := specs[i]
-		if !isIsland {
-			continue
-		}
-		extracted, err := takeover(node.(*parser.HTMLTemplate))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", rel, spec.Component, err)
-		}
-		spec.Script = extracted.script
-		spec.CSS = extracted.css
-		spec.FileDir = filepath.ToSlash(filepath.Dir(rel))
-		islands = append(islands, spec)
-	}
-
-	formatted, err := emitGo(tf, filepath.ToSlash(rel))
-	if err != nil {
-		return nil, err
-	}
-
-	// x.templ becomes x_templ.go as in the templ CLI; the output is formatted because templatic replaces its post-formatter.
-	goPath := strings.TrimSuffix(abs, ".templ") + "_templ.go"
-	if err := writeAtomic(goPath, formatted); err != nil {
-		return nil, err
-	}
-	s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_templ.go")
-
-	var decls []string
-	for i, node := range tf.Nodes {
-		comp, ok := node.(*parser.HTMLTemplate)
-		if !ok {
-			continue
-		}
-		spec, isIsland := specs[i]
-		region, isRegion := regions[i]
-		if !isIsland && !isRegion {
-			continue
-		}
-		sig, err := parseComponentSig(comp.Expression.Value)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", rel, componentName(comp), err)
-		}
-		var d string
-		if isRegion {
-			d, err = regionDecl(region, sig)
-		} else {
-			d, err = islandConstructor(spec, sig)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", rel, err)
-		}
-		decls = append(decls, d)
-	}
-	genPath := strings.TrimSuffix(abs, ".templ") + "_tc.go"
-	wrote, unresolved, err := writeGenGo(genPath, formatted, decls)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", rel, err)
-	}
-	if len(unresolved) > 0 {
-		*pending = append(*pending, unresolvedQuals{rel: rel, genPath: genPath, names: unresolved})
-	}
-	if wrote {
-		s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_tc.go")
-	}
-	return islands, nil
-}
 
 func emitGo(tf *parser.TemplateFile, rel string) ([]byte, error) {
 	var out bytes.Buffer

@@ -5,7 +5,7 @@ import { stubFetch } from "./support/fetch";
 import { frame } from "./support/frame";
 
 let data: typeof import("../ts/data");
-let props: typeof import("../ts/props");
+let props: typeof import("../ts/islandprops");
 let sub: typeof import("../ts/subscribe");
 let tc: typeof import("../ts/tc");
 
@@ -15,7 +15,7 @@ beforeEach(async () => {
 	vi.resetModules();
 	await import("../ts/live");
 	data = await import("../ts/data");
-	props = await import("../ts/props");
+	props = await import("../ts/islandprops");
 	sub = await import("../ts/subscribe");
 	tc = await import("../ts/tc");
 	tc.registerBinds({ binds: { "x-log": [{ topic: "log", field: "rows" }] } });
@@ -52,7 +52,7 @@ const ids = (items: readonly unknown[]) => (items as Row[]).map((r) => r.id);
 describe("a bound snapshot", () => {
 	test("reaches the island as its items, and other fields pass through", () => {
 		const el = host({ title: "Log", rows: snap(3, [3, 2, 1]) });
-		const p = props.readProps<{ title: string; rows: Row[] }>(el)!;
+		const p = props.readIslandProps<{ title: string; rows: Row[] }>(el)!;
 		expect(p.title).toBe("Log");
 		expect(ids(p.rows)).toEqual([3, 2, 1]);
 		expect(data.collection<Row>("log").get("r2")).toEqual(row(2));
@@ -60,20 +60,20 @@ describe("a bound snapshot", () => {
 
 	test("a field not bound, or a bound field without the marker, is left alone", () => {
 		const el = host({ rows: { ver: 1, items: [] }, other: snap(1, [1]) });
-		const p = props.readProps<{ rows: unknown; other: unknown }>(el)!;
+		const p = props.readIslandProps<{ rows: unknown; other: unknown }>(el)!;
 		expect(p.rows).toEqual({ ver: 1, items: [] });
 		expect(p.other).toEqual(snap(1, [1]));
 	});
 
 	test("an older snapshot does not roll back what the page already holds", async () => {
-		props.readProps(host({ rows: snap(1, [1]) }));
+		props.readIslandProps(host({ rows: snap(1, [1]) }));
 		await frame({ kind: "ops", topic: "log", ver: 2, ops: [up(2)] });
-		const p = props.readProps<{ rows: Row[] }>(host({ rows: snap(1, [1]) }))!;
+		const p = props.readIslandProps<{ rows: Row[] }>(host({ rows: snap(1, [1]) }))!;
 		expect(ids(p.rows)).toEqual([2, 1]);
 	});
 
 	test("the page reports it at the snapshot's version when its stream connects", () => {
-		props.readProps(host({ rows: snap(7, [1]) }));
+		props.readIslandProps(host({ rows: snap(7, [1]) }));
 		expect(sub.heldParam()).toBe("log:7");
 	});
 
@@ -81,7 +81,7 @@ describe("a bound snapshot", () => {
 		document.body.innerHTML = configScript();
 		const calls = stubFetch({ status: 204 });
 		expect(sub.heldParam()).toBe("");
-		props.readProps(host({ rows: snap(4, [1]) }));
+		props.readIslandProps(host({ rows: snap(4, [1]) }));
 		tc.markReady();
 		await vi.runAllTimersAsync();
 		expect(calls.map((c) => c.json())).toEqual([{ sid: "test-sid", subscribe: { log: 4 } }]);
@@ -90,7 +90,7 @@ describe("a bound snapshot", () => {
 
 describe("ops", () => {
 	test("insert at the head, replace in place, remove, and trim the oldest", async () => {
-		props.readProps(host({ rows: snap(2, [2, 1], { limit: 3 }) }));
+		props.readIslandProps(host({ rows: snap(2, [2, 1], { limit: 3 }) }));
 		await frame({ kind: "ops", topic: "log", ver: 6, ops: [up(3), up(1, "edited"), { op: "d", k: "r2" }, up(4)] });
 		const c = data.collection<Row>("log");
 		expect(ids(c.items())).toEqual([4, 3, 1]);
@@ -100,7 +100,7 @@ describe("ops", () => {
 	});
 
 	test("a tail collection appends and trims from the top", async () => {
-		props.readProps(host({ rows: snap(2, [1, 2], { tail: true, limit: 2 }) }));
+		props.readIslandProps(host({ rows: snap(2, [1, 2], { tail: true, limit: 2 }) }));
 		await frame({ kind: "ops", topic: "log", ver: 3, ops: [up(3)] });
 		expect(ids(data.collection("log").items())).toEqual([2, 3]);
 	});
@@ -109,7 +109,7 @@ describe("ops", () => {
 		document.body.innerHTML = configScript();
 		tc.markReady();
 		const calls = stubFetch({ status: 204 });
-		props.readProps(host({ rows: snap(3, [3, 2, 1]) }));
+		props.readIslandProps(host({ rows: snap(3, [3, 2, 1]) }));
 		await frame({ kind: "ops", topic: "log", ver: 4, ops: [up(3, "old"), up(4)] });
 		expect(data.collection<Row>("log").get("r3")!.text).toBe("r3");
 		await frame({ kind: "ops", topic: "log", ver: 9, ops: [up(9)] });
@@ -119,7 +119,7 @@ describe("ops", () => {
 	});
 
 	test("a reset replaces the whole set", async () => {
-		props.readProps(host({ rows: snap(3, [3, 2, 1]) }));
+		props.readIslandProps(host({ rows: snap(3, [3, 2, 1]) }));
 		await frame({ kind: "reset", topic: "log", ver: 20, items: snap(20, [20]).items });
 		expect(ids(data.collection("log").items())).toEqual([20]);
 	});
@@ -128,7 +128,7 @@ describe("ops", () => {
 describe("delivery", () => {
 	test("bound fields get one new array per frame, however many batches arrived in it", async () => {
 		const el = host({ rows: snap(1, [1]) });
-		const first = props.readProps<{ rows: Row[] }>(el)!.rows;
+		const first = props.readIslandProps<{ rows: Row[] }>(el)!.rows;
 		const pushes = bound(el);
 		await frame({ kind: "ops", topic: "log", ver: 2, ops: [up(2)] }, { kind: "ops", topic: "log", ver: 3, ops: [up(3)] });
 		expect(pushes).toHaveLength(1);
@@ -139,7 +139,7 @@ describe("delivery", () => {
 	});
 
 	test("subscribers get the items, then each frame's ops, and null ops after a reset", async () => {
-		props.readProps(host({ rows: snap(1, [1]) }));
+		props.readIslandProps(host({ rows: snap(1, [1]) }));
 		const seen: Array<{ ids: number[]; ops: unknown }> = [];
 		const stop = data.collection<Row>("log").subscribe((items, ops) => seen.push({ ids: ids(items), ops }));
 		await frame({ kind: "ops", topic: "log", ver: 3, ops: [up(2), { op: "d", k: "r1" }] });
@@ -157,7 +157,7 @@ describe("delivery", () => {
 		const seen: number[][] = [];
 		data.collection<Row>("log").subscribe((items) => seen.push(ids(items)));
 		expect(data.collection("log").items()).toEqual([]);
-		props.readProps(host({ rows: snap(1, [1]) }));
+		props.readIslandProps(host({ rows: snap(1, [1]) }));
 		expect(seen).toEqual([[1]]);
 	});
 

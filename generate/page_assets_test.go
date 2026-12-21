@@ -80,19 +80,21 @@ func main() {
 	if strings.Contains(goOut, "root.dataset") || strings.Contains(goOut, "color: red") {
 		t.Fatal("component script/style leaked into generated Go")
 	}
-	if !strings.Contains(goOut, `data-tc-component=\"widgets/Counter\"`) {
-		t.Fatalf("component root marker missing from SSR markup:\n%s", goOut)
+	if !strings.Contains(goOut, `tc-widgets-counter`) || strings.Contains(goOut, "data-tc-component") {
+		t.Fatalf("scripted component must render as its custom element host without a mount marker:\n%s", goOut)
 	}
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
-	if !strings.Contains(comp, "export function mount(root: HTMLElement): void") || !strings.Contains(comp, "../runtime/components") || !strings.Contains(comp, "readProps<Props>(root)") {
+	if !strings.Contains(comp, `customElements.define(`) || !strings.Contains(comp, `"tc-widgets-counter"`) ||
+		!strings.Contains(comp, "../runtime/components") || !strings.Contains(comp, "readProps<Props>(root)") ||
+		strings.Contains(comp, "defineComponent") || strings.Contains(comp, "scanComponents") {
 		t.Fatalf("component module wrong:\n%s", comp)
 	}
 	page := read(t, filepath.Join(opts.Root, ".templatic", "pages", "widgets", "Page.ts"))
 	if strings.Contains(page, "boot.ts") {
 		t.Fatalf("static page must not import the full boot runtime:\n%s", page)
 	}
-	if !strings.Contains(page, "mount as __m0") || !strings.Contains(page, "widgets_Counter\"") || strings.Contains(page, "scanComponents") {
-		t.Fatalf("page entry wrong:\n%s", page)
+	if !strings.Contains(page, "widgets_Counter\"") || strings.Contains(page, "mount as __m0") || strings.Contains(page, "__hydrate") || strings.Contains(page, "scanComponents") {
+		t.Fatalf("page entry must import the component module for its custom element definition:\n%s", page)
 	}
 	mods := entriesOf(t, opts.Root)
 	mod := mods["pages/widgets/Page"]
@@ -369,18 +371,18 @@ func main() {
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
 	for _, want := range []string{
 		`state as createState`,
-		`__ref("widgets_Counter_r0")`,
-		`__ref("widgets_Counter_r1")`,
-		`__ref("widgets_Counter_r2")`,
-		`__ref("widgets_Counter_r3")`,
-		`removeEventListener("click", increment)`,
+		`__bind.text("widgets_Counter_r0", count);`,
+		`__bind.value("widgets_Counter_r1", name);`,
+		`__bind.show("widgets_Counter_r2", saved);`,
+		`__bind.on("widgets_Counter_r3", "click", increment);`,
+		`disconnectedCallback(): void`,
 	} {
 		if !strings.Contains(comp, want) {
 			t.Fatalf("generated component missing %q:\n%s", want, comp)
 		}
 	}
-	if strings.Contains(comp, "wireBindings") {
-		t.Fatal("generated component must not use a runtime attribute binder")
+	if strings.Contains(comp, "wireBindings") || strings.Contains(comp, "data-tc-component") {
+		t.Fatal("generated component must not use a runtime attribute binder or mount marker")
 	}
 	goOut := read(t, filepath.Join(opts.Root, "widgets", "page_templc.go"))
 	for _, attr := range []string{"bind:text", "bind:value", "bind:show", "on:click"} {
@@ -439,5 +441,70 @@ templc Counter() {
 `)
 	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), "TypeScript validation failed") {
 		t.Fatalf("non-signal bind error = %v", err)
+	}
+}
+
+func TestStaticScriptedPageDoesNotBundleLiveRuntime(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
+		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
+	}
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(opts.Root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("widgets/page.templc", `package widgets
+
+import "github.com/nkapatos/templatic"
+
+templc Page() {
+	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
+	<body>@Counter()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+}
+
+templc Counter() {
+	<span bind:text="count">0</span>
+	<button on:click="inc">+</button>
+	<script>
+		const count = state(0);
+		const inc = () => { count.value += 1; };
+	</script>
+}
+`)
+	write("main.go", `package main
+
+import (
+	"net/http"
+	"github.com/nkapatos/templatic/templ"
+	"testdata.example/templatic-app/widgets"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", templ.Handler(widgets.Page()))
+	_ = mux
+}
+`)
+	if _, err := Run(opts); err != nil {
+		t.Fatal(err)
+	}
+	mod := entriesOf(t, opts.Root)["pages/widgets/Page"]
+	if mod.File == "" {
+		t.Fatalf("page module = %#v, want one JS entry", mod)
+	}
+	files := append([]string{mod.File}, mod.Imports...)
+	for _, file := range files {
+		src := read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(file)))
+		for _, unwanted := range []string{"application/tc-config", "EventSource", "data-tc-island", "data-tc-cell"} {
+			if strings.Contains(src, unwanted) {
+				t.Fatalf("static page asset %s loads unrelated live runtime (%s):\n%s", file, unwanted, src)
+			}
+		}
 	}
 }

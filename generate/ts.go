@@ -133,7 +133,7 @@ func baseSource(isl Island, base string) string {
 	if lit {
 		sb.WriteString("import { LitElement, type PropertyValues } from \"lit\";\n")
 	}
-	sb.WriteString("import { readProps } from \"../runtime/props\";\n")
+	sb.WriteString("import { readIslandProps as readProps } from \"../runtime/islandprops\";\n")
 	sb.WriteString("import { mountIsland, mounted, type Mounted } from \"../runtime/context\";\n")
 	fmt.Fprintf(&sb, "import type { %s } from \"./%s.types\";\n", props, isl.Tag)
 	fmt.Fprintf(&sb, "import * as hooks from \"./%s.hooks\";\n\n", isl.Tag)

@@ -33,7 +33,6 @@ type (
 	ComponentFunc                         = ahtempl.ComponentFunc
 	ComponentHandler                      = ahtempl.ComponentHandler
 	ComponentScript                       = ahtempl.ComponentScript
-	ConstantCSSClass                      = ahtempl.ConstantCSSClass
 	Error                                 = ahtempl.Error
 	FlushComponent                        = ahtempl.FlushComponent
 	FragmentContext                       = ahtempl.FragmentContext
@@ -51,8 +50,6 @@ type (
 func Bool(value bool) bool { return ahtempl.Bool(value) }
 
 func CSSID(name string, css string) string { return ahtempl.CSSID(name, css) }
-
-func Class(name string) CSSClass { return ahtempl.Class(name) }
 
 func Classes(classes ...any) CSSClasses { return ahtempl.Classes(classes...) }
 
@@ -138,8 +135,6 @@ func RenderScriptItems(ctx context.Context, w io.Writer, scripts ...ComponentScr
 	return ahtempl.RenderScriptItems(ctx, w, scripts...)
 }
 
-func SafeClass(name string) CSSClass { return ahtempl.SafeClass(name) }
-
 func SafeScript(functionName string, params ...any) string {
 	return ahtempl.SafeScript(functionName, params...)
 }
@@ -183,7 +178,3 @@ func WithNonce(ctx context.Context, nonce string) context.Context {
 func WithStatus(status int) func(*ComponentHandler) { return ahtempl.WithStatus(status) }
 
 func WithStreaming() func(*ComponentHandler) { return ahtempl.WithStreaming() }
-
-func WriteWatchModeString(w io.Writer, lineNum int) error {
-	return ahtempl.WriteWatchModeString(w, lineNum)
-}

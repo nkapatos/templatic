@@ -7,7 +7,6 @@ import { wireForms } from "./forms";
 import { scanHooks, wireHooks } from "./hooks";
 import { loadEntry, registerEntries, requestModules, scanModules } from "./modules";
 import { register as registerIslands, scan as scanIslands } from "./islands";
-import { scanComponents } from "./components";
 
 (globalThis as Record<string, unknown>).tcState = tcState;
 
@@ -56,10 +55,6 @@ async function boot(): Promise<void> {
 		void requestModules(cfg.modules ?? []);
 		void scanModules(document);
 	});
-	await phase("components", () => {
-		scanComponents(document);
-	});
-
 	// onSwapped is registered before connect so the first live frame's island hosts hydrate.
 	// Chunk loading is not awaited: a slow or failed chunk must not delay connect.
 	await phase("actions", () => wireActions());
@@ -68,7 +63,6 @@ async function boot(): Promise<void> {
 		onSwapped((region) => {
 			void scanIslands(region);
 			void scanModules(region);
-			scanComponents(region);
 		});
 		void scanIslands(document);
 	});
