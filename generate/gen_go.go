@@ -95,7 +95,6 @@ type genPkg struct {
 var genPkgs = map[string]genPkg{
 	"templ":     {"github.com/a-h/templ", []string{"Component"}},
 	"ui":        {templaticImport + "/ui", []string{"Island"}},
-	"live":      {templaticImport + "/live", []string{"DeclareSessionRegion"}},
 	"templatic": {templaticImport, nil},
 	"context":   {"context", []string{"Context"}},
 }

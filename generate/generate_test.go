@@ -708,52 +708,6 @@ func TestGenGoPrunesImportsAndRemovesStale(t *testing.T) {
 	}
 }
 
-func TestRegionPragmaEmitsDeclarations(t *testing.T) {
-	root, _ := runApp(t)
-	got := read(t, filepath.Join(root.Root, "widgets", "regions_tc.go"))
-	for _, want := range []string{
-		`"github.com/nkapatos/templatic/live"`,
-		"type ListRegionArgs struct {\n\tItems []string\n\tTitle string\n}",
-		`var ListRegionRegion = live.DeclareSessionRegion[ListRegionArgs]("w.list")`,
-		"func init() {\n\tListRegionRegion.Renders(func(a ListRegionArgs) templ.Component { return ListRegion(a.Items, a.Title) })\n}",
-		"var PanelRegion = live.DeclareSessionRegion[CardProps](PanelTopic)",
-		"func init() { PanelRegion.Renders(Panel) }",
-		"var EmptyRegion = live.DeclareSessionRegion[struct{}](\"w.empty\")",
-		"var NamedRegion = live.DeclareSessionRegion[struct{}](\"w.named\")",
-		"func init() { NamedRegion.Renders(func(struct{}) templ.Component { return namedCard() }) }",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("regions_tc.go missing %q:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, `"strings"`) || strings.Contains(got, `"github.com/nkapatos/templatic"`+"\n") {
-		t.Fatalf("unused imports kept:\n%s", got)
-	}
-}
-
-func TestRegionPragmaGrammar(t *testing.T) {
-	for _, bad := range []string{
-		"//templatic:region",
-		"//templatic:region topic=a.b topic-of=X",
-		"//templatic:region topic-of=a.b.c",
-		"//templatic:region topic=a b",
-		"//templatic:region tag=x",
-		"//templatic:region topic=a name=not-valid",
-		"//templatic:region topic=a name=func",
-		"//templatic:region topic=a name=A name=B",
-	} {
-		if _, _, _, err := parseRegionPragma(bad); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-	if s, _, ok, err := parseRegionPragma("//templatic:region topic=my.topic"); !ok || err != nil || s.topicExpr != `"my.topic"` {
-		t.Fatalf("%+v %v", s, err)
-	}
-	if s, _, ok, err := parseRegionPragma("//templatic:region topic=my.topic name=MyRegion"); !ok || err != nil || s.name != "MyRegion" {
-		t.Fatalf("%+v %v", s, err)
-	}
-}
-
 func TestBindCheckReadsLiteralsAndConsts(t *testing.T) {
 	dir := t.TempDir()
 	testapp.WriteModule(t, dir, "example.test/app")

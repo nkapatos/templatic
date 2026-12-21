@@ -87,20 +87,14 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 				continue
 			}
 			spec, isIsland := u.islands[i]
-			region, isRegion := u.regions[i]
-			if !isIsland && !isRegion {
+			if !isIsland {
 				continue
 			}
 			sig, err := parseComponentSig(comp.Expression.Value)
 			if err != nil {
 				return fmt.Errorf("%s: %s: %w", rel, componentName(comp), err)
 			}
-			var d string
-			if isRegion {
-				d, err = regionDecl(region, sig)
-			} else {
-				d, err = islandConstructor(spec, sig)
-			}
+			d, err := islandConstructor(spec, sig)
 			if err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}

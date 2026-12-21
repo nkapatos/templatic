@@ -17,10 +17,9 @@
 //     vendor, .git, dist, tc_gen and .templatic. Delete x_templ.go and
 //     x_tc.go files whose x.templ is gone; a hand-written file with the
 //     same name is left alone.
-//  3. For each .templ file, read the //templatic:island and
-//     //templatic:region pragmas, take out the <script> and <style> of island
-//     components, and write x_templ.go (the templ output) and x_tc.go (the Go
-//     glue: an island constructor or a session region declaration per
+//  3. For each .templ file, read the //templatic:island pragma, take out the
+//     <script> and <style> of island components, and write x_templ.go (the
+//     templ output) and x_tc.go (the Go glue: an island constructor per
 //     pragma). Both sit next to the .templ file. Check that every package
 //     qualifier the glue uses is imported or declared.
 //  4. Type-check the module's packages with golang.org/x/tools/go/packages.
@@ -80,14 +79,6 @@
 //
 // A component carries at most one pragma. Unknown fields, a missing =value
 // or a bad tag are errors that name the pragma line.
-//
-// A second pragma, //templatic:region topic=name (or topic-of=Const, naming a
-// Go constant), declares a session region rendered by the component below
-// it, as live.DeclareSessionRegion does. The generated variable is
-// <Component>Region; name=Identifier overrides it, which also exports a
-// region whose component name is unexported. The renderer is bound in init, so
-// the component may render a command that swaps this region without an
-// initialization cycle.
 //
 // # Plugins
 //

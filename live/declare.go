@@ -30,7 +30,7 @@ func NewCommand[In any](name string) *Command[In] {
 // Swaps declares the session region this command swaps and returns c. A region
 // whose renderer raises this command forms an initialization cycle if a package
 // var declares the region and names c.Swaps(region.Topic()); declare the region
-// with //templatic:region, share a topic const, or bind Renders in init.
+// with a topic const or bind Renders in init.
 func (c *Command[In]) Swaps(topic string) *Command[In] {
 	validateTopic(topic)
 	c.swaps = topic
@@ -367,7 +367,7 @@ type SessionRegion[M any] struct {
 }
 
 // DeclareSessionRegion declares a session region under topic. Call Renders in
-// init, share a topic constant, or use //templatic:region when the renderer
+// init or share a topic constant; bind Renders in init when the renderer
 // raises a command that swaps this region, to avoid an initialization cycle.
 func DeclareSessionRegion[M any](topic string) *SessionRegion[M] {
 	validateTopic(topic)

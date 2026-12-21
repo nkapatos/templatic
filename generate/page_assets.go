@@ -51,7 +51,6 @@ type sourceUnit struct {
 	pf        *parsedFile
 	templatic bool
 	islands   map[int]Island
-	regions   map[int]regionSpec
 	extra     []string
 	ciByNode  map[int]*compInfo
 }
@@ -168,14 +167,8 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 				tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
 				_ = tag
 			}
-			regions, err := scanRegions(rel, tf, specs)
-			if err != nil {
-				return nil, nil, err
-			}
-			u.regions = regions
 		} else {
 			specs = map[int]Island{}
-			u.regions = map[int]regionSpec{}
 			if err := rejectTemplaticSyntax(rel, tf); err != nil {
 				return nil, nil, err
 			}
@@ -785,7 +778,7 @@ func componentNeedsBoot(ci *compInfo) bool {
 // rejectTemplaticSyntax keeps plain .templ files plain: templatic pragmas and
 // directives must live in .templc files.
 func rejectTemplaticSyntax(rel string, tf *parser.TemplateFile) error {
-	if islandPragma.MatchString(templateText(tf)) || regionPragma.MatchString(templateText(tf)) {
+	if islandPragma.MatchString(templateText(tf)) {
 		return fmt.Errorf("%s: templatic pragmas belong in .templc files", rel)
 	}
 	var bad string
