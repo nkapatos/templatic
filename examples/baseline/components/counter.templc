@@ -14,18 +14,22 @@ templc Counter(props CounterProps) {
 		<h1>Counter</h1>
 		<p>Count: <strong bind:text="count">{ strconv.Itoa(props.Start) }</strong></p>
 		<div class="actions">
-			<button type="button" on:click="increment">+1</button>
-			<button type="button" on:click="reset">Reset</button>
+			for _, step := range []int{1, 5, 10} {
+				<button type="button" value={ strconv.Itoa(step) } bind:this="steps" on:click="increment">+{ strconv.Itoa(step) }</button>
+			}
+			<button type="button" hidden bind:show="changed" on:click="reset">Reset</button>
 		</div>
 	</section>
 	<script>
 		const start = props?.start ?? 0;
 		const count = state(start);
-		const increment = () => {
-			count.value += 1;
+		const changed = () => count.value !== start;
+		const increment = (event: Event) => {
+			if (event.currentTarget instanceof HTMLButtonElement) count.value += Number(event.currentTarget.value);
 		};
 		const reset = () => {
 			count.value = start;
+			refs.steps[0]?.focus();
 		};
 	</script>
 	<style>

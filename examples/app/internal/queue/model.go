@@ -22,10 +22,10 @@ type MoveIn struct {
 	To int    `json:"to"`
 }
 
-// Move is raised by the up/down forms and, after a drag, by the sortable hook.
+// Move reorders a task after a drag or an up/down form submission.
 var Move = live.NewCommand[MoveIn]("queue.move")
 
-// Stats are the numbers the intl hook formats in the browser.
+// Stats holds the queue metrics rendered in the browser's locale.
 type Stats struct {
 	Revenue   float64
 	Currency  string

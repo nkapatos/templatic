@@ -11,12 +11,22 @@ the plugin API:
 
 Plugins that ship with templatic are in [`plugins/`](../plugins).
 
-## Component element refs
+## Component bindings
+
+`bind:text` and `bind:show` accept a signal or a synchronous getter, such as
+`const changed = () => count.value !== start`. The getter runs on mount, on a
+server redraw, and when a signal it read changes. Keep getters free of side
+effects. `bind:value` writes back to its signal and cannot take a getter.
 
 In a `.templc` component, `<canvas bind:this="plot"></canvas>` exposes
 `refs.plot` to the script as a read-only `HTMLCanvasElement | null`. The tag
-sets the type. Each name identifies one element in that component, not a list:
-use unique names and keep `bind:this` outside `for` blocks.
+sets the type. Use a unique name per declaration.
+
+Inside a Go `for` loop the same declaration produces a read-only array in
+render order, empty when there are no rows. Each row receives its own event
+listeners. A bound signal or getter is shared by the rows; put row-local
+state in a child component. Go still owns list rendering. See the
+[baseline counter](../examples/baseline/components/counter.templc).
 
 Read `refs.plot` when you need the current element. A conditional can leave it
 absent, and a server redraw can replace it. `onUpdate` runs after the retained

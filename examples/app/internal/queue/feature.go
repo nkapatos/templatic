@@ -31,8 +31,7 @@ type board struct {
 	s     Stats
 }
 
-// Register declares the queue and stats regions on w, handles the sortable
-// hook's Move send, starts the stats ticker and returns the handlers.
+// Register mounts the queue and stats regions on w and starts the stats ticker.
 func Register(w *live.World) *Feature {
 	now := time.Now()
 	b := &board{w: w, s: Stats{Revenue: 1234.5, Currency: "EUR", Visitors: 9876, Reordered: now, Now: now}}
@@ -65,8 +64,7 @@ func (b *board) allStats() Stats {
 	return b.s
 }
 
-// move is Move's step for the forms and the sortable hook. To is clamped to the
-// queue, so a stale index from a page that missed a redraw still lands somewhere valid.
+// Clamp stale positions from pages that missed a redraw.
 func (b *board) move(in MoveIn) error {
 	b.mu.Lock()
 	i := slices.IndexFunc(b.tasks, func(t Task) bool { return t.ID == in.ID })

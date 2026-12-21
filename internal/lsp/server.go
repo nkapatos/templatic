@@ -324,10 +324,10 @@ var (
 )
 
 var directiveNames = map[string]string{
-	"bind:this":  "Expose a typed element to the component script: `bind:this=\"canvas\"` creates `refs.canvas`.",
-	"bind:text":  "Bind an element's text content to a component script signal: `bind:text=\"count\"`.",
+	"bind:this":  "Expose a typed element, or an array inside a loop: `bind:this=\"canvas\"` creates `refs.canvas`.",
+	"bind:text":  "Bind an element's text to a signal or synchronous getter: `bind:text=\"count\"`.",
 	"bind:value": "Bind a form control's value to a component script signal: `bind:value=\"name\"`.",
-	"bind:show":  "Bind an element's visibility to a component script boolean signal: `bind:show=\"saved\"`.",
+	"bind:show":  "Control visibility with a signal or synchronous getter: `bind:show=\"saved\"`.",
 	"on:click":   "Bind a DOM click event to a component script handler: `on:click=\"increment\"`.",
 	"on:input":   "Bind a DOM input event to a component script handler.",
 	"on:change":  "Bind a DOM change event to a component script handler.",

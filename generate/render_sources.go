@@ -264,9 +264,14 @@ func clientComponentTS(cc *clientComponent, script string) string {
 	sb.WriteString("\t\t\t\tconst __bind = (this.__bindings = bindings(root));\n")
 	var refs strings.Builder
 	for _, b := range cc.Bindings {
-		if b.Kind == "this" {
-			fmt.Fprintf(&refs, "\t\t\t\t\tget %s() { return __bind.element(%q, %q); },\n", b.Name, b.Ref, b.Tag)
+		if b.Kind != "this" {
+			continue
 		}
+		method := "element"
+		if b.Repeated {
+			method = "elements"
+		}
+		fmt.Fprintf(&refs, "\t\t\t\t\tget %s() { return __bind.%s(%q, %q); },\n", b.Name, method, b.Ref, b.Tag)
 	}
 	if refs.Len() > 0 {
 		sb.WriteString("\t\t\t\tconst refs = {\n")

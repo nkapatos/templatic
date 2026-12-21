@@ -9,11 +9,12 @@ import (
 )
 
 type clientBinding struct {
-	Kind  string // text, value, show, this, on
-	Ref   string
-	Name  string
-	Event string
-	Tag   string
+	Kind     string // text, value, show, this, on
+	Ref      string
+	Name     string
+	Event    string
+	Tag      string
+	Repeated bool
 }
 
 // compileDirectives replaces template directives with one target per element.
@@ -48,14 +49,11 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 				var b clientBinding
 				switch {
 				case key == "bind:this":
-					if repeated {
-						return fmt.Errorf("%s: bind:this=%q needs a single element, not a loop", ci.name, ca.Value)
-					}
 					if names[ca.Value] {
 						return fmt.Errorf("%s: duplicate element ref %q", ci.name, ca.Value)
 					}
 					names[ca.Value] = true
-					b = clientBinding{Kind: "this", Name: ca.Value, Tag: el.Name}
+					b = clientBinding{Kind: "this", Name: ca.Value, Tag: el.Name, Repeated: repeated}
 				case key == "bind:text":
 					b = clientBinding{Kind: "text", Name: ca.Value}
 				case key == "bind:value":

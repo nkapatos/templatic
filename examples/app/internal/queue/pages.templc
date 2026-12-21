@@ -77,53 +77,34 @@ templc tasksView(tasks []Task) {
 templc statsView(s Stats) {
 	<dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
 		<dt class={ muted }>Revenue</dt>
-		<dd><data value={ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } data-currency={ s.Currency } data-intl="currency">{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</data></dd>
+		<dd bind:text="revenue">{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</dd>
 		<dt class={ muted }>Visitors</dt>
-		<dd><data value={ strconv.Itoa(s.Visitors) } data-intl="number">{ strconv.Itoa(s.Visitors) }</data></dd>
+		<dd bind:text="visitors">{ strconv.Itoa(s.Visitors) }</dd>
 		<dt class={ muted }>Last reorder</dt>
-		<dd>@stamp(s.Reordered, "relative")</dd>
+		<dd><time datetime={ s.Reordered.UTC().Format(time.RFC3339) } bind:text="reordered">{ s.Reordered.UTC().Format("2006-01-02 15:04:05 UTC") }</time></dd>
 		<dt class={ muted }>Server time</dt>
-		<dd>@stamp(s.Now, "datetime")</dd>
+		<dd><time datetime={ s.Now.UTC().Format(time.RFC3339) } bind:text="now">{ s.Now.UTC().Format("2006-01-02 15:04:05 UTC") }</time></dd>
 	</dl>
 	<script>
+		if (!props) return;
+		const number = new Intl.NumberFormat();
+		const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+		const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 		const units: [Intl.RelativeTimeFormatUnit, number][] = [["second", 60], ["minute", 60], ["hour", 24], ["day", Infinity]];
-		const ago = (ms: number): string => {
-			let n = (ms - Date.now()) / 1000;
+		const clock = state(Date.now());
+		const visitors = () => props && number.format(props.Visitors);
+		const now = () => props && date.format(Date.parse(props.Now));
+		const revenue = () => props && props.Revenue.toLocaleString(undefined, { style: "currency", currency: props.Currency });
+		const reordered = () => {
+			if (!props) return "";
+			let n = (Date.parse(props.Reordered) - clock.value) / 1000;
 			for (const [unit, size] of units) {
-				if (Math.abs(n) < size) return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(Math.round(n), unit);
+				if (Math.abs(n) < size) return relative.format(Math.round(n), unit);
 				n /= size;
 			}
 			return "";
 		};
-		const format = (el: Element, kind: string): void => {
-			const raw = el.getAttribute(kind === "datetime" || kind === "relative" ? "datetime" : "value") ?? "";
-			const n = kind === "number" || kind === "currency" ? Number(raw) : Date.parse(raw);
-			if (raw === "" || Number.isNaN(n)) return;
-			switch (kind) {
-				case "number":
-					el.textContent = new Intl.NumberFormat().format(n);
-					break;
-				case "currency":
-					el.textContent = new Intl.NumberFormat(undefined, { style: "currency", currency: el.getAttribute("data-currency") ?? "EUR" }).format(n);
-					break;
-				case "datetime":
-					el.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(n);
-					break;
-				case "relative":
-					el.textContent = ago(n);
-					break;
-			}
-		};
-		const formatAll = (): void => {
-			for (const el of root.querySelectorAll("[data-intl]")) format(el, el.getAttribute("data-intl") ?? "");
-		};
-		onMount(formatAll);
-		onUpdate(formatAll);
-		const timer = setInterval(formatAll, 1000);
+		const timer = setInterval(() => { clock.value = Date.now(); }, 1000);
 		onUnmount(() => clearInterval(timer));
 	</script>
-}
-
-templc stamp(t time.Time, kind string) {
-	<time datetime={ t.UTC().Format(time.RFC3339) } data-intl={ kind }>{ t.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
 }
