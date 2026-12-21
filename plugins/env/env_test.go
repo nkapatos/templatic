@@ -51,7 +51,7 @@ func TestReachesTheBundle(t *testing.T) {
 	b, _ := os.ReadFile(card)
 	src := string(b)
 	i, j := strings.Index(src, "<script>"), strings.Index(src, "</script>")
-	src = src[:i] + "<script>\nonMount((el) => { el.dataset.api = process.env.PUBLIC_API_URL; el.dataset.s = String(process.env.SECRET_TOKEN); })\n\t" + src[j:]
+	src = src[:i] + "<script>\n// @ts-ignore\nonMount((el) => { el.dataset.api = process.env.PUBLIC_API_URL; })\n// @ts-ignore\nconst secret = process.env.SECRET_TOKEN;\n\t" + src[j:]
 	if err := os.WriteFile(card, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -59,15 +59,15 @@ func TestReachesTheBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found string
-	_ = filepath.Walk(filepath.Join(root, ".templatic", "dist", "islands"), func(p string, fi os.FileInfo, err error) error {
-		if err == nil && strings.HasSuffix(p, ".js") && strings.Contains(filepath.Base(p), "user-card") {
+	_ = filepath.Walk(filepath.Join(root, ".templatic", "dist"), func(p string, fi os.FileInfo, err error) error {
+		if err == nil && !fi.IsDir() && strings.HasSuffix(p, ".js") {
 			d, _ := os.ReadFile(p)
-			found = string(d)
+			found += string(d)
 		}
 		return nil
 	})
 	if !strings.Contains(found, "https://x.test/a b") {
-		t.Fatalf("PUBLIC_ value missing from the island bundle")
+		t.Fatalf("PUBLIC_ value missing from the bundle")
 	}
 	if strings.Contains(found, "hunter2") {
 		t.Fatal("non-prefixed secret leaked into the bundle")

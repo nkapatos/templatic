@@ -36,7 +36,6 @@ func Copy(t testing.TB, dst string) {
 		t.Fatal(err)
 	}
 	WriteModule(t, dst, "testdata.example/templatic-app")
-	linkTypeScript(t, repo, dst)
 }
 
 // linkTypeScript makes the checkout's TypeScript installation resolvable from
@@ -88,4 +87,5 @@ func WriteModule(t testing.TB, dir, module string) {
 	if err := os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	linkTypeScript(t, repo, dir)
 }

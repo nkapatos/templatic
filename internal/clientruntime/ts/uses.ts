@@ -1,9 +1,9 @@
 import { holdsFrom, subscribeMissing } from "./subscribe";
-import { bindsOfTag, onCellWanted, wantedCells } from "./tc";
+import { onCellWanted, wantedCells } from "./tc";
 
 const CELL_ATTR = "data-tc-a-";
 
-/** usedIn maps each cell or region topic under root that the page uses to -1: markup that shows it and island binds. */
+/** usedIn maps each cell or region topic under root that the page uses to -1: markup that shows it. */
 export function usedIn(root: ParentNode = document): Map<string, number> {
 	const out = new Map<string, number>();
 	const add = (topic: string | null): void => {
@@ -19,9 +19,6 @@ export function usedIn(root: ParentNode = document): Map<string, number> {
 		for (const name of el.getAttributeNames()) {
 			if (name.startsWith(CELL_ATTR)) add(el.getAttribute(name));
 		}
-	});
-	each("[data-tc-island]", (el) => {
-		for (const b of bindsOfTag(el.getAttribute("data-tc-island")!)) add(b.topic);
 	});
 	return out;
 }

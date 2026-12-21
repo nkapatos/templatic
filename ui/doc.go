@@ -66,9 +66,6 @@
 //   - [Hook] returns attributes that attach one client hook to an element;
 //     [Hooks] attaches several in order, with arguments keyed by hook name.
 //     The runtime mounts them in order and destroys them in reverse.
-//   - [Island] wraps a component as a client island: markup rendered on the
-//     server and hydrated by a client module, named by a //templatic:island
-//     pragma. Render islands before Boot, which preloads their modules.
 //   - [Module] requests a client page module, once per page.
 //
 // # Options

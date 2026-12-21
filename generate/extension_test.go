@@ -9,7 +9,7 @@ import (
 
 func TestTemplcCanUsePlainTemplComponent(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	page := filepath.Join(opts.Root, "widgets", "page.templc")
@@ -63,7 +63,7 @@ func main() {
 
 func TestPlainTemplRejectsTemplaticSyntax(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	plain := filepath.Join(opts.Root, "widgets", "bad.templ")
@@ -77,7 +77,7 @@ templ Bad() {
 	if err := os.WriteFile(plain, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), "belong in .templc files") {
+	if _, err := Run(opts); err == nil || !strings.Contains(err.Error(), "templatic pragmas are not supported") {
 		t.Fatalf("plain .templ with pragma error = %v", err)
 	}
 	body = `package widgets
@@ -96,7 +96,7 @@ templ Bad() {
 
 func TestTemplcFileAcceptsPlainTemplDeclarations(t *testing.T) {
 	opts := testAppOpts(t)
-	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
+	for _, f := range []string{"card.templc", "chart.templc"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
 	}
 	page := filepath.Join(opts.Root, "widgets", "page.templc")

@@ -12,13 +12,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	parser "github.com/a-h/templ/parser/v2"
 )
 
 // renderPrepared emits the Go output and glue for files prepared by prepareRun.
-func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summary, pending *[]unresolvedQuals) error {
-	_ = tags
+func renderPrepared(opts Options, p *prepared, s *Summary, pending *[]unresolvedQuals) error {
 	for _, u := range p.units {
 		rel := u.pf.rel
 		tf := u.pf.tf
@@ -42,25 +39,6 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			continue
 		}
 
-		var islands []Island
-		for i, node := range tf.Nodes {
-			comp, ok := node.(*parser.HTMLTemplate)
-			if !ok {
-				continue
-			}
-			if spec, is := u.islands[i]; is {
-				extracted, err := takeover(comp)
-				if err != nil {
-					return fmt.Errorf("%s: %s: %w", rel, spec.Component, err)
-				}
-				spec.Script = extracted.script
-				spec.CSS = extracted.css
-				spec.FileDir = filepath.ToSlash(filepath.Dir(rel))
-				u.islands[i] = spec
-				islands = append(islands, spec)
-			}
-		}
-
 		formatted, err := emitGo(tf, filepath.ToSlash(rel))
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
@@ -79,27 +57,7 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 		}
 		s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_templc.go")
 
-		var decls []string
-		decls = append(decls, u.extra...)
-		for i, node := range tf.Nodes {
-			comp, ok := node.(*parser.HTMLTemplate)
-			if !ok {
-				continue
-			}
-			spec, isIsland := u.islands[i]
-			if !isIsland {
-				continue
-			}
-			sig, err := parseComponentSig(comp.Expression.Value)
-			if err != nil {
-				return fmt.Errorf("%s: %s: %w", rel, componentName(comp), err)
-			}
-			d, err := islandConstructor(spec, sig)
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			decls = append(decls, d)
-		}
+		decls := u.extra
 		genPath := strings.TrimSuffix(abs, ".templc") + "_tc.go"
 		wrote, unresolved, err := writeGenGo(genPath, formatted, decls)
 		if err != nil {
@@ -122,7 +80,6 @@ func renderPrepared(opts Options, p *prepared, tags map[string]Island, s *Summar
 			}
 			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_tc.go")
 		}
-		s.Islands = append(s.Islands, islands...)
 	}
 	return nil
 }
@@ -159,7 +116,7 @@ func writeClientAssets(opts Options, p *prepared, prog *program) error {
 			if err != nil {
 				return fmt.Errorf("%s: %s: %w", cc.File, cc.Component, err)
 			}
-			src := propsTypesSource(Island{}, types)
+			src := propsTypesSource(types)
 			if err := writeGenerated(filepath.Join(root, filepath.FromSlash(cc.TypesFile)), src); err != nil {
 				return err
 			}
@@ -350,7 +307,21 @@ func splitScriptImports(script string) (imports []string, body string) {
 	for i := 0; i < len(lines); i++ {
 		trim := strings.TrimSpace(lines[i])
 		if strings.HasPrefix(trim, "import ") {
-			decl := lines[i]
+			// Keep a directive comment immediately above an import attached to it.
+			var prefix []string
+			for len(kept) > 0 {
+				last := strings.TrimSpace(kept[len(kept)-1])
+				if !strings.HasPrefix(last, "//") {
+					break
+				}
+				prefix = append([]string{kept[len(kept)-1]}, prefix...)
+				kept = kept[:len(kept)-1]
+			}
+			decl := strings.Join(prefix, "\n")
+			if decl != "" {
+				decl += "\n"
+			}
+			decl += lines[i]
 			for {
 				t := strings.TrimSpace(decl)
 				hasQuote := strings.Count(decl, "\"") >= 2 || strings.Count(decl, "'") >= 2

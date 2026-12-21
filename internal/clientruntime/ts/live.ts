@@ -1,13 +1,12 @@
 import { Idiomorph } from "idiomorph";
 
 import { applyOps, applyReset, forget, subscribeShown, type GapHandler, type Op } from "./collections";
-import { applyDataOps, applyDataReset, deliverData } from "./data";
 import { catchUp, resubscribeLeftOut, unsubscribeUnused } from "./subscribe";
 import { subscribeUsed } from "./uses";
 import { abandonPending } from "./commands";
 import { applyDev, type DevFrame } from "./dev";
 import { morphCallbacks, scanHooks } from "./hooks";
-import { bindsFor, emit, endSession, markReady, recordLive, setLatestCell, setPageToken, tcPhase } from "./tc";
+import { emit, endSession, markReady, recordLive, setLatestCell, setPageToken, tcPhase } from "./tc";
 
 /** WireEvent is one server event frame. */
 export interface WireEvent {
@@ -17,10 +16,8 @@ export interface WireEvent {
 	html?: string;
 	/** ver is the collection version after an ops batch, or of a reset. */
 	ver?: number;
-	/** ops carry html for a rendered collection, v for a data collection. */
+	/** ops carry html for a rendered collection. */
 	ops?: Op[];
-	/** items is a data collection reset's entries. */
-	items?: unknown;
 	what?: string;
 	css?: Record<string, string>;
 	message?: string;
@@ -64,7 +61,7 @@ export function apply(ev: WireEvent): void {
 			if (!ev.topic || typeof ev.ver !== "number" || !Array.isArray(ev.ops)) return;
 			break;
 		case "reset":
-			if (!ev.topic || typeof ev.ver !== "number" || (typeof ev.html !== "string" && !Array.isArray(ev.items))) return;
+			if (!ev.topic || typeof ev.ver !== "number" || typeof ev.html !== "string") return;
 			break;
 		case "ready":
 			markReady();
@@ -146,18 +143,13 @@ function flush(): void {
 						subscribeUsed(c);
 						structureChanged = true;
 					}
-					applyDataOps(topic, ev.ver!, ev.ops!);
 					break;
 				case "reset":
-					if (typeof ev.html === "string") {
-						for (const c of applyReset(topic, ev.ver!, ev.html)) {
-							swappedCallback?.(c);
-							subscribeShown(c);
-							subscribeUsed(c);
-							structureChanged = true;
-						}
-					} else {
-						applyDataReset(topic, ev.ver!, ev.items);
+					for (const c of applyReset(topic, ev.ver!, ev.html!)) {
+						swappedCallback?.(c);
+						subscribeShown(c);
+						subscribeUsed(c);
+						structureChanged = true;
 					}
 					break;
 			}
@@ -166,18 +158,10 @@ function flush(): void {
 			tcPhase("live", err);
 		}
 	});
-	// once per frame, however many batches a data collection received in it
-	try {
-		deliverData();
-	} catch (err) {
-		console.error("tc: delivering collection items failed", err);
-		tcPhase("live", err);
-	}
 	if (structureChanged) unsubscribeUnused();
 }
 
 function deliverCell(topic: string, value: unknown): void {
-	// the latch re-seeds island subscribers whose chunk loads later
 	setLatestCell(topic, value);
 	for (const el of document.querySelectorAll(`[data-tc-cell="${topic}"]`)) {
 		el.textContent = renderValue(value);
@@ -185,40 +169,15 @@ function deliverCell(topic: string, value: unknown): void {
 	for (const el of document.querySelectorAll("[data-tc-a]")) {
 		applyCellAttrs(el, topic, value);
 	}
-	deliverBinds(topic, value);
 	emit("cell", { topic, value });
-}
-
-// tcBind is duck-typed: only bound islands define it, and an un-upgraded host is re-seeded from the latch on load.
-function deliverBinds(topic: string, value: unknown): void {
-	for (const b of bindsFor(topic)) {
-		for (const host of document.querySelectorAll(`[data-tc-island="${b.tag}"]`)) {
-			const bound = host as unknown as { tcBind?: (field: string, v: unknown) => void };
-			bound.tcBind?.(b.field, value);
-		}
-	}
 }
 
 function morph(topic: string, html: string): void {
 	const region = document.querySelector(`[data-tc-region="${topic}"]`);
 	if (!region) return;
 	emit("swap:before", { topic, el: region });
-	// idiomorph soft-matches a same-position host and would morph the payload's placeholder
-	// into the island's live DOM, destroying its state; remove hosts so the payload's land fresh.
-	const pinned: [Element, Comment][] = [];
-	for (const host of region.querySelectorAll("[data-tc-island]")) {
-		const mark = document.createComment("tc-island");
-		pinned.push([host, mark]);
-		host.replaceWith(mark);
-	}
-	try {
-		// innerHTML keeps the region marker; outerHTML would replace it and the next swap would find nothing.
-		Idiomorph.morph(region, html, { morphStyle: "innerHTML", callbacks: morphCallbacks });
-	} catch (err) {
-		// a failed morph must not lose the islands: put each host back where its placeholder still is
-		for (const [host, mark] of pinned) if (mark.isConnected) mark.replaceWith(host);
-		throw err;
-	}
+	// innerHTML keeps the region marker; outerHTML would replace it and the next swap would find nothing.
+	Idiomorph.morph(region, html, { morphStyle: "innerHTML", callbacks: morphCallbacks });
 	forget(region);
 	subscribeShown(region);
 	subscribeUsed(region);

@@ -31,11 +31,6 @@ type Manifest struct {
 	Assets map[string]string `json:"assets,omitempty"`
 	// Integrity maps a dist-relative output path to its SRI value.
 	Integrity map[string]string `json:"integrity,omitempty"`
-	// Binds maps an island tag to its reactive prop bindings.
-	Binds map[string][]struct {
-		Topic string `json:"topic"`
-		Field string `json:"field"`
-	} `json:"binds,omitempty"`
 }
 
 // Dev reports a manifest built in dev mode.

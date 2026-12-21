@@ -1,6 +1,6 @@
 // Command templatic is the templatic command line.
 //
-// It builds Go glue, island TypeScript and the browser bundle for an app, and
+// It builds Go glue, generated component modules and the browser bundle for an app, and
 // reruns them while you develop. The commands and flags are documented in
 // package [github.com/nkapatos/templatic/cli].
 //

@@ -46,7 +46,7 @@ func Command(cfg Config) *cli.Command {
 // Flags returns the flags of generate and dev; mode is the default of --mode. Root is the root command's flag.
 func Flags(mode string) []cli.Flag {
 	return []cli.Flag{
-		&cli.StringFlag{Name: "client", Value: "client", Usage: "the app's client code: app.ts, modules/, islands/{tag}.ts"},
+		&cli.StringFlag{Name: "client", Value: "client", Usage: "the app's client code: app.ts, modules/"},
 		&cli.StringFlag{Name: "dist", Value: generate.DefaultDistDir, Usage: "bundle output directory"},
 		&cli.BoolFlag{Name: "skip-bundle", Usage: "skip the esbuild step"},
 		&cli.StringFlag{Name: "mode", Value: mode, Usage: "build mode: prod (minified) or dev (unminified, linked sourcemaps, __TC_DEV__)"},
@@ -119,17 +119,6 @@ func Assemble(cmd *cli.Command, cfg Config) (generate.Options, error) {
 
 func printSummary(stdout io.Writer, summary *generate.Summary, dist string) {
 	fmt.Fprintf(stdout, "templ:  %d file(s) → *_templc.go, *_templ.go, *_tc.go\n", len(summary.Emitted))
-	for _, isl := range summary.Islands {
-		variant := isl.Variant
-		if variant == "" {
-			variant = "hooks"
-		}
-		fmt.Fprintf(stdout, "island: %-24s props=%s variant=%s", isl.Tag, isl.PropsType, variant)
-		for _, b := range isl.Binds {
-			fmt.Fprintf(stdout, " bind=%s:%s", b.Field, b.Topic)
-		}
-		fmt.Fprintln(stdout)
-	}
 	fmt.Fprintf(stdout, "runtime: %d file(s) → %s/runtime\n", len(summary.RuntimeFiles), generate.GenDir)
 	if summary.Manifest != "" {
 		fmt.Fprintf(stdout, "bundle: %d output(s) → %s (+ tc.json)\n", len(summary.Bundle), dist)

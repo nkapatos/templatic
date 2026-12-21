@@ -18,7 +18,6 @@ export interface Manifest {
 	modules?: Record<string, ManifestModule>;
 	assets?: Record<string, string>;
 	integrity?: Record<string, string>;
-	binds?: Record<string, ManifestBind[]>;
 }
 
 /** ManifestModule is one entry's output, css and static chunk imports; paths are dist-relative. */
@@ -28,31 +27,16 @@ export interface ManifestModule {
 	imports?: string[];
 }
 
-/** ManifestBind pushes a cell topic's value into an island props field. */
-export interface ManifestBind {
-	topic: string;
-	field: string;
-}
-
 let config: Config | null = null;
 let sid = "";
 let ready = false;
 const readyListeners: Array<() => void> = [];
 
 /** Phase names a boot phase. */
-export type Phase = "config" | "live" | "manifest" | "app" | "client" | "modules" | "islands" | "hooks" | "actions" | "forms";
+export type Phase = "config" | "live" | "manifest" | "app" | "client" | "modules" | "hooks" | "actions" | "forms";
 type PhaseStatus = "ok" | "failed";
 const phases = new Map<Phase, PhaseStatus>();
 const phaseErrors = new Map<Phase, string>();
-// island load failures; a successful retry clears the entry
-const islandErrors = new Map<string, string>();
-
-/** tcIsland records (err given) or clears an island's load failure in tcState. */
-export function tcIsland(tag: string, err?: unknown): void {
-	if (err === undefined) islandErrors.delete(tag);
-	else islandErrors.set(tag, err instanceof Error ? err.message : String(err));
-}
-
 /** tcPhase records a boot phase's outcome; err marks it failed. */
 export function tcPhase(p: Phase, err?: unknown): void {
 	if (err === undefined) {
@@ -83,10 +67,6 @@ export function tcState(): TcState {
 	};
 	for (const [p] of phases) out.phases[p] = phases.get(p)!;
 	for (const [p] of phaseErrors) out.lastErrors[p] = phaseErrors.get(p)!;
-	for (const [tag, msg] of islandErrors) {
-		out.phases[`island:${tag}`] = "failed";
-		out.lastErrors[`island:${tag}`] = msg;
-	}
 	if (listenerError) out.lastErrors.listener = listenerError;
 	return out;
 }
@@ -256,8 +236,6 @@ export interface TcEvents {
 	item: { topic: string; key: string; el: Element; change: "insert" | "update" | "remove" | "reset" };
 	/** cell fires for the cell topics the page uses; on() does not make a topic used, cell(topic) does. */
 	cell: { topic: string; value: unknown };
-	"island:mount": { tag: string; host: Element };
-	"island:unmount": { tag: string; host: Element };
 	/** command status is the HTTP status, 0 for a network failure or a refused redirect; formError and fields carry a parsed refusal. */
 	command: {
 		action: string;
@@ -355,51 +333,16 @@ export function onCellWanted(fn: (topic: string) => void): void {
 	wantedListeners.push(fn);
 }
 
-type TopicBind = { tag: string; field: string };
-const bindsByTopic = new Map<string, TopicBind[]>();
-const bindsByTag = new Map<string, Array<{ topic: string; field: string }>>();
 const lastCells = new Map<string, unknown>();
 
-/** registerBinds indexes a manifest's binds by topic and by tag. */
-export function registerBinds(m: Manifest): void {
-	for (const [tag, list] of Object.entries(m.binds ?? {})) {
-		for (const b of list) {
-			let topics = bindsByTopic.get(b.topic);
-			if (!topics) {
-				topics = [];
-				bindsByTopic.set(b.topic, topics);
-			}
-			topics.push({ tag, field: b.field });
-			let byTag = bindsByTag.get(tag);
-			if (!byTag) {
-				byTag = [];
-				bindsByTag.set(tag, byTag);
-			}
-			byTag.push({ topic: b.topic, field: b.field });
-		}
-	}
-}
 
-/** bindsFor returns the bindings listening on a cell topic. */
-export function bindsFor(topic: string): TopicBind[] {
-	return bindsByTopic.get(topic) ?? [];
-}
 
-/** bindsOfTag returns a tag's bindings. */
-export function bindsOfTag(tag: string): Array<{ topic: string; field: string }> {
-	return bindsByTag.get(tag) ?? [];
-}
 
 /** setLatestCell latches a cell topic's last applied value. */
 export function setLatestCell(topic: string, v: unknown): void {
 	lastCells.set(topic, v);
 }
 
-/** latestCell returns the latched value, if the topic has been applied. */
-export function latestCell(topic: string): { known: boolean; value: unknown } {
-	if (!lastCells.has(topic)) return { known: false, value: undefined };
-	return { known: true, value: lastCells.get(topic) };
-}
 
 const endHandlers: Array<(reason: string) => void> = [];
 let liveStopper: (() => void) | undefined;

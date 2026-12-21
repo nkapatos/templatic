@@ -2,7 +2,7 @@ package widgets
 
 import "time"
 
-// CardProps feeds the user-card island.
+// CardProps feeds the UserCard component.
 type CardProps struct {
 	Name    string             `json:"name"`
 	Count   int64              `json:"count"`
@@ -21,7 +21,7 @@ type Address struct {
 	Zip  int    `json:"zip"`
 }
 
-// ChartProps feeds the lit variant island.
+// ChartProps feeds the BigChart component.
 type ChartProps struct {
 	Title   string    `json:"title"`
 	Focus   string    `json:"focus"`

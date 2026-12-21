@@ -6,7 +6,6 @@ import { wire as wireActions } from "./actions";
 import { wireForms } from "./forms";
 import { scanHooks, wireHooks } from "./hooks";
 import { loadEntry, registerEntries, requestModules, scanModules } from "./modules";
-import { register as registerIslands, scan as scanIslands } from "./islands";
 
 (globalThis as Record<string, unknown>).tcState = tcState;
 
@@ -39,32 +38,27 @@ async function boot(): Promise<void> {
 			try {
 				const res = await fetch(manifestURL);
 				if (res.ok) manifest = (await res.json()) as Manifest;
-				else console.warn("tc: manifest unavailable; islands stay server-rendered");
+				else console.warn("tc: manifest unavailable");
 			} catch (err) {
-				console.warn("tc: manifest fetch failed; islands stay server-rendered", err);
+				console.warn("tc: manifest fetch failed", err);
 			}
 		}
-		registerIslands(manifest, manifestURL.href);
 		registerEntries(manifest, manifestURL.href);
 	});
 
-	// app runs before the island and hook scans so its hooks exist at first paint.
+	// app runs before the hook scan so its hooks exist at first paint.
 	await phase("app", () => loadEntry("app"));
 	await phase("client", () => loadEntry("client"));
 	await phase("modules", () => {
 		void requestModules(cfg.modules ?? []);
 		void scanModules(document);
 	});
-	// onSwapped is registered before connect so the first live frame's island hosts hydrate.
+	// onSwapped is registered before connect so swapped-in modules load.
 	// Chunk loading is not awaited: a slow or failed chunk must not delay connect.
 	await phase("actions", () => wireActions());
 	await phase("forms", () => wireForms());
-	await phase("islands", () => {
-		onSwapped((region) => {
-			void scanIslands(region);
-			void scanModules(region);
-		});
-		void scanIslands(document);
+	onSwapped((region) => {
+		void scanModules(region);
 	});
 	await phase("hooks", () => {
 		wireHooks();

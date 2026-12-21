@@ -17,68 +17,36 @@
 //     vendor, .git, dist, tc_gen and .templatic. Delete x_templ.go and
 //     x_tc.go files whose x.templ is gone; a hand-written file with the
 //     same name is left alone.
-//  3. For each .templ file, read the //templatic:island pragma, take out the
-//     <script> and <style> of island components, and write x_templ.go (the
-//     templ output) and x_tc.go (the Go glue: an island constructor per
-//     pragma). Both sit next to the .templ file. Check that every package
-//     qualifier the glue uses is imported or declared.
+//  3. For each template file, take out the <script> and <style> of component
+//     markup, write the Go output beside its source and write the generated
+//     props helpers. Check that every package qualifier the glue uses is
+//     imported or declared.
 //  4. Type-check the module's packages with golang.org/x/tools/go/packages.
-//     Check that each island bind names a cell or collection topic that exists.
 //  5. Write .templatic/commands.ts from the live.NewCommand calls found in
 //     the program, so client code can call commands with their Go types.
-//  6. For each island, write the props types, hooks and base modules and the
-//     extracted CSS into .templatic/islands. Create the island's define module,
-//     client/islands/{tag}.ts, only if it does not exist yet; it is yours to
-//     edit after that.
+//  6. Write each component's generated client module, props types and CSS
+//     into .templatic/components, and each page's client entry into
+//     .templatic/pages.
 //  7. Copy the client runtime into .templatic/runtime and write
 //     .templatic/tsconfig.json.
 //  8. Run the [Builder.OnScan] hooks. With [Options.SkipBundle] the run ends
 //     here.
 //  9. Bundle with esbuild into the dist directory. The entries are the
-//     runtime boot module, one per island, client/app.ts if present, and each
-//     client/modules/*.ts. [Builder.OnEntries] hooks may add more. Outputs
-//     get content hashes in their names.
+//     runtime boot module, each page entry, client/app.ts if present, and each
+//     client/modules/*.ts. [Builder.OnEntries] hooks may add more. Outputs get
+//     content hashes in their names.
 //  10. Write the manifest tc.json into the dist directory, after the
 //     [Builder.OnManifest] hooks, then run the [Builder.OnDone] hooks.
 //
 // # What it writes
 //
-// Everything except the Go glue and the island define modules lives in
+// Everything except the Go glue lives in
 // [GenDir], ".templatic" under the root. It holds a marker file, the copied
-// runtime, commands.ts, tsconfig.json, the generated island modules and, by
+// runtime, commands.ts, tsconfig.json, the generated component and page modules and, by
 // default, the bundle in .templatic/dist ([DefaultDistDir]). The directory is
 // meant to be gitignored and is safe to delete ("templatic clean" does it).
 // Serve the dist directory under [DefaultAssetsBase], or whatever
 // [Options.AssetsBase] says, and let the templatic package read tc.json.
-//
-// # Island pragma
-//
-// A component becomes an island when a comment line directly above it in the
-// .templ file reads
-//
-//	//templatic:island tag=user-card props=CardProps
-//
-// The fields are space separated key=value pairs:
-//
-//   - tag (required): the custom element name, lowercase kebab with at least
-//     one dash, starting with a letter.
-//   - props (required): the Go struct that holds the island's props. Its
-//     json/v2 field names become the TypeScript props interface.
-//   - variant: "hooks" (the default) or "lit". A hooks island keeps its
-//     server-rendered markup and is wired with onMount; a lit island is a
-//     LitElement subclass.
-//   - bind, repeatable, lit only: field:topic pushes the value of the cell or
-//     collection named topic into the props field. The field is the props
-//     struct's json name; the topic uses letters, digits, underscore, dash
-//     and dot. A collection bind fills a field of type live.Snapshot[T],
-//     whose client type is T[].
-//
-// For example, a lit island with two bound props:
-//
-//	//templatic:island tag=big-chart props=ChartProps variant=lit bind=focus:chart.focus bind=range:chart.range
-//
-// A component carries at most one pragma. Unknown fields, a missing =value
-// or a bad tag are errors that name the pragma line.
 //
 // # Plugins
 //
@@ -131,8 +99,8 @@
 //	if err != nil {
 //		log.Fatal(err)
 //	}
-//	fmt.Println(len(sum.Islands), "islands,", len(sum.Bundle), "bundle files")
+//	fmt.Println(len(sum.Pages), "pages,", len(sum.Bundle), "bundle files")
 //
-// [Summary] lists the Go files emitted, the islands found, the runtime files
+// [Summary] lists the Go files emitted, the pages found, the runtime files
 // copied, the bundle outputs and the manifest path.
 package generate

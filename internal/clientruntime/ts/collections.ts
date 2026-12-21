@@ -68,12 +68,6 @@ function parse(html: string): Element | null {
 	return tpl.content.firstElementChild;
 }
 
-// Islands are units: a payload's host lands fresh instead of being morphed into the live one.
-function dropIslands(root: Element): void {
-	for (const host of root.querySelectorAll("[data-tc-island]")) {
-		host.replaceWith(document.createComment("tc-island"));
-	}
-}
 
 function remove(topic: string, container: Element, el: Element, key: string): void {
 	destroyUnder(el);
@@ -100,7 +94,6 @@ function upsert(topic: string, container: Element, op: Op): void {
 	if (!fresh || fresh.getAttribute(ITEM) !== op.k) return;
 	const old = lookup(container, op.k);
 	if (old) {
-		dropIslands(old);
 		// a parsed node, not the string: idiomorph's own parse would drop a <tr> or <li> root
 		Idiomorph.morph(old, fresh, morphOptions);
 		const el = lookup(container, op.k);
@@ -172,7 +165,6 @@ export function applyReset(topic: string, ver: number, html: string): Element[] 
 			if (el) {
 				const wasCursor = el === cursor;
 				const before = el.previousSibling;
-				dropIslands(el);
 				Idiomorph.morph(el, fresh, morphOptions);
 				// a morph that changes the root's tag replaces the node in place
 				if (!el.isConnected) el = (before ? before.nextSibling : container.firstChild) as Element;

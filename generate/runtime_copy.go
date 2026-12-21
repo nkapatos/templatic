@@ -3,7 +3,6 @@ package generate
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -19,7 +18,7 @@ func copyRuntime(opts Options, s *Summary) error {
 		return fmt.Errorf("generate: runtime sources missing from the templatic module (clientruntime embeds none)")
 	}
 	dir := filepath.Join(opts.genDir(), "runtime")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := resetDir(dir); err != nil {
 		return err
 	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
@@ -38,8 +37,7 @@ const tsconfigBody = `{
 	"compilerOptions": {
 		"paths": {
 			"templatic": ["./runtime/index.ts"],
-			"templatic/commands": ["./commands.ts"],
-			"templatic/islands/*": ["./islands/*"]
+			"templatic/commands": ["./commands.ts"]
 		}
 	}
 }

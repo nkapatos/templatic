@@ -91,11 +91,8 @@ test("cell(): subscribe after a delivery gets the latest, then updates", async (
 	expect(seen).toEqual(["x", "y"]);
 });
 
-test("island ctx: dispose ends subscriptions, aborts signal, emits unmount", async () => {
-	const host = document.querySelector('[data-tc-region="panel"]')!;
-	const events: string[] = [];
-	tc.on("island:unmount", (d) => events.push(`unmount:${d.tag}`));
-	const m = context.mountIsland("x-test", host);
+test("scope: dispose ends subscriptions and aborts its signal", async () => {
+	const m = context.scope();
 	const seen: unknown[] = [];
 	m.ctx.cell("ctx.n").subscribe((v) => seen.push(v));
 	m.ctx.on("cell", () => seen.push("bus"));
@@ -105,7 +102,6 @@ test("island ctx: dispose ends subscriptions, aborts signal, emits unmount", asy
 	await frame({ kind: "cell", topic: "ctx.n", v: 2 });
 	expect(m.ctx.signal.aborted).toBe(true);
 	expect(seen).toEqual([1, "bus"]);
-	expect(events).toEqual(["unmount:x-test"]);
 });
 
 test("a throwing ready listener does not stop the others or the ready event", () => {

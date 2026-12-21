@@ -426,3 +426,19 @@ func (c *tsConv) sliceTS(elem types.Type) string {
 	}
 	return t + "[]"
 }
+
+const generatedHeader = "// @tc-generated: overwritten by templatic generate. Edit the source .templ file.\n"
+
+// propsTypesSource renders the generated TypeScript props and note lines.
+func propsTypesSource(types *propsTypes) string {
+	var sb strings.Builder
+	sb.WriteString(generatedHeader)
+	sb.WriteString("\n")
+	for _, name := range types.Names {
+		fmt.Fprintf(&sb, "export interface %s {\n%s}\n\n", name, types.Interfaces[name])
+	}
+	for _, w := range types.Warnings {
+		markup.WriteStrings(&sb, "// note: ", w, "\n")
+	}
+	return sb.String()
+}

@@ -141,10 +141,6 @@ contracts apps rely on:
   that is the app's HTTP policy (rule 3). The live stream flushes every batch
   of frames as it writes it and opts out of proxy buffering, so the app's own
   compression does not hold it back.
-- **Islands are marked with a pragma** directly above the component. It
-  carries what a naming convention cannot: a stable element name independent
-  of the Go name, a props struct, the island's variant and its bindings to
-  server state.
 - **Keyed lists are collections the world holds, sent as versioned
   deltas.** A collection keeps a keyed, ordered working set in memory, as a
   cell keeps a value, and publishes each upsert and removal once, as an op
@@ -191,7 +187,7 @@ contracts apps rely on:
 | Package | Role |
 |---|---|
 | `templatic` | handlers and middleware, asset manifest, `Head`, `Boot` |
-| `ui` | components used in templ markup (`ui.Cell`, `ui.FormFor`, `ui.Island`, …) |
+| `ui` | components used in templ markup (`ui.Cell`, `ui.FormFor`, `ui.Hook`, …) |
 | `live` | server state: cells, regions, collections, commands, sessions |
 | `live/livetest` | test helpers |
 | `generate` | the build step and the plugin API |

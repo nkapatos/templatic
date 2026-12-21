@@ -18,7 +18,8 @@ func TestDevModeUnminifiedWithLinkedSourcemaps(t *testing.T) {
 	}
 	dev := testAppOpts(t)
 	dev.Mode = ModeDev
-	setIslandScript(t, dev, `onMount((el) => { el.dataset.dev = String(__TC_DEV__) + process.env.NODE_ENV; })`)
+	setCardScript(t, dev, `// @ts-ignore
+		onMount((el) => { el.dataset.dev = String(__TC_DEV__) + process.env.NODE_ENV; })`)
 	if _, err := Run(dev); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestDevModeUnminifiedWithLinkedSourcemaps(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dist, boot+".map")); err != nil {
 		t.Fatalf("boot sourcemap missing: %v", err)
 	}
-	chunk := mustIslandChunk(t, dev, "user-card")
+	chunk := mustPageBundle(t, dev)
 	if !strings.Contains(chunk, "development") || strings.Contains(chunk, "__TC_DEV__") {
 		t.Fatalf("dev defines not applied: %s", chunk[:min(len(chunk), 400)])
 	}
@@ -81,12 +82,13 @@ func TestLoaderAndAliasOptionsReachBuild(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(opts.Root, "client", "greeting.txt"), []byte("hello-from-text-loader"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	setIslandScript(t, opts, `import g from "greeting-alias";
-	onMount((el) => { el.dataset.g = g; })`)
+	setCardScript(t, opts, `// @ts-ignore
+		import g from "greeting-alias";
+		onMount((el) => { el.dataset.g = g; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mustIslandChunk(t, opts, "user-card"), "hello-from-text-loader") {
+	if !strings.Contains(mustPageBundle(t, opts), "hello-from-text-loader") {
 		t.Fatal("alias + text loader did not reach the build")
 	}
 }

@@ -4,8 +4,6 @@ import { vi } from "vitest";
 export interface MorphRecord {
 	topic: string;
 	style: string | undefined;
-	/** islandsPresent counts island hosts under the target when the morph starts. */
-	islandsPresent: number;
 }
 
 /** recordMorphs spies on the real Idiomorph.morph, which still runs; failNext makes the next morph throw instead. */
@@ -22,7 +20,6 @@ export function recordMorphs(): { morphs: MorphRecord[]; failNext(message: strin
 		morphs.push({
 			topic: target.getAttribute("data-tc-region") ?? "",
 			style: opts?.morphStyle,
-			islandsPresent: target.querySelectorAll("[data-tc-island]").length,
 		});
 		return real(target, html, opts as never);
 	}) as never);

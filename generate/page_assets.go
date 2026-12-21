@@ -58,22 +58,20 @@ type clientComponent struct {
 type sourceUnit struct {
 	pf        *parsedFile
 	templatic bool
-	islands   map[int]Island
 	extra     []string
 	ciByNode  map[int]*compInfo
 }
 
 type prepared struct {
-	root       string
-	module     string
-	units      []*sourceUnit
-	comps      []*compInfo
-	client     []*clientComponent
-	byComp     map[*compInfo]*clientComponent
-	pages      []*pageSpec
-	pageByCi   map[*compInfo]*pageSpec
-	clientDir  string // root-relative generated components dir under GenDir
-	islandByCi map[*compInfo]bool
+	root      string
+	module    string
+	units     []*sourceUnit
+	comps     []*compInfo
+	client    []*clientComponent
+	byComp    map[*compInfo]*clientComponent
+	pages     []*pageSpec
+	pageByCi  map[*compInfo]*pageSpec
+	clientDir string // root-relative generated components dir under GenDir
 }
 
 type pageSpec struct {
@@ -160,17 +158,16 @@ func sanitizeID(id string) string {
 
 // prepareRun parses every .templ file once, takes over component resources,
 // finds page roots from Go handlers, and prepares AST edits before Go emission.
-func prepareRun(opts Options, files []string) (*prepared, map[string]Island, error) {
+func prepareRun(opts Options, files []string) (*prepared, error) {
 	root, err := filepath.Abs(opts.Root)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	module, err := modulePathAt(root)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	p := &prepared{root: root, module: module, byComp: map[*compInfo]*clientComponent{}, pageByCi: map[*compInfo]*pageSpec{}, islandByCi: map[*compInfo]bool{}, clientDir: GenDir + "/components"}
-	var tags = map[string]Island{}
+	p := &prepared{root: root, module: module, byComp: map[*compInfo]*clientComponent{}, pageByCi: map[*compInfo]*pageSpec{}, clientDir: GenDir + "/components"}
 	index := map[string]*compInfo{}
 	var all []*compInfo
 
@@ -179,35 +176,23 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		isTemplatic := templcsyntax.IsTemplc(rel)
 		src, err := os.ReadFile(abs)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		tf, err := templcsyntax.Parse(rel, src)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", rel, err)
+			return nil, fmt.Errorf("%s: %w", rel, err)
 		}
 		tf.Filepath = abs
+		if strings.Contains(templateText(tf), "//templatic:") {
+			return nil, fmt.Errorf("%s: templatic pragmas are not supported", rel)
+		}
 		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf), templatic: isTemplatic}
 		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
-		var specs map[int]Island
-		if isTemplatic {
-			specs, err = scanIslands(rel, tf)
-			if err != nil {
-				return nil, nil, err
-			}
-			for tag, spec := range specs {
-				if prev, dup := tags[spec.Tag]; dup {
-					return nil, nil, fmt.Errorf("island tag %q is used twice: %s (%s) and %s (%s)", spec.Tag, prev.File, prev.Component, rel, spec.Component)
-				}
-				tags[spec.Tag] = Island{Tag: spec.Tag, File: rel, Component: spec.Component}
-				_ = tag
-			}
-		} else {
-			specs = map[int]Island{}
+		if !isTemplatic {
 			if err := rejectTemplaticSyntax(rel, tf); err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 		}
-		u.islands = specs
 		for i, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
 			if !ok {
@@ -216,7 +201,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			ci := &compInfo{comp: comp, file: pf, name: componentName(comp), dir: filepath.Dir(abs)}
 			key := ci.dir + "\x00" + ci.name
 			if prev, dup := index[key]; dup {
-				return nil, nil, fmt.Errorf("%s: %s: component already declared in %s", rel, ci.name, prev.file.rel)
+				return nil, fmt.Errorf("%s: %s: component already declared in %s", rel, ci.name, prev.file.rel)
 			}
 			index[key] = ci
 			u.ciByNode[i] = ci
@@ -225,10 +210,8 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		p.units = append(p.units, u)
 	}
 
-	// Non-pragma components own their script/style blocks and compose resources normally.
-	islandByCi := p.islandByCi
-	for i, ci := range all {
-		_ = i
+	// Templc components own their script/style blocks; plain templ components keep theirs.
+	for _, ci := range all {
 		u := unitOf(p, ci)
 		if u == nil {
 			continue
@@ -237,14 +220,9 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 			ci.kept = ci.comp.Children
 			continue
 		}
-		if isIslandCi(u, ci) {
-			islandByCi[ci] = true
-			ci.kept = ci.comp.Children
-			continue
-		}
 		keep, scripts, styles, err := takeComponentResources(ci.comp.Children)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
+			return nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		ci.comp.Children = keep
 		ci.kept = keep
@@ -258,7 +236,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	memo := map[*compInfo]bool{}
 	for _, ci := range all {
 		ci.hasMarkup = componentHasMarkup(ci, memo, map[*compInfo]bool{})
-		if !ci.hasMarkup && !islandByCi[ci] {
+		if !ci.hasMarkup {
 			ci.comp.Children = nil
 			ci.kept = nil
 		}
@@ -268,7 +246,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	// Find pages from Go handler calls.
 	pageRoots, err := findPageComponents(root, module, p)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var templaticRoots []*compInfo
 	for _, ci := range pageRoots {
@@ -288,7 +266,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 	// Build client modules for every non-pragma component with script/style.
 	seenTags := map[string]*clientComponent{}
 	for _, ci := range all {
-		if islandByCi[ci] || !ci.hasMarkup {
+		if !ci.hasMarkup {
 			continue
 		}
 		if u := unitOf(p, ci); u == nil || !u.templatic {
@@ -306,7 +284,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		if hasScript {
 			tag = componentTag(id)
 			if prev, dup := seenTags[tag]; dup {
-				return nil, nil, fmt.Errorf("%s: %s: custom element tag %q is already used by %s (%s)", ci.file.rel, ci.name, tag, prev.File, prev.Component)
+				return nil, fmt.Errorf("%s: %s: custom element tag %q is already used by %s (%s)", ci.file.rel, ci.name, tag, prev.File, prev.Component)
 			}
 			css = tag + " { display: contents; }\n" + css
 		}
@@ -328,7 +306,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		}
 		sig, err := parseComponentSig(ci.comp.Expression.Value)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
+			return nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		cc.Params = sig.params
 		for _, param := range sig.params {
@@ -360,7 +338,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		}
 		bindings, err := compileDirectives(ci, cc.ID)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
+			return nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		cc.Bindings = bindings
 		gen := p.clientDir + "/" + cc.Name + ".ts"
@@ -400,9 +378,6 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 				return
 			}
 			seen[ci] = true
-			if p.islandByCi[ci] {
-				needsBoot = true
-			}
 			if cc := p.byComp[ci]; cc != nil {
 				ids = append(ids, cc.ID)
 			}
@@ -422,7 +397,7 @@ func prepareRun(opts Options, files []string) (*prepared, map[string]Island, err
 		ps.spec.Components = append([]string(nil), ids...)
 		ps.file = GenDir + "/pages/" + ps.ID + ".ts"
 	}
-	return p, tags, nil
+	return p, nil
 }
 
 func isIdentType(t string) bool {
@@ -444,16 +419,6 @@ func unitOf(p *prepared, ci *compInfo) *sourceUnit {
 		}
 	}
 	return nil
-}
-
-func isIslandCi(u *sourceUnit, ci *compInfo) bool {
-	for idx, c := range u.ciByNode {
-		if c == ci {
-			_, ok := u.islands[idx]
-			return ok
-		}
-	}
-	return false
 }
 
 func propsHelperDecl(helper, id string, params []goParam, live map[string]bool) string {
@@ -900,8 +865,8 @@ func componentNeedsBoot(ci *compInfo) bool {
 // rejectTemplaticSyntax keeps plain .templ files plain: templatic pragmas and
 // directives must live in .templc files.
 func rejectTemplaticSyntax(rel string, tf *parser.TemplateFile) error {
-	if islandPragma.MatchString(templateText(tf)) {
-		return fmt.Errorf("%s: templatic pragmas belong in .templc files", rel)
+	if strings.Contains(templateText(tf), "//templatic:") {
+		return fmt.Errorf("%s: templatic pragmas are not supported", rel)
 	}
 	var bad string
 	var walk func([]parser.Node)

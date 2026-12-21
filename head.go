@@ -21,8 +21,6 @@ type HeadOptions struct {
 	Styles []string
 	// Modules names manifest entries whose JS is modulepreloaded with its imports.
 	Modules []string
-	// Preload lists island tags whose CSS is linked and module modulepreloaded.
-	Preload []string
 }
 
 // Head writes the stylesheet and modulepreload links for <head>,
@@ -52,17 +50,11 @@ func Head(o HeadOptions) templ.Component {
 		for _, name := range styles {
 			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules[name].CSS...)
 		}
-		for _, tag := range o.Preload {
-			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules["islands/"+tag].CSS...)
-		}
 		if !hasPage {
 			preload(m.Modules["boot"])
 		}
 		for _, name := range modules {
 			preload(m.Modules[name])
-		}
-		for _, tag := range o.Preload {
-			preload(m.Modules["islands/"+tag])
 		}
 		if hasPage {
 			writeLinks(ctx, &sb, m, base, "stylesheet", pageMod.CSS...)
@@ -96,11 +88,4 @@ func writeLinks(ctx context.Context, sb *strings.Builder, m *Manifest, base, rel
 		}
 		sb.WriteString(">")
 	}
-}
-
-// writeIslandLinks is Boot's per-island call: the module and its imports as
-// modulepreload, its css as preload.
-func writeIslandLinks(ctx context.Context, sb *strings.Builder, m *Manifest, base string, mod ManifestModule) {
-	writeLinks(ctx, sb, m, base, "modulepreload", append([]string{mod.File}, mod.Imports...)...)
-	writeLinks(ctx, sb, m, base, "preload", mod.CSS...)
 }

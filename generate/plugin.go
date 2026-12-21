@@ -39,7 +39,7 @@ func (b *Builder) OnConfig(fn func(*Options) error) {
 	b.config = append(b.config, hook[*Options]{b.cur, fn})
 }
 
-// OnScan runs after templ parsing, SFC takeover and island and runtime writing.
+// OnScan runs after templ parsing, SFC takeover and runtime writing.
 func (b *Builder) OnScan(fn func(*Summary) error) {
 	b.scan = append(b.scan, hook[*Summary]{b.cur, fn})
 }
@@ -125,8 +125,6 @@ type EntryKind string
 const (
 	// EntryBoot is the runtime bootstrap.
 	EntryBoot EntryKind = "boot"
-	// EntryIsland is an island define module.
-	EntryIsland EntryKind = "island"
 	// EntryExtra is an entry a plugin added.
 	EntryExtra EntryKind = "extra"
 )
@@ -144,7 +142,7 @@ type Entry struct {
 type Entries struct {
 	// Root is the absolute module root.
 	Root string
-	// List is every entry, boot first, islands in discovery order.
+	// List is every entry, boot first.
 	List []Entry
 }
 
@@ -167,23 +165,15 @@ func (e *Entries) validate() error {
 			return fmt.Errorf("generate: duplicate entry name %q", n)
 		}
 		seen[n] = true
-		if en.Kind == EntryExtra && (n == "boot" || n == "tc" || strings.HasPrefix(n, "islands/") || strings.HasPrefix(n, "chunks/") || strings.HasPrefix(n, "assets/")) {
+		if en.Kind == EntryExtra && (n == "boot" || n == "tc" || strings.HasPrefix(n, "chunks/") || strings.HasPrefix(n, "assets/")) {
 			return fmt.Errorf("generate: entry name %q is reserved", n)
 		}
 	}
 	return nil
 }
 
-// ManifestBind is one reactive prop binding in tc.json's binds map.
-type ManifestBind struct {
-	Topic string `json:"topic"`
-	Field string `json:"field"`
-}
-
 // Manifest is the content of tc.json while it is built.
 type Manifest struct {
-	// Binds maps tag to its reactive prop bindings.
-	Binds map[string][]ManifestBind `json:"binds,omitempty"`
 	// Meta is free-form plugin metadata, namespaced by plugin name.
 	Meta map[string]any `json:"meta,omitempty"`
 
@@ -247,7 +237,7 @@ type Result struct {
 	// Root and Dist are absolute.
 	Root string
 	Dist string
-	// Summary is the run's summary (islands, outputs, manifest path).
+	// Summary is the run's summary (emitted files, pages, outputs, manifest path).
 	Summary *Summary
 	// Manifest is the manifest as written.
 	Manifest *Manifest

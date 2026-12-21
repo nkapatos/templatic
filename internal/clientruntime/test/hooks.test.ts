@@ -82,12 +82,6 @@ test("hooks: swapped-in and inserted elements mount", async () => {
 	expect(log).toEqual(["mounted:a", "mounted:b"]);
 });
 
-test("hooks: elements inside an island host belong to the island", () => {
-	document.body.innerHTML = `<x-isl data-tc-island="x-isl">${tip("a")}</x-isl>`;
-	const log: string[] = [];
-	hooks.defineHook("tip", recorder(log));
-	expect(log).toEqual([]);
-});
 
 test("hooks: a throwing hook is contained and recorded", () => {
 	document.body.innerHTML = `<div>${tip("a")}${tip("b")}</div>`;

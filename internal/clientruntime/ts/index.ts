@@ -1,14 +1,11 @@
 import { send as rawSend } from "./commands";
 import { scanHooks } from "./hooks";
-import { scan as scanIslands } from "./islands";
 import { tcState, type TcState } from "./tc";
 
 export { cell, on, onReady, onSessionEnd } from "./tc";
 export type { Cell, LiveEvent, LiveRecord, TcEvents, TcState, Unsubscribe } from "./tc";
-export { collection } from "./data";
-export type { Collection, DataOp } from "./data";
 export { CommandError, submitKey } from "./commands";
-export type { IslandContext } from "./context";
+export type { ComponentContext } from "./context";
 export { defineHook } from "./hooks";
 export type { HookCallbacks, HookContext } from "./hooks";
 
@@ -28,8 +25,8 @@ export function state(): TcState {
 	return tcState();
 }
 
-/** Scan mounts islands and hooks under root. */
+/** Scan mounts hooks under root. */
 export function scan(root: ParentNode): Promise<void> {
 	scanHooks(root);
-	return scanIslands(root);
+	return Promise.resolve();
 }

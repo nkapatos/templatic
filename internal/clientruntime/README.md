@@ -1,7 +1,7 @@
 # clientruntime
 
 The TypeScript source of templatic's browser runtime: live-channel handling,
-commands, forms, islands, hooks and boot. It is a private npm project
+commands, forms, hooks and boot. It is a private npm project
 (`@templatic/clientruntime`) inside the Go module. [clientruntime.go](clientruntime.go)
 embeds `ts/*.ts` and `package.json`. `templatic generate` copies the sources into an
 app's `.templatic/runtime`, and the app's bundle includes them. The Go API is on
@@ -15,20 +15,18 @@ app's `.templatic/runtime`, and the app's bundle includes them. The Go API is on
 | `tc.ts` | Shared state: config, manifest types, boot phases, `tcState`, ready state, event bus, cells. |
 | `connect.ts` | The live-channel EventSource with manual reconnect. |
 | `collections.ts` | Applies collection ops and reset to server-rendered collections. |
-| `data.ts` | Data collections for islands: `DataOp`, apply/reset and delivery. |
 | `subscribe.ts` | Tracks the topics a connection holds; catch-up, subscribeMissing and unsubscribeUnused. |
 | `uses.ts` | Maps the cells and regions a page uses to their topics. |
-| `live.ts` | Applies wire events: cell, swap, collection ops/reset and data updates; morphing; cell attributes. |
+| `live.ts` | Applies wire events: cell, swap, collection ops/reset; morphing; cell attributes. |
 | `commands.ts` | Sends commands and form posts; `CommandError`; history replay receipts. |
 | `actions.ts` | Click delegation for `data-tc-action` triggers. |
 | `forms.ts` | Form submission and error marking. |
 | `history.ts` | The popstate handler that replays pushed entries. |
 | `nav.ts` | Runs one navigation (link click, history replay) at a time; the newest waiting wins. |
 | `hooks.ts` | `defineHook` and the hook lifecycle. |
-| `islands.ts` | Loads island chunks and styles from the manifest. |
 | `modules.ts` | Loads the `app` and `modules/<name>` entries. |
-| `context.ts` | `IslandContext`: the scoped context islands and hooks receive. |
-| `props.ts` | Reads an island's JSON props payload. |
+| `context.ts` | `ComponentContext`: the scoped context hooks receive. |
+| `props.ts` | Reads a component's JSON props payload. |
 | `dev.ts` | Dev frames: reload, CSS swap, build-error overlay. |
 | `index.ts` | The public API (`cell`, `on`, `defineHook`, ...) that apps import. |
 | `assets.d.ts`, `css.d.ts` | Type declarations for asset and CSS imports. |

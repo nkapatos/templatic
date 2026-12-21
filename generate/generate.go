@@ -24,7 +24,7 @@ type Options struct {
 	DistDir string
 	// AssetsBase is the URL base DistDir is served under; default "/_templatic/".
 	AssetsBase string
-	// SkipBundle skips the esbuild step; islands and the runtime are still written.
+	// SkipBundle skips the esbuild step; generated client modules and runtime are still written.
 	SkipBundle bool
 
 	// Mode selects the build profile; the zero value is ModeProd.
@@ -59,33 +59,10 @@ const (
 	ModeDev Mode = "dev"
 )
 
-// Island is one `//templatic:island` component discovered by the pass.
-type Island struct {
-	// Tag is the custom element name, lowercase kebab.
-	Tag string
-	// PropsType is the Go struct name feeding the island's typed props.
-	PropsType string
-	// Variant is "" (hooks) or "lit" (LitElement subclass).
-	Variant string
-	// Binds are the island's reactive prop bindings (lit only).
-	Binds []Bind
-	// Component is the templ component name carrying the pragma.
-	Component string
-	// File is the .templc/.templ source path relative to Root.
-	File string
-	// FileDir is the directory of File, for package-local type walks.
-	FileDir string
-	// Script and CSS are the extracted single-file-component sources.
-	Script string
-	CSS    string
-}
-
 // Summary reports what one run did.
 type Summary struct {
 	// Emitted lists the Go files written, as root-relative paths.
 	Emitted []string
-	// Islands lists discovered islands.
-	Islands []Island
 	// RuntimeFiles lists runtime sources written into GenDir/runtime.
 	RuntimeFiles []string
 	// Bundle lists the bundle outputs, root-relative, in stable order.
@@ -103,7 +80,6 @@ const TemplVersion = templVersion
 
 const (
 	templVersion = "v0.3.1118"
-	pragmaPrefix = "//templatic:"
 )
 
 // Run executes the full pass under opts.Root; it fails on the first error and leaves written outputs in place.
@@ -147,14 +123,14 @@ func Run(opts Options) (*Summary, error) {
 	}
 
 	var unresolved []unresolvedQuals
-	prep, tags, err := prepareRun(opts, files)
+	prep, err := prepareRun(opts, files)
 	if err != nil {
 		return nil, err
 	}
 	for _, ps := range prep.pages {
 		s.Pages = append(s.Pages, ps.spec)
 	}
-	if err := renderPrepared(opts, prep, tags, s, &unresolved); err != nil {
+	if err := renderPrepared(opts, prep, s, &unresolved); err != nil {
 		return nil, err
 	}
 	if err := checkUnresolved(unresolved); err != nil {
@@ -166,19 +142,11 @@ func Run(opts Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkBinds(prog, s.Islands); err != nil {
-		return nil, err
-	}
 	if err := writeCommandsTS(opts, prog); err != nil {
 		return nil, err
 	}
-	if err := resetDir(filepath.Join(opts.genDir(), "islands")); err != nil {
+	if err := os.RemoveAll(filepath.Join(opts.genDir(), "islands")); err != nil {
 		return nil, err
-	}
-	for _, isl := range s.Islands {
-		if err := writeIslandTS(opts, prog, isl); err != nil {
-			return nil, fmt.Errorf("island %s: %w", isl.Tag, err)
-		}
 	}
 	if err := writeClientAssets(opts, prep, prog); err != nil {
 		return nil, err

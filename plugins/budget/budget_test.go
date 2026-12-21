@@ -24,7 +24,7 @@ func TestReportsEveryEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"boot ", "islands/user-card ", "KB gz"} {
+	for _, want := range []string{"boot ", "pages/widgets/Page ", "KB gz"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("report missing %q:\n%s", want, out)
 		}
@@ -35,11 +35,11 @@ func TestReportsEveryEntry(t *testing.T) {
 }
 
 func TestOverBudgetFailsGenerate(t *testing.T) {
-	out, err := run(t, Limit("boot", 0.01), Limit("islands/user-card", 10000))
+	out, err := run(t, Limit("boot", 0.01), Limit("pages/widgets/Page", 10000))
 	if err == nil || !strings.HasPrefix(err.Error(), "plugin budget: over budget: boot is") {
 		t.Fatalf("want attributed over-budget error, got %v", err)
 	}
-	if strings.Contains(err.Error(), "user-card") {
+	if strings.Contains(err.Error(), "Page") {
 		t.Fatalf("an entry within budget must not be reported over: %v", err)
 	}
 	if !strings.Contains(out, "OVER") {
@@ -54,8 +54,8 @@ func TestGenerousLimitsPass(t *testing.T) {
 }
 
 func TestUnknownEntryLimitIsAnError(t *testing.T) {
-	_, err := run(t, Limit("islands/typo", 5))
-	if err == nil || !strings.Contains(err.Error(), "unknown entry: islands/typo") {
+	_, err := run(t, Limit("pages/typo", 5))
+	if err == nil || !strings.Contains(err.Error(), "unknown entry: pages/typo") {
 		t.Fatalf("typo'd entry must fail: %v", err)
 	}
 }

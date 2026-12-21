@@ -46,7 +46,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, opts []Op
 	cfg := generatecmd.Config{Plugins: c.plugins, Mutate: c.mutate}
 	root := &urfave.Command{
 		Name:           "templatic",
-		Usage:          "typed islands and live state on net/http and templ",
+		Usage:          "typed components and live state on net/http and templ",
 		Writer:         stdout,
 		ErrWriter:      stderr,
 		ExitErrHandler: func(context.Context, *urfave.Command, error) {},

@@ -60,33 +60,6 @@ func parseComponentSig(expr string) (goSig, error) {
 	return out, nil
 }
 
-func islandConstructor(isl Island, sig goSig) (string, error) {
-	props := ""
-	for _, p := range sig.params {
-		if p.typ == isl.PropsType {
-			props = p.name
-			break
-		}
-	}
-	if props == "" {
-		return "", fmt.Errorf("%s: no parameter of the props type %s", isl.Component, isl.PropsType)
-	}
-	var decl, call []string
-	for _, p := range sig.params {
-		decl = append(decl, p.name+" "+p.typ)
-		if strings.HasPrefix(p.typ, "...") {
-			call = append(call, p.name+"...")
-		} else {
-			call = append(call, p.name)
-		}
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "// %sIsland renders %s as the %s island.\n", sig.name, sig.name, isl.Tag)
-	fmt.Fprintf(&b, "func %sIsland(%s) templ.Component {\n", sig.name, strings.Join(decl, ", "))
-	fmt.Fprintf(&b, "\treturn ui.Island(%q, %s, %s(%s))\n}\n", isl.Tag, props, sig.name, strings.Join(call, ", "))
-	return b.String(), nil
-}
-
 type genPkg struct {
 	path string
 	sels []string
@@ -94,7 +67,6 @@ type genPkg struct {
 
 var genPkgs = map[string]genPkg{
 	"templ":     {"github.com/a-h/templ", []string{"Component"}},
-	"ui":        {templaticImport + "/ui", []string{"Island"}},
 	"templatic": {templaticImport, nil},
 	"context":   {"context", []string{"Context"}},
 }

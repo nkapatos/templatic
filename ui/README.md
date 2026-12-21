@@ -23,7 +23,6 @@ API documentation: https://pkg.go.dev/github.com/nkapatos/templatic/ui
 | `action.go` | `Button`, `Link`, `Swaps`, deprecated `Action` and `ActionLink` |
 | `form.go` | `FormFor`, `Multipart`, `ClearOnSuccess`, `ResetOnSuccess`, `FocusOnSuccess`, `Hidden`, `Failed`, `Refused`, `FieldError`, `FormError`, `FieldValue`, `FieldValues`, deprecated `Form` |
 | `hook.go` | `Hook`, `Hooks`, `HookSpec` |
-| `island.go` | `Island` |
 | `module.go` | `Module` |
 | `option.go` | `Option`, `PostTo`, `Class`, `Attrs` and the shared element configuration |
 | `doc.go` | the package documentation |

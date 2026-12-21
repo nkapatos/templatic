@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -87,7 +86,7 @@ func (d *devLoop) run(ctx context.Context) int {
 	var p pending
 	d.addTree(w, d.root, &p)
 	summary := d.build()
-	d.absorb(summary.emitted, summary.islands)
+	d.absorb(summary.emitted)
 	p = pending{}
 	if d.exec != "" {
 		d.app = startApp(d.exec, d.root, d.stdout, d.stderr)
@@ -108,7 +107,7 @@ func (d *devLoop) run(ctx context.Context) int {
 			}
 		case <-quiet.C:
 			if p.build {
-				d.absorb(nil, d.build().islands)
+				d.absorb(d.build().emitted)
 			}
 			if p.restart && d.app != nil {
 				fmt.Fprintln(d.stdout, "dev: .go changed, restarting app")
@@ -189,8 +188,8 @@ func (d *devLoop) addTree(w *fsnotify.Watcher, dir string, p *pending) bool {
 }
 
 // absorb records the current state of the files a build itself wrote, so they do not count as changes.
-func (d *devLoop) absorb(emitted, islands []string) {
-	for _, rel := range append(emitted, islands...) {
+func (d *devLoop) absorb(emitted []string) {
+	for _, rel := range emitted {
 		d.seen[rel] = stampOf(filepath.Join(d.root, filepath.FromSlash(rel)))
 	}
 }
@@ -203,7 +202,7 @@ func stampOf(path string) string {
 	return fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
 }
 
-type buildResult struct{ emitted, islands []string }
+type buildResult struct{ emitted []string }
 
 func (d *devLoop) build() buildResult {
 	start := time.Now()
@@ -226,11 +225,8 @@ func (d *devLoop) build() buildResult {
 			d.globs = append(d.globs, globRE(g))
 		}
 		res.emitted = summary.Emitted
-		for _, isl := range summary.Islands {
-			res.islands = append(res.islands, path.Join(filepath.ToSlash(filepath.Clean(d.client)), "islands", isl.Tag+".ts"))
-		}
-		fmt.Fprintf(d.stdout, "dev: built in %s (%d templ, %d island(s), %d output(s))\n",
-			time.Since(start).Round(time.Millisecond), len(summary.Emitted), len(summary.Islands), len(summary.Bundle))
+		fmt.Fprintf(d.stdout, "dev: built in %s (%d templ, %d output(s))\n",
+			time.Since(start).Round(time.Millisecond), len(summary.Emitted), len(summary.Bundle))
 	}
 	d.builds++
 	if d.onBuild != nil {

@@ -15,16 +15,10 @@ import (
 	"github.com/nkapatos/templatic/internal/clientruntime"
 )
 
-func checkClientDeps(absRoot string, opts Options, islands []Island) error {
+func checkClientDeps(absRoot string, opts Options) error {
 	peers := clientruntime.PeerDependencies()
 	tested := clientruntime.TestedVersions()
 	need := []string{"idiomorph"}
-	for _, isl := range islands {
-		if isl.Variant == "lit" {
-			need = append(need, "lit")
-			break
-		}
-	}
 	var problems, install []string
 	for _, pkg := range need {
 		if _, ok := opts.Alias[pkg]; ok {

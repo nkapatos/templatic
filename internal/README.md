@@ -14,7 +14,7 @@ people working on templatic; the public API is described in the
 | [livehook](livehook) | Function variables that let `live/livetest` reach `live` internals. | `live`, `live/livetest` |
 | [manifest](manifest) | Loads the asset manifest (tc.json); in dev it reloads on rebuilds. | root `templatic`, `pagestate` |
 | [markup](markup) | Attribute escaping, name grammar and cell value rendering. | root `templatic`, `ui`, `generate` |
-| [pagestate](pagestate) | Per-request page state: tokens, manifest source, rendered islands. | root `templatic`, `ui` |
+| [pagestate](pagestate) | Per-request page state: tokens, manifest source and linked assets. | root `templatic`, `ui` |
 | [testapp](testapp) | Copies the fixture app from `generate/testdata/app` for tests. | tests in `generate`, `cli`, root `templatic` and `plugins/*` |
 
 The CLI's commands live in their own internal packages under

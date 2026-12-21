@@ -89,7 +89,7 @@ func isContentAddressed(p string) bool {
 	}
 	for _, seg := range strings.Split(p, "/") {
 		switch seg {
-		case "chunks", "islands":
+		case "chunks":
 			return true
 		}
 	}

@@ -31,21 +31,11 @@ func TestGeneratedOutputsLiveInGenDir(t *testing.T) {
 	gen := filepath.Join(opts.Root, GenDir)
 	for _, rel := range []string{
 		".templatic", "runtime/boot.ts", "runtime/index.ts", "tsconfig.json",
-		"islands/user-card.types.ts", "islands/user-card.hooks.ts", "islands/user-card.base.ts",
-		"islands/user-card.css", "dist/tc.json", "dist/boot.js", "dist/.generations.json",
+		"components/widgets_UserCard.ts", "components/widgets_UserCard.types.ts",
+		"components/widgets_UserCard.css", "dist/tc.json", "dist/boot.js", "dist/.generations.json",
 	} {
 		if !exists(filepath.Join(gen, filepath.FromSlash(rel))) {
 			t.Errorf("%s/%s not written", GenDir, rel)
-		}
-	}
-	ents, err := os.ReadDir(filepath.Join(opts.Root, "client", "islands"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range ents {
-		n := e.Name()
-		if strings.Contains(n, ".base.") || strings.Contains(n, ".types.") || strings.Contains(n, ".hooks.") || strings.HasSuffix(n, ".css") {
-			t.Errorf("generated file %s written into client/islands", n)
 		}
 	}
 	for _, rel := range []string{"client/tc", "client/tsconfig.templatic.json", "client/gen", "static"} {
@@ -56,12 +46,8 @@ func TestGeneratedOutputsLiveInGenDir(t *testing.T) {
 	if s.Manifest != ".templatic/dist/tc.json" {
 		t.Errorf("Manifest = %q", s.Manifest)
 	}
-	if got := read(t, filepath.Join(gen, "tsconfig.json")); !strings.Contains(got, `"templatic/islands/*": ["./islands/*"]`) || !strings.Contains(got, `"templatic": ["./runtime/index.ts"]`) {
+	if got := read(t, filepath.Join(gen, "tsconfig.json")); !strings.Contains(got, `"templatic": ["./runtime/index.ts"]`) {
 		t.Errorf("tsconfig paths wrong:\n%s", got)
-	}
-	define := read(t, filepath.Join(opts.Root, "client", "islands", "user-card.ts"))
-	if !strings.Contains(define, `from "templatic/islands/user-card.base"`) {
-		t.Errorf("define file does not import the generated base by specifier:\n%s", define)
 	}
 	if !strings.Contains(read(t, filepath.Join(gen, ".templatic")), `"version"`) {
 		t.Error("marker has no version")
@@ -70,27 +56,21 @@ func TestGeneratedOutputsLiveInGenDir(t *testing.T) {
 
 func TestRelativeScriptImportsRebased(t *testing.T) {
 	opts, _ := runApp(t)
-	hooks := read(t, filepath.Join(opts.Root, GenDir, "islands", "big-chart.hooks.ts"))
-	if !strings.Contains(hooks, `"../../client/islands/chart-util"`) {
-		t.Fatalf("relative import not rebased:\n%s", hooks)
+	comp := read(t, filepath.Join(opts.Root, GenDir, "components", "widgets_BigChart.ts"))
+	if !strings.Contains(comp, `"../../widgets/chart-util"`) {
+		t.Fatalf("relative import not rebased:\n%s", comp)
 	}
 }
 
 func TestUserFilesInClientDirSurvive(t *testing.T) {
 	opts, _ := runApp(t)
-	define := filepath.Join(opts.Root, "client", "islands", "user-card.ts")
-	css := filepath.Join(opts.Root, "client", "islands", "user-card.css")
-	other := filepath.Join(opts.Root, "client", "islands", "mine.css")
-	writeFile(t, define, "// mine\n")
-	writeFile(t, css, "/* user css */\n")
+	other := filepath.Join(opts.Root, "client", "mine.css")
 	writeFile(t, other, "/* other */\n")
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	for p, want := range map[string]string{define: "// mine\n", css: "/* user css */\n", other: "/* other */\n"} {
-		if got := read(t, p); got != want {
-			t.Errorf("%s changed: %q", p, got)
-		}
+	if got := read(t, other); got != "/* other */\n" {
+		t.Errorf("%s changed: %q", other, got)
 	}
 }
 

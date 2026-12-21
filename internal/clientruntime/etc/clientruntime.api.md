@@ -15,16 +15,6 @@ export interface Cell<T> {
 export function cell<T = unknown>(topic: string): Cell<T>;
 
 // @public
-export interface Collection<T> {
-    get(key: string): T | undefined;
-    items(): readonly T[];
-    subscribe(fn: (items: readonly T[], ops: readonly DataOp<T>[] | null) => void): Unsubscribe;
-}
-
-// @public
-export function collection<T = unknown>(topic: string): Collection<T>;
-
-// @public
 export class CommandError extends Error {
     constructor(action: string, status: number, input?: {
         fields?: Record<string, string>;
@@ -38,14 +28,13 @@ export class CommandError extends Error {
     readonly status: number;
 }
 
-// @public
-export interface DataOp<T = unknown> {
+// @public (undocumented)
+export interface ComponentContext {
+    cell<T = unknown>(topic: string): Cell<T>;
+    on<E extends keyof TcEvents>(event: E, fn: (detail: TcEvents[E]) => void): Unsubscribe;
     // (undocumented)
-    k: string;
-    // (undocumented)
-    op: "u" | "d";
-    // (undocumented)
-    v?: T;
+    send<R = unknown>(action: string, args?: unknown): Promise<R | null>;
+    signal: AbortSignal;
 }
 
 // @public
@@ -67,20 +56,11 @@ export interface HookCallbacks<A = unknown> {
 }
 
 // @public
-export interface HookContext<A = unknown> extends IslandContext {
+export interface HookContext<A = unknown> extends ComponentContext {
     // (undocumented)
     args: A;
     // (undocumented)
     el: Element;
-}
-
-// @public (undocumented)
-export interface IslandContext {
-    cell<T = unknown>(topic: string): Cell<T>;
-    on<E extends keyof TcEvents>(event: E, fn: (detail: TcEvents[E]) => void): Unsubscribe;
-    // (undocumented)
-    send<R = unknown>(action: string, args?: unknown): Promise<R | null>;
-    signal: AbortSignal;
 }
 
 // @public
@@ -132,16 +112,6 @@ export function submitKey(): string;
 
 // @public
 export interface TcEvents {
-    // (undocumented)
-    "island:mount": {
-        tag: string;
-        host: Element;
-    };
-    // (undocumented)
-    "island:unmount": {
-        tag: string;
-        host: Element;
-    };
     // (undocumented)
     "swap:after": {
         topic: string;

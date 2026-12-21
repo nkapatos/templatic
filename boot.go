@@ -75,9 +75,6 @@ func Boot(o BootOptions) templ.Component {
 		if o.Manifest != nil {
 			ctx = pagestate.WithState(ctx)
 			var sb strings.Builder
-			for _, tag := range pagestate.RenderedIslands(ctx) {
-				writeIslandLinks(ctx, &sb, o.Manifest, assets, o.Manifest.Modules["islands/"+tag])
-			}
 			for _, name := range o.Modules {
 				mod := o.Manifest.Modules["modules/"+name]
 				writeLinks(ctx, &sb, o.Manifest, assets, "modulepreload", append([]string{mod.File}, mod.Imports...)...)
@@ -130,10 +127,6 @@ func Boot(o BootOptions) templ.Component {
 // and integrity stay server-side so they are not inlined into every page.
 type runtimeManifest struct {
 	Modules map[string]ManifestModule `json:"modules,omitempty"`
-	Binds   map[string][]struct {
-		Topic string `json:"topic"`
-		Field string `json:"field"`
-	} `json:"binds,omitempty"`
 }
 
 func newRuntimeManifestForPage(m *Manifest, page string, hasPage bool) *runtimeManifest {
@@ -150,5 +143,5 @@ func newRuntimeManifestForPage(m *Manifest, page string, hasPage bool) *runtimeM
 			mods[name] = mod
 		}
 	}
-	return &runtimeManifest{Modules: mods, Binds: m.Binds}
+	return &runtimeManifest{Modules: mods}
 }

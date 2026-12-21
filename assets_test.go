@@ -13,12 +13,12 @@ import (
 func TestAssetsCachingFollowsContentAddressing(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"dist/boot.js":                 "boot",
-		"dist/tc.json":                 "{}",
-		"dist/islands/card-abc123.js":  "island",
-		"dist/islands/card-abc123.css": "styles",
-		"dist/chunks/chunk-XYZ123.js":  "chunk",
-		"app.css":                      "app",
+		"dist/boot.js":                "boot",
+		"dist/tc.json":                "{}",
+		"dist/chunks/card-abc123.js":  "island",
+		"dist/chunks/card-abc123.css": "styles",
+		"dist/chunks/chunk-XYZ123.js": "chunk",
+		"app.css":                     "app",
 	}
 	for rel, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -36,8 +36,8 @@ func TestAssetsCachingFollowsContentAddressing(t *testing.T) {
 		path      string
 		immutable bool
 	}{
-		{"/dist/islands/card-abc123.js", true},
-		{"/dist/islands/card-abc123.css", true},
+		{"/dist/chunks/card-abc123.js", true},
+		{"/dist/chunks/card-abc123.css", true},
 		{"/dist/chunks/chunk-XYZ123.js", true},
 		{"/dist/boot.js", false},
 		{"/dist/tc.json", false},
@@ -135,7 +135,7 @@ func TestAssetsNeverCachesErrorsImmutable(t *testing.T) {
 	dir := t.TempDir()
 	h := templatic.Assets(dir)
 	for _, p := range []string{
-		"/dist/islands/card-0123456789.js",
+		"/dist/chunks/card-0123456789.js",
 		"/dist/chunks/chunk-ABCDEF.js",
 		"/dist/boot-0123456789.js",
 	} {
@@ -152,14 +152,14 @@ func TestAssetsNeverCachesErrorsImmutable(t *testing.T) {
 
 func TestAssetsDoesNotListDirectories(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "dist", "islands"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "dist", "chunks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "dist", "islands", "card-0123456789.js"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "dist", "chunks", "card-0123456789.js"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := templatic.Assets(dir)
-	for _, p := range []string{"/", "/dist/", "/dist", "/dist/islands/"} {
+	for _, p := range []string{"/", "/dist/", "/dist", "/dist/chunks/"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 		if rec.Code != http.StatusNotFound {

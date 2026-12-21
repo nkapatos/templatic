@@ -89,24 +89,21 @@ func TestOnConfigAdjustsOptions(t *testing.T) {
 		})
 		return nil
 	}}}
-	setIslandScript(t, opts, `onMount((el) => { el.dataset.flag = String(__TC_TEST_FLAG__); })`)
+	setCardScript(t, opts, `// @ts-ignore
+		onMount((el) => { el.dataset.flag = String(__TC_TEST_FLAG__); })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	if chunk := mustIslandChunk(t, opts, "user-card"); strings.Contains(chunk, "__TC_TEST_FLAG__") {
+	if chunk := mustPageBundle(t, opts); strings.Contains(chunk, "__TC_TEST_FLAG__") {
 		t.Fatal("OnConfig define did not reach the build")
 	}
 }
 
-func TestOnScanSeesIslandsAndWatch(t *testing.T) {
+func TestOnScanSeesEmittedAndWatch(t *testing.T) {
 	opts := testAppOpts(t)
-	var tags []string
 	opts.Plugins = []Plugin{fnPlugin{"scan", func(b *Builder) error {
 		b.Watch("public/**", "extra/*.txt")
 		b.OnScan(func(s *Summary) error {
-			for _, isl := range s.Islands {
-				tags = append(tags, isl.Tag)
-			}
 			if len(s.Emitted) == 0 || len(s.RuntimeFiles) == 0 {
 				t.Error("OnScan runs after emit and runtime copy")
 			}
@@ -118,14 +115,10 @@ func TestOnScanSeesIslandsAndWatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tags) == 0 || len(tags) != len(s.Islands) {
-		t.Fatalf("OnScan saw %v, run found %d islands", tags, len(s.Islands))
-	}
 	if strings.Join(s.Watch, ",") != "public/**,extra/*.txt" {
 		t.Fatalf("watch globs not recorded: %v", s.Watch)
 	}
 }
-
 func TestOnScanRunsWithSkipBundle(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.SkipBundle = true
@@ -215,7 +208,7 @@ func TestOnEntriesWithCSSHashesJSAndCSS(t *testing.T) {
 }
 
 func TestEntriesValidated(t *testing.T) {
-	for _, name := range []string{"boot", "islands/x", "../evil", "dup"} {
+	for _, name := range []string{"boot", "../evil", "dup"} {
 		opts := testAppOpts(t)
 		opts.Plugins = []Plugin{fnPlugin{"bad", func(b *Builder) error {
 			b.OnEntries(func(e *Entries) error {

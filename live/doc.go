@@ -73,7 +73,7 @@
 //     model, pushed with [SessionRegion.Swap] or to the sessions whose page
 //     shows it with [SessionRegion.Refresh]. When its renderer raises a
 //     command that swaps it, bind Renders in init, share a topic constant or
-//     declare it with //templatic:region to avoid a Go initialization cycle.
+//     bind Renders in init to avoid a Go initialization cycle.
 //   - [DeclareSessionValue] is a server-only value that is never published.
 //
 // [World.OnConnect], [World.OnResume] and [World.OnDisconnect] register

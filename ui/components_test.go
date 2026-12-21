@@ -97,35 +97,6 @@ func TestSessionCellRejectsBadTopic(t *testing.T) {
 	ui.SessionCell("bad topic", "")
 }
 
-func TestIslandEmitsTagPropsAndSSRContent(t *testing.T) {
-	type Props struct {
-		Name string `json:"name"`
-		N    int    `json:"n"`
-	}
-	ssr := ctxComp("<p>server markup</p>")
-
-	got := render(t, ui.Island("user-card", Props{Name: "ada", N: 3}, ssr))
-
-	if !strings.Contains(got, `<user-card data-tc-island="user-card"><script type="application/tc-props" data-tc-for="user-card">`) {
-		t.Fatalf("island wrapper wrong: %q", got)
-	}
-	if !strings.Contains(got, `"name":"ada"`) || !strings.Contains(got, `"n":3`) {
-		t.Fatalf("props payload wrong: %q", got)
-	}
-	if !strings.Contains(got, "<p>server markup</p></user-card>") {
-		t.Fatalf("SSR content not wrapped: %q", got)
-	}
-}
-
-func TestIslandRejectsBadTags(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected panic")
-		}
-	}()
-	render(t, ui.Island("nope", nil, nil))
-}
-
 func TestActionEmitsTriggerWithEscapedArgs(t *testing.T) {
 	type Args struct {
 		ID string `json:"id"`
@@ -302,23 +273,4 @@ func TestRegionRendersAsTemplComponent(t *testing.T) {
 	if got != `<div data-tc-region="feed"><li>ok</li></div>` {
 		t.Fatalf("region markup wrong: %q", got)
 	}
-}
-
-func TestIslandKeepsScriptEndInsidePropsTag(t *testing.T) {
-	got := render(t, ui.Island("x-chart", map[string]string{"t": `</script><script>alert(1)</script>`}, nil))
-	if strings.Contains(got, "<script>alert(1)") || strings.Count(got, "</script>") != 1 {
-		t.Fatalf("props closed the script tag: %q", got)
-	}
-	if !strings.Contains(got, `</script>`) {
-		t.Fatalf("props not escaped: %q", got)
-	}
-}
-
-func TestIslandRejectsTagNotStartingWithLetter(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected a panic for a tag starting with a digit")
-		}
-	}()
-	ui.Island("1-chart", nil, nil)
 }

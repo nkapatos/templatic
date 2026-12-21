@@ -62,7 +62,7 @@
 // A layout places [Head] in the document head and [Boot] once at the end of
 // the body, both with the same Assets base. Boot emits the live
 // configuration (the stream and command URLs, the page token) and the boot
-// module script. Place any [github.com/nkapatos/templatic/ui.Island]
+// module script.
 // before Boot so that Boot can preload its module.
 //
 //	@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})

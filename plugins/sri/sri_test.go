@@ -44,7 +44,7 @@ func TestManifestCarriesIntegrityForEveryScriptAndStyle(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	card := m.Modules["islands/user-card"]
+	card := m.Modules["pages/widgets/Page"]
 	want := append([]string{m.Modules["boot"].File, card.File}, card.CSS...)
 	for _, rel := range want {
 		got, ok := m.Integrity[rel]
@@ -64,7 +64,7 @@ func TestManifestCarriesIntegrityForEveryScriptAndStyle(t *testing.T) {
 			t.Fatalf("unexpected integrity key %s", rel)
 		}
 	}
-	if len(m.Integrity) < 4 {
+	if len(m.Integrity) < 3 {
 		t.Fatalf("too few entries: %v", m.Integrity)
 	}
 }

@@ -1,6 +1,5 @@
 package widgets
 
-//templatic:island tag=user-card props=CardProps
 templc UserCard(props CardProps) {
 	<div class="card">
 		<p>{ props.Name }</p>

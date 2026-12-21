@@ -1,12 +1,10 @@
 package generate
 
 import (
-	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -33,14 +31,14 @@ func testAppOpts(t *testing.T) Options {
 	return Options{Root: root}
 }
 
-func setIslandScript(t *testing.T, opts Options, body string) {
+func setCardScript(t *testing.T, opts Options, body string) {
 	t.Helper()
 	path := filepath.Join(opts.Root, "widgets", "card.templc")
 	src := read(t, path)
 	start := strings.Index(src, "<script>")
 	end := strings.Index(src, "</script>")
 	if start < 0 || end < start {
-		t.Fatal("fixture island has no script block")
+		t.Fatal("fixture component has no script block")
 	}
 	out := src[:start] + "<script>\n" + body + "\n\t</script>" + src[end+len("</script>"):]
 	if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
@@ -83,7 +81,7 @@ func TestTakeoverStripsScriptAndStyleFromEmittedGo(t *testing.T) {
 		t.Fatal("SFC style leaked into emitted Go")
 	}
 	if !strings.Contains(goFile, "card") {
-		t.Fatal("island markup missing from emitted Go")
+		t.Fatal("component markup missing from emitted Go")
 	}
 	plainGo := read(t, filepath.Join(opts.Root, "widgets", "plain_templ.go"))
 	if !strings.Contains(plainGo, "Plain") {
@@ -91,16 +89,9 @@ func TestTakeoverStripsScriptAndStyleFromEmittedGo(t *testing.T) {
 	}
 }
 
-func TestIslandsDiscoveredWithVariants(t *testing.T) {
-	_, s := runApp(t)
-	if len(s.Islands) != 2 {
-		t.Fatalf("expected 2 islands, got %v", s.Islands)
-	}
-}
-
 func TestPropsTypesGeneratedFromGoStructs(t *testing.T) {
 	opts, _ := runApp(t)
-	types := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.types.ts"))
+	types := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_UserCard.types.ts"))
 	for _, want := range []string{
 		"export interface CardProps {",
 		"name: string;",
@@ -125,113 +116,15 @@ func TestPropsTypesGeneratedFromGoStructs(t *testing.T) {
 	}
 }
 
-func TestHooksModuleCarriesSFCScriptAndCSS(t *testing.T) {
-	opts, _ := runApp(t)
-	hooks := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.hooks.ts"))
-	if !strings.Contains(hooks, "onMount((el, props) =>") {
-		t.Fatalf("SFC script not carried verbatim:\n%s", hooks)
-	}
-	if !strings.Contains(hooks, `import "./user-card.css";`) {
-		t.Fatal("css chunk not imported by hooks module")
-	}
-
-	litHooks := read(t, filepath.Join(opts.Root, ".templatic", "islands", "big-chart.hooks.ts"))
-	if !strings.Contains(litHooks, `import type { LitElement } from "lit";`) {
-		t.Fatalf("lit variant hooks missing typed import:\n%s", litHooks)
-	}
-	if !strings.Contains(litHooks, `usedHelper(el);`) {
-		t.Fatal("lit variant SFC script not carried")
-	}
-
-	css := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.css"))
-	if !strings.Contains(css, "royalblue") {
-		t.Fatalf("css chunk missing style content: %q", css)
-	}
-}
-
-func TestLitBaseClearsSSRPlaceholderOnce(t *testing.T) {
-	// lit's render leaves placeholder children in a light-DOM host; the base clears them once per host.
-	opts, _ := runApp(t)
-	litBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "big-chart.base.ts"))
-	if !strings.Contains(litBase, "if (!this._tcHydrated) {") {
-		t.Fatal("lit base missing the placeholder-clear hydration guard (exact: 'if (!this._tcHydrated)')")
-	}
-	if !strings.Contains(litBase, "child.remove()") {
-		t.Fatal("placeholder clear must remove the SSR children")
-	}
-	// The literal must not reach the base; TestSharedChunksDeDuplicate counts it.
-	if i, j := strings.Index(litBase, "readProps<"), strings.Index(litBase, "child.remove()"); i < 0 || j < 0 || i > j {
-		t.Fatal("base must readProps before clearing the placeholder children")
-	}
-	if strings.Contains(litBase, "application/tc-props") {
-		t.Fatal("base must not carry the tc-props literal (readProps owns it; the marker is the shared-chunk contract)")
-	}
-	hooksBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.base.ts"))
-	if strings.Contains(hooksBase, "_tcHydrated") || strings.Contains(hooksBase, "child.remove()") {
-		t.Fatal("hooks island base must keep the server-rendered markup")
-	}
-}
-
-func TestBaseClassesMatchVariants(t *testing.T) {
-	opts, _ := runApp(t)
-	hooksBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.base.ts"))
-	if !strings.Contains(hooksBase, "export class UserCardBase extends HTMLElement {") {
-		t.Fatalf("hooks variant base wrong:\n%s", hooksBase)
-	}
-	litBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "big-chart.base.ts"))
-	if !strings.Contains(litBase, "export class BigChartBase extends LitElement {") {
-		t.Fatalf("lit variant base wrong:\n%s", litBase)
-	}
-	if !strings.Contains(litBase, "static properties") {
-		t.Fatal("lit variant missing reactive props declaration")
-	}
-}
-
-func TestDefineStubsGeneratedOnceAndPreserved(t *testing.T) {
-	opts, _ := runApp(t)
-	define := filepath.Join(opts.Root, "client", "islands", "user-card.ts")
-	defineSrc := read(t, define)
-	if !strings.Contains(defineSrc, "customElements.define(") || !strings.Contains(defineSrc, `"user-card"`) {
-		t.Fatalf("define stub wrong:\n%s", defineSrc)
-	}
-
-	if err := os.WriteFile(define, []byte("// user-owned now\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Run(opts); err != nil {
-		t.Fatal(err)
-	}
-	if got := read(t, define); !strings.Contains(got, "// user-owned now") {
-		t.Fatal("define stub was regenerated over user content")
-	}
-	if !strings.Contains(read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.base.ts")), "UserCardBase") {
-		t.Fatal("base file regeneration broken")
-	}
-}
-
 func TestRuntimeCopiedToClientTree(t *testing.T) {
 	opts, s := runApp(t)
-	for _, name := range []string{"boot.ts", "live.ts", "islands.ts", "actions.ts", "props.ts", "tc.ts"} {
+	for _, name := range []string{"boot.ts", "live.ts", "actions.ts", "props.ts", "tc.ts", "liveprops.ts"} {
 		if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "runtime", name)); err != nil {
 			t.Fatalf("runtime %s not copied: %v", name, err)
 		}
 	}
 	if len(s.RuntimeFiles) == 0 {
 		t.Fatal("summary missing runtime files")
-	}
-}
-
-func TestIslandChunksResolveAgainstManifestURL(t *testing.T) {
-	opts, _ := runApp(t)
-
-	// Manifest chunk URLs are relative, so the client must resolve them against the manifest URL.
-	islands := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "islands.ts"))
-	if !strings.Contains(islands, "new URL(mod.file, baseURL)") {
-		t.Fatal("runtime islands.ts must resolve chunk URLs against the manifest base URL")
-	}
-	boot := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "boot.ts"))
-	if !strings.Contains(boot, "document.baseURI") {
-		t.Fatal("runtime boot.ts must resolve the manifest URL against the document base")
 	}
 }
 
@@ -305,62 +198,31 @@ func TestRuntimeCopyAppliesCollectionOps(t *testing.T) {
 
 func TestBundleSplitsAndManifests(t *testing.T) {
 	opts, s := runApp(t)
-	if s.Manifest == "" {
+	if s.Manifest == "" || len(s.Bundle) == 0 {
 		t.Fatal("bundle did not run")
 	}
-	if len(s.Bundle) == 0 {
-		t.Fatal("bundle produced no outputs")
-	}
-
 	mods := readModules(t, opts)
-	for _, tag := range []string{"user-card", "big-chart"} {
-		url := mods["islands/"+tag].File
-		if url == "" {
-			t.Fatalf("manifest missing island %s: %#v", tag, mods)
-		}
-		if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(url))); err != nil {
-			t.Fatalf("manifest chunk %s not on disk: %v", url, err)
-		}
+	page := mods["pages/widgets/Page"]
+	if page.File == "" || len(page.CSS) != 1 {
+		t.Fatalf("page module = %#v, want one JS and one CSS", page)
 	}
-
-	if len(mods["islands/user-card"].CSS) != 1 {
-		t.Fatalf("manifest missing user-card css: %#v", mods["islands/user-card"])
+	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(page.File))); err != nil {
+		t.Fatalf("page chunk %s not on disk: %v", page.File, err)
 	}
-	cssURL := mods["islands/user-card"].CSS[0]
-	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(cssURL))); err != nil {
-		t.Fatalf("manifest css %s not on disk: %v", cssURL, err)
+	if css := read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(page.CSS[0]))); !strings.Contains(css, ".card") {
+		t.Fatalf("dist css chunk missing the component style: %s", css[:min(len(css), 200)])
 	}
-	if css := read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(cssURL))); !strings.Contains(css, ".card") {
-		t.Fatalf("dist css chunk missing the island's style: %s", css[:min(len(css), 200)])
+	bundle := mustPageBundle(t, opts)
+	if strings.Contains(bundle, "treeshake-me-out") {
+		t.Fatal("unused export not tree-shaken from page bundle")
 	}
-	if css := mods["islands/big-chart"].CSS; len(css) != 0 {
-		t.Fatalf("island without styles must have no css: %q", css)
-	}
-
-	islands := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "islands.ts"))
-	if !strings.Contains(islands, `mod.css ?? []`) {
-		t.Fatal("runtime islands.ts must register the manifest css map")
-	}
-	if !strings.Contains(islands, `document.createElement("link")`) {
-		t.Fatal("runtime islands.ts must inject island stylesheets as <link> elements")
-	}
-
-	bigChartURL := mods["islands/big-chart"].File
-	if strings.Contains(bigChartURL, "..") {
-		t.Fatalf("manifest URL not dist-relative: %q", bigChartURL)
-	}
-	chunk := read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(bigChartURL)))
-	if strings.Contains(chunk, "treeshake-me-out") {
-		t.Fatal("unused export not tree-shaken from island chunk")
-	}
-	if !strings.Contains(chunk, `console.log("helper"`) {
-		t.Fatal("used helper missing from island chunk")
+	if !strings.Contains(bundle, `console.log("helper"`) {
+		t.Fatal("used helper missing from page bundle")
 	}
 }
 
 func TestEntryLayoutPinned(t *testing.T) {
 	opts, _ := runApp(t)
-
 	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", "boot.js")); err != nil {
 		t.Fatalf("boot.js not at the dist root: %v", err)
 	}
@@ -368,19 +230,12 @@ func TestEntryLayoutPinned(t *testing.T) {
 		t.Fatal("dist/tc leaked — entry outputs must not mirror the client tree")
 	}
 	mods := readModules(t, opts)
-	hashed := regexp.MustCompile(`^islands/[a-z0-9-]+-[0-9a-f]{10}\.js$`)
-	for _, tag := range []string{"user-card", "big-chart"} {
-		url := mods["islands/"+tag].File
-		if !hashed.MatchString(url) {
-			t.Fatalf("island %s manifest url %q is not content-addressed (islands/{tag}-{hash}.js)", tag, url)
-		}
-		if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(url))); err != nil {
-			t.Fatalf("island entry %s not on disk at %s: %v", tag, url, err)
-		}
-		plain := filepath.Join(opts.Root, ".templatic", "dist", "islands", tag+".js")
-		if _, err := os.Stat(plain); err == nil {
-			t.Fatalf("un-hashed island entry %s.js survived (stale artifact)", tag)
-		}
+	url := mods["pages/widgets/Page"].File
+	if !regexp.MustCompile(`^pages/widgets/Page-[0-9a-f]{10}\.js$`).MatchString(url) {
+		t.Fatalf("page manifest url %q is not content-addressed", url)
+	}
+	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(url))); err != nil {
+		t.Fatalf("page entry not on disk at %s: %v", url, err)
 	}
 }
 
@@ -425,134 +280,19 @@ func TestSharedChunksDeDuplicate(t *testing.T) {
 	}
 }
 
-func TestBindsParsedAndCarried(t *testing.T) {
-	_, s := runApp(t)
-	for _, isl := range s.Islands {
-		if isl.Tag != "big-chart" {
-			continue
-		}
-		if len(isl.Binds) != 2 {
-			t.Fatalf("big-chart binds: got %v, want focus+range", isl.Binds)
-		}
-		want := [][2]string{{"focus", "chart.focus"}, {"range", "chart.range"}}
-		for i, b := range isl.Binds {
-			if b.Field != want[i][0] || b.Topic != want[i][1] {
-				t.Fatalf("bind %d: got %+v, want %v", i, b, want[i])
-			}
-		}
-		return
-	}
-	t.Fatal("big-chart island not found")
-}
-
-func TestBindBaseEmitsTCBindOnlyForBoundLitIslands(t *testing.T) {
-	opts, _ := runApp(t)
-	litBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "big-chart.base.ts"))
-	if !strings.Contains(litBase, "tcBind(field: string, v: unknown): void") {
-		t.Fatal("bound lit island base must emit the tcBind outlet")
-	}
-	if !strings.Contains(litBase, "{ ...this.props, [field]: v }") {
-		t.Fatal("tcBind must assign the whole props object (reactive trip)")
-	}
-	hooksBase := read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.base.ts"))
-	if strings.Contains(hooksBase, "tcBind") {
-		t.Fatal("unbound hooks island base must not emit tcBind")
-	}
-}
-
-func TestManifestCarriesBindsMap(t *testing.T) {
-	opts, s := runApp(t)
-	if s.Manifest == "" {
-		t.Fatal("bundle did not run")
-	}
-	var manifest struct {
-		Binds map[string][]struct {
-			Topic string `json:"topic"`
-			Field string `json:"field"`
-		} `json:"binds"`
-	}
-	if err := json.Unmarshal([]byte(read(t, filepath.Join(opts.Root, ".templatic", "dist", "tc.json"))), &manifest); err != nil {
-		t.Fatal(err)
-	}
-	binds, ok := manifest.Binds["big-chart"]
-	if !ok || len(binds) != 2 {
-		t.Fatalf("manifest binds for big-chart: %#v", manifest.Binds)
-	}
-	if binds[0].Field != "focus" || binds[0].Topic != "chart.focus" {
-		t.Fatalf("bind entry 0: %#v", binds[0])
-	}
-	if _, hooks := manifest.Binds["user-card"]; hooks {
-		t.Fatal("unbound islands must not appear in the binds map")
-	}
-}
-
-func bindErrorTest(t *testing.T, bindText, wantErr string) {
-	t.Helper()
-	root := t.TempDir()
-	testapp.Copy(t, root)
-	chart := filepath.Join(root, "widgets", "chart.templc")
-	src := read(t, chart)
-	replaced := strings.Replace(src,
-		"bind=focus:chart.focus bind=range:chart.range", bindText, 1)
-	if replaced == src {
-		t.Fatalf("fixture rewrite failed (bind text %q not found)", bindText)
-	}
-	if err := os.WriteFile(chart, []byte(replaced), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err := Run(Options{Root: root})
-	if err == nil {
-		t.Fatalf("expected generate error containing %q, got none", wantErr)
-	}
-	if !strings.Contains(err.Error(), wantErr) {
-		t.Fatalf("generate error %q missing %q", err.Error(), wantErr)
-	}
-}
-
-func TestBindFieldMustExistInPropsStruct(t *testing.T) {
-	bindErrorTest(t, "bind=nosuchfield:chart.focus",
-		"island big-chart: bind=nosuchfield:chart.focus names no field of props struct ChartProps")
-}
-
-func TestBindRequiresLitVariant(t *testing.T) {
-	root := t.TempDir()
-	testapp.Copy(t, root)
-	card := filepath.Join(root, "widgets", "card.templc")
-	src := read(t, card)
-	replaced := strings.Replace(src,
-		"//templatic:island tag=user-card props=CardProps",
-		"//templatic:island tag=user-card props=CardProps bind=focus:card.focus", 1)
-	if replaced == src {
-		t.Fatal("fixture rewrite failed (hooks pragma not found)")
-	}
-	if err := os.WriteFile(card, []byte(replaced), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err := Run(Options{Root: root})
-	if err == nil || !strings.Contains(err.Error(), "bind= requires variant=lit") {
-		t.Fatalf("expected bind-on-hooks error, got %v", err)
-	}
-}
-
-func TestBindGrammar(t *testing.T) {
-	bindErrorTest(t, "bind=focus", "must be field:topic")
-	// A second colon lands in the topic half and is rejected by the same rule.
-	bindErrorTest(t, "bind=focus:chart!.focus", "must match")
-	bindErrorTest(t, "bind=focus:not-a-topic:chart", "must match")
-}
-
 func TestDefinesReachTheBuild(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.Defines = map[string]string{
 		"__TC_TEST_FLAG__": `"defined-value"`,
 	}
-	setIslandScript(t, opts, `onMount((el) => { el.dataset.flag = __TC_TEST_FLAG__; })`)
+	setCardScript(t, opts, `// @ts-ignore
+		onMount((el) => { el.dataset.flag = __TC_TEST_FLAG__; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	chunk := mustIslandChunk(t, opts, "user-card")
+	chunk := mustPageBundle(t, opts)
 	if !strings.Contains(chunk, "defined-value") {
-		t.Fatalf("define not applied to the island chunk: %s", chunk[:min(len(chunk), 300)])
+		t.Fatalf("define not applied to the bundle: %s", chunk[:min(len(chunk), 300)])
 	}
 	if strings.Contains(chunk, "__TC_TEST_FLAG__") {
 		t.Fatal("define identifier survived in the bundle (it was not replaced)")
@@ -575,14 +315,15 @@ func TestGoPluginOnLoadAndOnResolve(t *testing.T) {
 				})
 		},
 	}}
-	setIslandScript(t, opts, `import { greeting } from "virtual:greeting";
-	onMount((el) => { el.dataset.greeting = greeting; })`)
+	setCardScript(t, opts, `// @ts-ignore
+		import { greeting } from "virtual:greeting";
+		onMount((el) => { el.dataset.greeting = greeting; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	chunk := mustIslandChunk(t, opts, "user-card")
+	chunk := mustPageBundle(t, opts)
 	if !strings.Contains(chunk, "hello-from-plugin") {
-		t.Fatalf("plugin-provided virtual module missing from the island chunk: %s", chunk[:min(len(chunk), 300)])
+		t.Fatalf("plugin-provided virtual module missing from the bundle: %s", chunk[:min(len(chunk), 300)])
 	}
 }
 
@@ -611,13 +352,20 @@ func TestBuildMutatorRunsLast(t *testing.T) {
 	}
 }
 
-func mustIslandChunk(t *testing.T, opts Options, tag string) string {
+func mustPageBundle(t *testing.T, opts Options) string {
 	t.Helper()
-	url := readModules(t, opts)["islands/"+tag].File
-	if url == "" {
-		t.Fatalf("manifest missing island %q", tag)
+	var sb strings.Builder
+	err := filepath.WalkDir(distOf(opts), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".js") {
+			return err
+		}
+		sb.WriteString(read(t, p))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	return read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(url)))
+	return sb.String()
 }
 
 func mustBootName(t *testing.T, opts Options) string {
@@ -634,12 +382,12 @@ func TestRebuildsKeepChunkFromTwoGenerationsBack(t *testing.T) {
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	first := readModules(t, opts)["islands/user-card"].File
+	first := readModules(t, opts)["pages/widgets/Page"].File
 	if first == "" {
-		t.Fatal("manifest missing island user-card")
+		t.Fatal("manifest missing page entry")
 	}
 	for i := 0; i < 2; i++ {
-		setIslandScript(t, opts, fmt.Sprintf(`onMount((el) => { el.dataset.rev = "%d"; })`, i))
+		setCardScript(t, opts, fmt.Sprintf(`onMount((el) => { el.dataset.rev = "%d"; })`, i))
 		if _, err := Run(opts); err != nil {
 			t.Fatal(err)
 		}
@@ -649,51 +397,11 @@ func TestRebuildsKeepChunkFromTwoGenerationsBack(t *testing.T) {
 	}
 }
 
-func TestIslandConstructorsEmitted(t *testing.T) {
-	root, s := runApp(t)
-	got := read(t, filepath.Join(root.Root, "widgets", "card_tc.go"))
-	for _, want := range []string{
-		"// Code generated by templatic generate. DO NOT EDIT.",
-		"package widgets",
-		`"github.com/nkapatos/templatic/ui"`,
-		"func UserCardIsland(props CardProps) templ.Component {",
-		`return ui.Island("user-card", props, UserCard(props))`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("card_tc.go missing %q:\n%s", want, got)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(root.Root, "widgets", "plain_tc.go")); !os.IsNotExist(err) {
-		t.Fatalf("plain.templ has no island; plain_tc.go must not exist (%v)", err)
-	}
-	if !slices.Contains(s.Emitted, "widgets/card_tc.go") {
-		t.Fatalf("emitted: %v", s.Emitted)
-	}
-}
-
-func TestIslandConstructorMirrorsParams(t *testing.T) {
-	sig, err := parseComponentSig("templ Editor(extra []store.Link, props EditorProps, n, m int)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := islandConstructor(Island{Tag: "x-editor", PropsType: "EditorProps", Component: "Editor"}, sig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(d, "func EditorIsland(extra []store.Link, props EditorProps, n int, m int) templ.Component") ||
-		!strings.Contains(d, `ui.Island("x-editor", props, Editor(extra, props, n, m))`) {
-		t.Fatal(d)
-	}
-	if _, err := islandConstructor(Island{PropsType: "Other", Component: "Editor"}, sig); err == nil {
-		t.Fatal("missing props param must fail")
-	}
-}
-
 func TestGenGoPrunesImportsAndRemovesStale(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "x_tc.go")
 	templGo := []byte("package w\nimport (\n\t\"fmt\"\n\tst \"example/store\"\n)\n")
-	if _, _, err := writeGenGo(path, templGo, []string{"func A(l st.Link) templ.Component { return ui.Island(\"a-b\", l, nil) }\n"}); err != nil {
+	if _, _, err := writeGenGo(path, templGo, []string{"func A(l st.Link) templ.Component { return templatic.ComponentProps(\"a-b\", l) }\n"}); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, path)
@@ -708,91 +416,55 @@ func TestGenGoPrunesImportsAndRemovesStale(t *testing.T) {
 	}
 }
 
-func TestBindCheckReadsLiteralsAndConsts(t *testing.T) {
-	dir := t.TempDir()
-	testapp.WriteModule(t, dir, "example.test/app")
-	writeFiles(t, dir, map[string]string{
-		"ui/ui.go": "package ui\nconst Sel = \"x.sel\"\n",
-		"a/a.go": `package a
-import (
-	tl "github.com/nkapatos/templatic/live"
-	"example.test/app/ui"
-)
-func r(w *tl.World, id string) {
-	tl.NewCell(w, "x.lit", 0)
-	tl.NewCell(w, ui.Sel, 0)
-	tl.NewCell(w, "x."+id, 0)
-}
-`})
-	prog := mustLoad(t, dir)
-	isl := func(topic string) []Island {
-		return []Island{{Tag: "x-y", File: "a.templ", Binds: []Bind{{Field: "f", Topic: topic}}}}
-	}
-	for _, ok := range []string{"x.lit", "x.sel"} {
-		if err := checkBinds(prog, isl(ok)); err != nil {
-			t.Fatalf("%s: %v", ok, err)
-		}
-	}
-	err := checkBinds(prog, isl("x.lir"))
-	if err == nil || !strings.Contains(err.Error(), `did you mean "x.lit"`) || !strings.Contains(err.Error(), "a/a.go:9") {
-		t.Fatalf("missing topic: %v", err)
-	}
-}
-
 func TestClientDepsChecked(t *testing.T) {
 	setVersion := func(t *testing.T, opts Options, pkg, version string) {
 		t.Helper()
 		p := filepath.Join(opts.Root, "node_modules", pkg, "package.json")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte(`{"name":"`+pkg+`","version":"`+version+`"}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-
 	t.Run("in range but not tested", func(t *testing.T) {
 		opts := testAppOpts(t)
-		setVersion(t, opts, "lit", "3.4.0")
 		setVersion(t, opts, "idiomorph", "0.8.5")
 		if _, err := Run(opts); err != nil {
 			t.Fatal(err)
 		}
 	})
-
 	t.Run("out of range", func(t *testing.T) {
 		opts := testAppOpts(t)
-		setVersion(t, opts, "lit", "4.0.0")
 		setVersion(t, opts, "idiomorph", "0.9.0")
 		_, err := Run(opts)
 		for _, want := range []string{
-			"lit 4.0.0 is installed (",
-			"), templatic needs ^3.3.3 (tested with 3.3.3)",
 			"idiomorph 0.9.0 is installed (",
 			"), templatic needs ~0.8.0 (tested with 0.8.0)",
-			"run: npm install --save-exact idiomorph@0.8.0 lit@3.3.3",
+			"run: npm install --save-exact idiomorph@0.8.0",
 		} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("want %q, got %v", want, err)
 			}
 		}
 	})
-
 	t.Run("unparseable version", func(t *testing.T) {
 		opts := testAppOpts(t)
-		setVersion(t, opts, "lit", "latest")
+		setVersion(t, opts, "idiomorph", "latest")
 		_, err := Run(opts)
-		if err == nil || !strings.Contains(err.Error(), "lit latest is installed") {
+		if err == nil || !strings.Contains(err.Error(), "idiomorph latest is installed") {
 			t.Fatalf("got %v", err)
 		}
 	})
-
 	t.Run("missing", func(t *testing.T) {
 		opts := testAppOpts(t)
-		if err := os.RemoveAll(filepath.Join(opts.Root, "node_modules", "lit")); err != nil {
+		if err := os.RemoveAll(filepath.Join(opts.Root, "node_modules", "idiomorph")); err != nil {
 			t.Fatal(err)
 		}
 		_, err := Run(opts)
 		for _, want := range []string{
-			"lit is not installed (templatic needs ^3.3.3, tested with 3.3.3)",
-			"run: npm install --save-exact lit@3.3.3",
+			"idiomorph is not installed (templatic needs ~0.8.0, tested with 0.8.0)",
+			"run: npm install --save-exact idiomorph@0.8.0",
 		} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("want %q, got %v", want, err)
@@ -852,10 +524,10 @@ func TestSatisfies(t *testing.T) {
 
 func TestClientDepsAliasSkipsCheck(t *testing.T) {
 	opts := testAppOpts(t)
-	if err := os.WriteFile(filepath.Join(opts.Root, "node_modules", "lit", "package.json"), []byte(`{"name":"lit","version":"9.9.9"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(opts.Root, "node_modules", "idiomorph", "package.json"), []byte(`{"name":"idiomorph","version":"9.9.9"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	opts.Alias = map[string]string{"lit": "./node_modules/lit/index.js"}
+	opts.Alias = map[string]string{"idiomorph": "./node_modules/idiomorph/index.js"}
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
@@ -875,60 +547,11 @@ func TestTakeoverLeavesDataScriptsInTheMarkup(t *testing.T) {
 	if goFile := read(t, filepath.Join(opts.Root, "widgets", "card_templc.go")); !strings.Contains(goFile, "application/json") {
 		t.Fatal("data script dropped from the markup")
 	}
-	gen, _ := filepath.Glob(filepath.Join(opts.Root, ".templatic", "islands", "user-card.*"))
-	if len(gen) == 0 {
-		t.Fatal("no generated island files")
+	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_UserCard.ts"))
+	if strings.Contains(comp, "seed") {
+		t.Fatal("data script consumed as component TS")
 	}
-	for _, f := range gen {
-		if strings.Contains(read(t, f), "seed") {
-			t.Fatalf("data script consumed as island TS (%s)", filepath.Base(f))
-		}
-	}
-	if !strings.Contains(read(t, filepath.Join(opts.Root, ".templatic", "islands", "user-card.hooks.ts")), "mounted") {
-		t.Fatal("the island's own script is lost")
-	}
-}
-
-func TestOrphanedGeneratedGoIsRemoved(t *testing.T) {
-	opts := testAppOpts(t)
-	opts.SkipBundle = true
-	if _, err := Run(opts); err != nil {
-		t.Fatal(err)
-	}
-	w := filepath.Join(opts.Root, "widgets")
-	hand := filepath.Join(w, "gone_tc.go")
-	if err := os.WriteFile(hand, []byte("package widgets\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(w, "card.templc")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Run(opts); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{"card_templc.go", "card_tc.go"} {
-		if _, err := os.Stat(filepath.Join(w, f)); !os.IsNotExist(err) {
-			t.Errorf("%s survived its .templ: %v", f, err)
-		}
-	}
-	if _, err := os.Stat(hand); err != nil {
-		t.Fatalf("hand-written file removed: %v", err)
-	}
-}
-
-func TestStubsWithoutIslandsDir(t *testing.T) {
-	opts := testAppOpts(t)
-	if err := os.RemoveAll(filepath.Join(opts.Root, "client", "islands")); err != nil {
-		t.Fatal(err)
-	}
-	opts.SkipBundle = true
-	s, err := Run(opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, isl := range s.Islands {
-		if _, err := os.Stat(filepath.Join(opts.Root, "client", "islands", isl.Tag+".ts")); err != nil {
-			t.Error(err)
-		}
+	if !strings.Contains(comp, "mounted") {
+		t.Fatal("the component's own script is lost")
 	}
 }

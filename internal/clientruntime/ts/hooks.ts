@@ -1,8 +1,8 @@
-import { scope, type IslandContext, type Mounted } from "./context";
+import { scope, type ComponentContext, type Mounted } from "./context";
 import { on, recordListenerError } from "./tc";
 
 /** HookContext is the scoped context a hook callback receives, plus its element and parsed args. */
-export interface HookContext<A = unknown> extends IslandContext {
+export interface HookContext<A = unknown> extends ComponentContext {
 	el: Element;
 	args: A;
 }
@@ -69,12 +69,6 @@ function call(inst: Instance, phase: keyof HookCallbacks): void {
 	}
 }
 
-function insideIsland(el: Element): boolean {
-	for (let n = el.parentNode as (ParentNode & Partial<Element>) | null; n; n = n.parentNode as typeof n) {
-		if (typeof n.getAttribute === "function" && n.getAttribute("data-tc-island") !== null) return true;
-	}
-	return false;
-}
 
 function newInstance(el: Element, spec: Spec): Instance {
 	const sc = scope();
@@ -130,7 +124,6 @@ function preservesOrder(insts: Instance[], specs: Spec[]): boolean {
 /** scanHooks mounts every defined, unmounted hook under root; idempotent. */
 export function scanHooks(root: ParentNode = document): void {
 	for (const el of hookElements(root)) {
-		if (insideIsland(el)) continue;
 		const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
 		const cur = instances.get(el) ?? [];
 		if (sameNames(cur, specs)) continue;
