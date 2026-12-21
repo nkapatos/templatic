@@ -127,9 +127,6 @@ func Run(opts Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, ps := range prep.pages {
-		s.Pages = append(s.Pages, ps.spec)
-	}
 	if err := renderPrepared(opts, prep, s, &unresolved); err != nil {
 		return nil, err
 	}
@@ -141,6 +138,10 @@ func Run(opts Options) (*Summary, error) {
 	prog, err := loadProgram(opts.Root)
 	if err != nil {
 		return nil, err
+	}
+	prep.resolvePageAssets(prog)
+	for _, ps := range prep.pages {
+		s.Pages = append(s.Pages, ps.spec)
 	}
 	if err := writeCommandsTS(opts, prog); err != nil {
 		return nil, err

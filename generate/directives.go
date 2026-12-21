@@ -22,6 +22,7 @@ type clientBinding struct {
 func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error) {
 	prefix := sanitizeID(componentID) + "_"
 	var out []clientBinding
+	nextRef := 0
 	var walk func([]parser.Node) error
 	walk = func(nodes []parser.Node) error {
 		for _, n := range nodes {
@@ -35,6 +36,8 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 				continue
 			}
 			var attrs []parser.Attribute
+			var ref string
+			var events []clientBinding
 			for _, a := range el.Attributes {
 				ca, ok := a.(*parser.ConstantAttribute)
 				if !ok {
@@ -65,13 +68,23 @@ func compileDirectives(ci *compInfo, componentID string) ([]clientBinding, error
 				if !validBindingName(b.Name) {
 					return fmt.Errorf("%s: %s must name a script identifier, got %q", ci.name, key, ca.Value)
 				}
-				b.Ref = prefix + "r" + strconv.Itoa(len(out))
-				out = append(out, b)
-				attrs = append(attrs, &parser.ConstantAttribute{
-					Key:   parser.ConstantAttributeKey{Name: "data-tc-ref"},
-					Value: b.Ref,
-				})
+				if ref == "" {
+					ref = prefix + "r" + strconv.Itoa(nextRef)
+					nextRef++
+					attrs = append(attrs, &parser.ConstantAttribute{
+						Key:   parser.ConstantAttributeKey{Name: "data-tc-ref"},
+						Value: ref,
+					})
+				}
+				b.Ref = ref
+				if b.Kind == "on" {
+					events = append(events, b)
+				} else {
+					out = append(out, b)
+				}
 			}
+			// An input handler must see the updated value regardless of attribute order.
+			out = append(out, events...)
 			el.Attributes = attrs
 			if err := walk(el.Children); err != nil {
 				return err

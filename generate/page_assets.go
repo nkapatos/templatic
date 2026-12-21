@@ -26,7 +26,6 @@ type Page struct {
 	Components []string
 }
 
-// clientComponent is a non-pragma component with script and/or style resources.
 type liveClientParam struct {
 	Name       string
 	TSType     string
@@ -263,7 +262,7 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 	}
 	slices.SortFunc(p.pages, func(a, b *pageSpec) int { return strings.Compare(a.ID, b.ID) })
 
-	// Build client modules for every non-pragma component with script/style.
+	// Directives can consume generated live signals without an authored script.
 	seenTags := map[string]*clientComponent{}
 	for _, ci := range all {
 		if !ci.hasMarkup {
@@ -275,11 +274,15 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 		scripts, styles := effectiveResources(ci)
 		script := strings.Join(scripts, "\n\n")
 		css := strings.Join(styles, "\n")
-		hasScript := strings.TrimSpace(script) != ""
+		id := componentID(ci, root)
+		bindings, err := compileDirectives(ci, id)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", ci.file.rel, err)
+		}
+		hasScript := len(bindings) > 0 || strings.TrimSpace(script) != ""
 		if !hasScript && strings.TrimSpace(css) == "" {
 			continue
 		}
-		id := componentID(ci, root)
 		tag := ""
 		if hasScript {
 			tag = componentTag(id)
@@ -299,7 +302,7 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 			Tag:       tag,
 			HasScript: hasScript,
 			HasStyle:  strings.TrimSpace(css) != "",
-			Bindings:  nil,
+			Bindings:  bindings,
 		}
 		if hasScript {
 			seenTags[tag] = cc
@@ -309,9 +312,11 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 			return nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
 		}
 		cc.Params = sig.params
-		for _, param := range sig.params {
-			if elem, ok := liveCellElem(param.typ, ci.file.imports); ok {
-				cc.LiveParams = append(cc.LiveParams, liveClientParam{Name: param.name, ElemGoType: elem})
+		if hasScript {
+			for _, param := range sig.params {
+				if elem, ok := liveCellElem(param.typ, ci.file.imports); ok {
+					cc.LiveParams = append(cc.LiveParams, liveClientParam{Name: param.name, ElemGoType: elem})
+				}
 			}
 		}
 		if len(sig.params) == 1 {
@@ -336,11 +341,6 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 		} else if cc.HasScript {
 			markClientRoot(ci, tag, "")
 		}
-		bindings, err := compileDirectives(ci, cc.ID)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", ci.file.rel, ci.name, err)
-		}
-		cc.Bindings = bindings
 		gen := p.clientDir + "/" + cc.Name + ".ts"
 		cc.ScriptFile = gen
 		if cc.HasStyle {
@@ -367,7 +367,11 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 		ci.comp.Children = append([]parser.Node{&parser.GoCode{Expression: parser.Expression{Value: "ctx = " + helper + "(ctx)"}}}, ci.comp.Children...)
 	}
 
-	// Resolve the component modules each page needs through composition.
+	return p, nil
+}
+
+func (p *prepared) resolvePageAssets(prog *program) {
+	regions := p.regionAssets(prog)
 	for _, ps := range p.pages {
 		seen := map[*compInfo]bool{}
 		var ids []string
@@ -392,12 +396,17 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 			}
 		}
 		walk(ps.ci)
+		if rendered, ok := regions[ps.ci]; ok {
+			needsBoot = true
+			for _, ci := range rendered {
+				walk(ci)
+			}
+		}
 		ps.comps = ids
 		ps.needsBoot = needsBoot
 		ps.spec.Components = append([]string(nil), ids...)
 		ps.file = GenDir + "/pages/" + ps.ID + ".ts"
 	}
-	return p, nil
 }
 
 func isIdentType(t string) bool {
