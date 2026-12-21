@@ -172,6 +172,9 @@ func Run(opts Options) (*Summary, error) {
 	if err := writeCommandsTS(opts, prog); err != nil {
 		return nil, err
 	}
+	if err := resetDir(filepath.Join(opts.genDir(), "islands")); err != nil {
+		return nil, err
+	}
 	for _, isl := range s.Islands {
 		if err := writeIslandTS(opts, prog, isl); err != nil {
 			return nil, fmt.Errorf("island %s: %w", isl.Tag, err)
