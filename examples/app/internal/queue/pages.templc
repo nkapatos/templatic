@@ -18,7 +18,7 @@ const (
 )
 
 // queuePage shows the shared queue and the stats, both world regions.
-templ queuePage(queue, stats *live.Region) {
+templc queuePage(queue, stats *live.Region) {
 	@page.Layout("Queue") {
 		<h1 class="text-2xl font-bold">Release queue</h1>
 		<p class="mt-2 text-slate-600 dark:text-slate-300">Drag a task by its handle, or use the arrows. Every open page shows the same order.</p>
@@ -34,7 +34,7 @@ templ queuePage(queue, stats *live.Region) {
 
 // tasksView is the queue region. The sortable hook drags its items; the
 // forms carry the native fallback.
-templ tasksView(tasks []Task) {
+templc tasksView(tasks []Task) {
 	<ol class="grid gap-1 [&_.sortable-ghost]:opacity-40" { ui.Hook("sortable", nil)... }>
 		for i, t := range tasks {
 			<li class={ taskLi } id={ "task-" + t.ID } data-id={ t.ID }>
@@ -52,7 +52,7 @@ templ tasksView(tasks []Task) {
 
 // statsView is the stats region. The text is the server's fallback; the
 // intl hook reformats it from the value and datetime attributes.
-templ statsView(s Stats) {
+templc statsView(s Stats) {
 	<dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
 		<dt class={ muted }>Revenue</dt>
 		<dd><data value={ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } data-currency={ s.Currency } { ui.Hook("intl", "currency")... }>{ strconv.FormatFloat(s.Revenue, 'f', 2, 64) } { s.Currency }</data></dd>
@@ -65,6 +65,6 @@ templ statsView(s Stats) {
 	</dl>
 }
 
-templ stamp(t time.Time, kind string) {
+templc stamp(t time.Time, kind string) {
 	<time datetime={ t.UTC().Format(time.RFC3339) } { ui.Hook("intl", kind)... }>{ t.UTC().Format("2006-01-02 15:04:05 UTC") }</time>
 }

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 )
 
 var errNoTask = live.Invalid("id", "no such task")
@@ -39,15 +39,15 @@ func Register(w *live.World) *Feature {
 	for _, t := range [][2]string{{"docs", "Write the docs"}, {"tests", "Fix flaky tests"}, {"tag", "Tag v0.1.0"}, {"notes", "Publish release notes"}, {"party", "Celebrate"}} {
 		b.tasks = append(b.tasks, Task{ID: t[0], Title: t[1]})
 	}
-	b.queue = w.Region("queue.tasks", func() templ.Component { return tasksView(b.allTasks()) })
-	b.stats = w.Region("queue.stats", func() templ.Component { return statsView(b.allStats()) })
+	b.queue = w.Region("queue.tasks", func() templc.Component { return tasksView(b.allTasks()) })
+	b.stats = w.Region("queue.stats", func() templc.Component { return statsView(b.allStats()) })
 	Move.Handle(w, func(_ *live.Session, in MoveIn) (any, error) {
 		return nil, b.move(in)
 	})
 	go b.tick(2 * time.Second)
 
 	return &Feature{
-		Page: templ.Handler(queuePage(b.queue, b.stats)),
+		Page: templc.Handler(queuePage(b.queue, b.stats)),
 		// The arrows cannot send a bad input, so a refusal is plain text.
 		Move: Move.Form(w, nil),
 	}

@@ -8,7 +8,7 @@ import (
 )
 
 // List is the index page: every item with its live like count.
-templ List(items []Item, likes map[string]*live.Cell[int]) {
+templc List(items []Item, likes map[string]*live.Cell[int]) {
 	@page.Layout("Items") {
 		<h1 class="text-2xl font-bold">Items</h1>
 		<ul class="mt-4 divide-y divide-slate-200 dark:divide-slate-700">
@@ -23,7 +23,7 @@ templ List(items []Item, likes map[string]*live.Cell[int]) {
 }
 
 // Detail is one item's page, at /items/{id}.
-templ Detail(it Item, likes *live.Cell[int]) {
+templc Detail(it Item, likes *live.Cell[int]) {
 	@page.Layout(it.Name) {
 		<h1 class="text-2xl font-bold">{ it.Name }</h1>
 		<p class="mt-2">{ it.Note }</p>

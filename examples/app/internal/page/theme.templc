@@ -1,0 +1,31 @@
+package page
+
+// ThemeToggleProps are the theme toggle's server-rendered props.
+type ThemeToggleProps struct {
+	Theme  string `json:"theme"`
+	Back   string `json:"back"`
+	Cookie string `json:"cookie"`
+	MaxAge int    `json:"maxAge"`
+}
+
+// ThemeToggle switches the theme in place with JS and posts the same form
+// without it.
+templc ThemeToggle(props ThemeToggleProps) {
+	<form class="ml-auto" method="post" action="/theme" on:submit="toggle">
+		<input type="hidden" name="theme" value={ other(props.Theme) }/>
+		<input type="hidden" name="back" value={ props.Back }/>
+		<button type="submit" class={ SummaryClass }><span bind:text="label">Switch to { other(props.Theme) }</span></button>
+	</form>
+	<script>
+		const current = state(props?.theme ?? "light");
+		const label = state(current.value === "dark" ? "Switch to light" : "Switch to dark");
+		const toggle = (ev: Event) => {
+			ev.preventDefault();
+			const next = current.value === "dark" ? "light" : "dark";
+			current.value = next;
+			label.value = `Switch to ${next === "dark" ? "light" : "dark"}`;
+			document.documentElement.dataset.theme = next;
+			document.cookie = `${props?.cookie ?? "theme"}=${next}; path=/; max-age=${props?.maxAge ?? 0}; samesite=lax`;
+		};
+	</script>
+}

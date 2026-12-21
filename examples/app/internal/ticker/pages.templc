@@ -16,7 +16,7 @@ const (
 )
 
 // tickerPage is the board: every price and direction is its own cell.
-templ tickerPage(b *board) {
+templc tickerPage(b *board) {
 	@page.Layout("Ticker") {
 		<h1 class="text-2xl font-bold">Ticker</h1>
 		<p class={ "mt-1", muted }>As of @ui.Cell(b.asOf)</p>

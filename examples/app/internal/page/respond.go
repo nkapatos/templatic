@@ -3,8 +3,8 @@ package page
 import (
 	"net/http"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic/ui"
 )
 
@@ -23,5 +23,5 @@ func Refused(render func(rw http.ResponseWriter, r *http.Request, failed ui.Opti
 
 // ServeNotFound renders the not-found page with msg and 404.
 func ServeNotFound(rw http.ResponseWriter, r *http.Request, msg string) {
-	templ.Handler(NotFound(msg), templ.WithStatus(http.StatusNotFound)).ServeHTTP(rw, r)
+	templc.Handler(NotFound(msg), templc.WithStatus(http.StatusNotFound)).ServeHTTP(rw, r)
 }

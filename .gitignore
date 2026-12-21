@@ -31,3 +31,7 @@ node_modules
 # Claude Code: machine-local settings and worktrees (the skills are shared)
 .claude/settings.local.json
 .claude/worktrees/
+
+# Vim swap files
+*.swp
+*.swo

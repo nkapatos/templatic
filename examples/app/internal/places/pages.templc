@@ -35,7 +35,7 @@ var Page = templ.Handler(mapPage(offices))
 // replaces it with a Leaflet map when it mounts.
 //
 //templatic:island tag=place-map props=MapProps variant=lit
-templ PlaceMap(props MapProps) {
+templc PlaceMap(props MapProps) {
 	<table class="mt-4 text-sm tabular-nums">
 		<caption class="text-left text-slate-500 dark:text-slate-400">Offices</caption>
 		<thead><tr><th class="pr-4 text-left">Place</th><th class="pr-4 text-left">Latitude</th><th class="text-left">Longitude</th></tr></thead>
@@ -48,7 +48,7 @@ templ PlaceMap(props MapProps) {
 }
 
 // mapPage is the only page that renders the island, so the only one that loads Leaflet.
-templ mapPage(props MapProps) {
+templc mapPage(props MapProps) {
 	@page.Layout("Map") {
 		<h1 class="text-2xl font-bold">Offices</h1>
 		@PlaceMapIsland(props)

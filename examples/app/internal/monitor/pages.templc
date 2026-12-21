@@ -19,7 +19,7 @@ const (
 
 // livePage is the traffic chart and the log, each with the buttons that
 // change it for every page.
-templ livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
+templc livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
 	@page.Layout("Live") {
 		<h1 class="text-2xl font-bold">Live</h1>
 		<section class={ card }>
@@ -63,7 +63,7 @@ templ livePage(chart ChartProps, logs LogProps, rate *live.Cell[int]) {
 // JavaScript show. The lit element replaces it when it mounts.
 //
 //templatic:island tag=traffic-chart props=ChartProps variant=lit bind=series:traffic.series bind=window:traffic.window
-templ TrafficChart(props ChartProps) {
+templc TrafficChart(props ChartProps) {
 	<div class="mt-4">
 		if n := len(props.Series); n > 0 {
 			<p class={ latest }>{ strconv.Itoa(props.Series[n-1]) } <span class={ muted }>req/s now</span></p>
@@ -85,7 +85,7 @@ templ TrafficChart(props ChartProps) {
 // replaces it with a virtual list of every row when it mounts.
 //
 //templatic:island tag=log-list props=LogProps variant=lit bind=rows:log.rows
-templ LogList(props LogProps) {
+templc LogList(props LogProps) {
 	<div class="mt-4">
 		{{ rows := props.Rows.Items() }}
 		<p class={ muted }>{ strconv.Itoa(len(rows)) } rows at load time; the newest { strconv.Itoa(fallbackRows) } are below. Scrolling through all of them needs JavaScript.</p>

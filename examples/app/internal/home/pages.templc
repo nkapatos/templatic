@@ -18,7 +18,7 @@ const (
 
 // homePage shows the tank, the count and the tip card; failed is nil on a
 // plain render and ui.Failed after a refused native Add.
-templ homePage(st *state, tip int, failed ui.Option) {
+templc homePage(st *state, tip int, failed ui.Option) {
 	@page.Layout("Home") {
 		<h1 class="text-3xl font-bold tracking-tight">templatic</h1>
 		<p class="mt-2 text-slate-600 dark:text-slate-300">
@@ -95,7 +95,7 @@ templ homePage(st *state, tip int, failed ui.Option) {
 // level is the count region's markup: the green badge is rendered only
 // once the count reaches Goal, so a page loaded below it gets its classes
 // by a swap.
-templ level(n int) {
+templc level(n int) {
 	if n >= Goal {
 		<p class="inline-block rounded-full bg-emerald-600 px-3 py-1 text-sm font-semibold text-white ring-4 ring-emerald-200">
 			Goal reached
@@ -108,7 +108,7 @@ templ level(n int) {
 }
 
 // helpPage is the help dialog's content as a page, for a browser without JS.
-templ helpPage() {
+templc helpPage() {
 	@page.Layout("Help") {
 		<h1 class="text-2xl font-bold">Help</h1>
 		@helpBody()
@@ -116,7 +116,7 @@ templ helpPage() {
 	}
 }
 
-templ helpBody() {
+templc helpBody() {
 	<ul class="mt-2 list-disc space-y-1 pl-5">
 		<li><strong>Menu</strong>: click it, press Escape or click outside to close.</li>
 		<li><strong>Theme</strong>: the choice is a cookie; the server reads it before the page paints.</li>
@@ -126,8 +126,7 @@ templ helpBody() {
 
 // TipCard is tip n's card. The id differs per tip, so a swap inserts a new
 // card instead of morphing the old one: the menu hook mounts on it.
-//templatic:region topic-of=tipTopic
-templ TipCard(n int) {
+templc TipCard(n int) {
 	<article class={ card } id={ "tip-" + strconv.Itoa(n) }>
 		<header class="flex items-center justify-between">
 			<h2 class="text-lg font-semibold">{ tips[n].Title }</h2>
@@ -148,7 +147,7 @@ templ TipCard(n int) {
 
 // Static is the home page with no live state: plain templ and the
 // bundle's hashed CSS and images.
-templ Static() {
+templc Static() {
 	@page.StaticLayout("Home") {
 		<h1 class="text-3xl font-bold tracking-tight">Plain pages</h1>
 		<p class="mt-2">
@@ -165,7 +164,7 @@ templ Static() {
 }
 
 // About is the second page with no live state.
-templ About() {
+templc About() {
 	@page.StaticLayout("About") {
 		<h1 class="text-2xl font-bold">About</h1>
 		<p class="mt-2">A hashed file never changes, so it is cached for a year. A deploy that changes it gets a new name.</p>

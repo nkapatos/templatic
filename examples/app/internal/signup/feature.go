@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
@@ -39,10 +39,10 @@ func Register(w *live.World) *Feature {
 	})
 	props := FormProps{Plans: Plans}
 	return &Feature{
-		Page: templ.Handler(signupPage(props, nil, u.taken)),
+		Page: templc.Handler(signupPage(props, nil, u.taken)),
 		// Refused input renders the page again with 422.
 		Post: SignUp.Form(w, page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
-			templ.Handler(signupPage(props, failed, u.taken), templ.WithStatus(status)).ServeHTTP(rw, r)
+			templc.Handler(signupPage(props, failed, u.taken), templc.WithStatus(status)).ServeHTTP(rw, r)
 		})),
 	}
 }

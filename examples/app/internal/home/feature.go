@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
@@ -18,6 +18,11 @@ type state struct {
 	count *live.Cell[int]
 	level *live.Region
 }
+
+// TipCardRegion renders a tip card into a session's tip region.
+var TipCardRegion = live.DeclareSessionRegion[int](tipTopic)
+
+func init() { TipCardRegion.Renders(TipCard) }
 
 // Feature holds the handlers the app routes.
 type Feature struct {
@@ -35,7 +40,7 @@ func Register(w *live.World) *Feature {
 		tank:  live.NewCell(w, "tank.level", 50),
 		count: live.NewCell(w, "count", 0),
 	}
-	st.level = w.Region("count.level", func() templ.Component { return level(st.count.Get()) })
+	st.level = w.Region("count.level", func() templc.Component { return level(st.count.Get()) })
 	go drain(st.tank, time.Second)
 
 	// The next tip is swapped into this page's card, and the URL follows it.
@@ -48,7 +53,7 @@ func Register(w *live.World) *Feature {
 
 	home := func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
 		tip := tipIndex(r.URL.Query().Get("tip"))
-		templ.Handler(homePage(st, tip, failed), templ.WithStatus(status)).ServeHTTP(rw, r)
+		templc.Handler(homePage(st, tip, failed), templc.WithStatus(status)).ServeHTTP(rw, r)
 	}
 	Fill.Handle(w, func(_ *live.Session, in FillIn) (any, error) {
 		st.tank.Update(func(v int) int { return min(v+in.Amount, Capacity) })
@@ -67,7 +72,7 @@ func Register(w *live.World) *Feature {
 	})
 	return &Feature{
 		Home:  http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { home(rw, r, nil, http.StatusOK) }),
-		Help:  templ.Handler(helpPage()),
+		Help:  templc.Handler(helpPage()),
 		Fill:  Fill.Form(w, nil),
 		Empty: Empty.Form(w, nil),
 		Add:   Add.Form(w, page.Refused(home)),

@@ -33,7 +33,7 @@ var eventClass = map[string]string{
 }
 
 // loginPage is the sign-in form; failed is the message after a refused attempt.
-templ loginPage(failed string) {
+templc loginPage(failed string) {
 	@page.Layout("Log in") {
 		<h1 class="text-2xl font-bold">Log in</h1>
 		<p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -53,7 +53,7 @@ templ loginPage(failed string) {
 // roomPage is a room: its chat and post form, the notice with the admin
 // form, the wave button, the board log and the activity log. postFailed and
 // noticeFailed are ui.Failed after a refused native post or notice, else nil.
-templ roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) {
+templc roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) {
 	@page.Layout("#" + room) {
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<nav class="flex gap-1" aria-label="Rooms">
@@ -113,7 +113,7 @@ templ roomPage(u User, room string, chat *live.Collection[Message], activity *li
 
 // messageView is one chat line, inside the <li> its collection renders,
 // with a like and a delete form, enhanced by the runtime with native fallback.
-templ messageView(m Message) {
+templc messageView(m Message) {
 	<time class={ timeClass }>{ m.At.Format("15:04:05") }</time>
 	<strong>{ m.Author }</strong>
 	<span>{ m.Text }</span>
@@ -126,13 +126,13 @@ templ messageView(m Message) {
 }
 
 // eventView is one activity line, inside the <li> its collection renders.
-templ eventView(e Event) {
+templc eventView(e Event) {
 	<time class={ timeClass }>{ e.At.Format("15:04:05") }</time>
 	{ e.Text }
 }
 
 // boardView is the board region's markup, newest first.
-templ boardView(entries []Entry) {
+templc boardView(entries []Entry) {
 	<ul class="mt-1 text-sm">
 		for _, e := range entries {
 			<li><b>{ e.Who }</b> { e.What }</li>

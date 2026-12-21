@@ -1,7 +1,6 @@
-// The global client entry: loaded on every page. Each hook is its own
-// module; an element opts in with ui.Hook(name, args) in the markup.
+// The global client entry: loaded on every page. Optional hooks live here;
+// component behavior is generated from the .templc scripts.
 import "./menu";
-import "./theme";
 import "./dialog";
 import "./search";
 import "./sortable";

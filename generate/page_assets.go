@@ -636,6 +636,37 @@ func findPageComponents(root, module string, p *prepared) ([]*compInfo, error) {
 		})
 	}
 	scanFile := func(gi *goFileInfo) {
+		// Local variables holding a component call, such as `c := roomPage(...)`,
+		// resolve at the Handler call that uses them.
+		vars := map[string]*compInfo{}
+		var resolveExpr func(ast.Expr) *compInfo
+		resolveExpr = func(e ast.Expr) *compInfo {
+			switch x := e.(type) {
+			case *ast.ParenExpr:
+				return resolveExpr(x.X)
+			case *ast.Ident:
+				return vars[x.Name]
+			case *ast.CallExpr:
+				return resolveCompCall(x.Fun, gi)
+			}
+			return nil
+		}
+		ast.Inspect(gi.file, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok {
+				return true
+			}
+			for i, lhs := range as.Lhs {
+				id, ok := lhs.(*ast.Ident)
+				if !ok || i >= len(as.Rhs) {
+					continue
+				}
+				if ci := resolveExpr(as.Rhs[i]); ci != nil {
+					vars[id.Name] = ci
+				}
+			}
+			return true
+		})
 		ast.Inspect(gi.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -660,6 +691,12 @@ func findPageComponents(root, module string, p *prepared) ([]*compInfo, error) {
 				return true
 			}
 			local := map[*compInfo]bool{}
+			if id, ok := call.Args[0].(*ast.Ident); ok {
+				if ci := vars[id.Name]; ci != nil {
+					add(ci)
+				}
+				return true
+			}
 			visitExpr(call.Args[0], gi, local)
 			for ci := range local {
 				add(ci)

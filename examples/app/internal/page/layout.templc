@@ -31,7 +31,7 @@ var StaticNav = []Link{
 
 // Layout is the document every live page renders in; Middleware must
 // have run.
-templ Layout(title string) {
+templc Layout(title string) {
 	@document(title, Nav, true) {
 		{ children... }
 	}
@@ -39,14 +39,14 @@ templ Layout(title string) {
 
 // StaticLayout is the document of a page with no live state: Boot loads
 // the bundle but opens no live channel.
-templ StaticLayout(title string) {
+templc StaticLayout(title string) {
 	@document(title, StaticNav, false) {
 		{ children... }
 	}
 }
 
 // The server paints the theme from the cookie, so the first paint is right.
-templ document(title string, nav []Link, isLive bool) {
+templc document(title string, nav []Link, isLive bool) {
 	{{ in := From(ctx) }}
 	<!DOCTYPE html>
 	<html lang="en" data-theme={ in.Theme }>
@@ -78,13 +78,7 @@ templ document(title string, nav []Link, isLive bool) {
 							<li><a class={ MenuItemClass } href="/help">Help</a></li>
 						</ul>
 					</details>
-					// Without JS the form POSTs and the server sets the cookie;
-					// with JS the hook sets it and repaints in place.
-					<form class="ml-auto" method="post" action="/theme" { ui.Hook("theme", themeArgs())... }>
-						<input type="hidden" name="theme" value={ other(in.Theme) }/>
-						<input type="hidden" name="back" value={ in.Path }/>
-						<button type="submit" class={ SummaryClass }>Switch to { other(in.Theme) }</button>
-					</form>
+					@ThemeToggle(themeToggleProps(in))
 				</nav>
 			</header>
 			<main class="mx-auto max-w-4xl px-4 py-8">
@@ -100,7 +94,7 @@ templ document(title string, nav []Link, isLive bool) {
 }
 
 // NotFound is the 404 page.
-templ NotFound(message string) {
+templc NotFound(message string) {
 	@Layout("Not found") {
 		<h1 class="text-2xl font-bold">Not found</h1>
 		<p class="mt-2">{ message }</p>
@@ -109,7 +103,7 @@ templ NotFound(message string) {
 }
 
 // StaticNotFound is the 404 page of the pages with no live state.
-templ StaticNotFound() {
+templc StaticNotFound() {
 	@StaticLayout("Not found") {
 		<h1 class="text-2xl font-bold">Not found</h1>
 		<p class="mt-4"><a class="text-indigo-700 underline dark:text-indigo-300" href="/">Home</a></p>

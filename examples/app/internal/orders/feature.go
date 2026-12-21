@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
@@ -16,6 +16,11 @@ import (
 // FreshPath is the variation of /orders whose table catches up when its
 // live channel connects.
 const FreshPath = "/orders/fresh"
+
+// TableRegion renders the orders table into a session's table region.
+var TableRegion = live.DeclareSessionRegion[Result](TableTopic)
+
+func init() { TableRegion.Renders(Table) }
 
 // viewOf is the View each session's table last showed.
 var viewOf = live.DeclareSessionValue("orders.view", func() View { return View{}.Clean() })
@@ -91,7 +96,7 @@ func Register(w *live.World) *Feature {
 	edit := func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
 		id := r.PathValue("id")
 		if id == "" {
-			templ.Handler(newPage(failed), templ.WithStatus(status)).ServeHTTP(rw, r)
+			templc.Handler(newPage(failed), templc.WithStatus(status)).ServeHTTP(rw, r)
 			return
 		}
 		o, ok := st.get(id)
@@ -99,12 +104,12 @@ func Register(w *live.World) *Feature {
 			page.ServeNotFound(rw, r, "There is no order "+id+".")
 			return
 		}
-		templ.Handler(editPage(o, failed), templ.WithStatus(status)).ServeHTTP(rw, r)
+		templc.Handler(editPage(o, failed), templc.WithStatus(status)).ServeHTTP(rw, r)
 	}
 	form := func(rw http.ResponseWriter, r *http.Request) { edit(rw, r, nil, http.StatusOK) }
 	return &Feature{
 		Table: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			templ.Handler(tablePage(f.rows, f.last, st.query(ParseView(r.URL.Query())))).ServeHTTP(rw, r)
+			templc.Handler(tablePage(f.rows, f.last, st.query(ParseView(r.URL.Query())))).ServeHTTP(rw, r)
 		}),
 		New:  http.HandlerFunc(form),
 		Edit: http.HandlerFunc(form),
@@ -112,7 +117,7 @@ func Register(w *live.World) *Feature {
 		// renders the form again with 422.
 		Save: Save.Form(w, page.Refused(edit)),
 		Client: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			templ.Handler(clientPage(TableProps{Orders: f.all.Snapshot()})).ServeHTTP(rw, r)
+			templc.Handler(clientPage(TableProps{Orders: f.all.Snapshot()})).ServeHTTP(rw, r)
 		}),
 	}
 }

@@ -62,15 +62,13 @@ func SetTheme(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
-// ThemeArgs are the theme hook's arguments; client/theme.ts declares the
-// same shape by hand.
-type ThemeArgs struct {
-	Cookie string `json:"cookie"`
-	MaxAge int    `json:"maxAge"`
-}
-
-func themeArgs() ThemeArgs {
-	return ThemeArgs{Cookie: ThemeCookie, MaxAge: int(themeMaxAge.Seconds())}
+func themeToggleProps(in Info) ThemeToggleProps {
+	return ThemeToggleProps{
+		Theme:  in.Theme,
+		Back:   in.Path,
+		Cookie: ThemeCookie,
+		MaxAge: int(themeMaxAge.Seconds()),
+	}
 }
 
 // other is the theme the toggle switches to.

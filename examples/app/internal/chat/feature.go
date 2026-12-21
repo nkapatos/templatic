@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
@@ -69,14 +69,14 @@ func Register(w *live.World, l *Logins) *Feature {
 		// Tail: a room reads top to bottom, new messages at the bottom.
 		rooms: live.NewCollectionFamily(w, "chat.room", Message.Key).
 			Renders(messageView).Elements("ol", "li").Tail().Limit(keepMessages).
-			ItemAttrs(func(Message) templ.Attributes { return templ.Attributes{"class": messageClass} }),
+			ItemAttrs(func(Message) templc.Attributes { return templc.Attributes{"class": messageClass} }),
 		// No Tail: the newest event goes on top. The class comes from the item.
 		activity: live.NewCollection(w, ActivityTopic, Event.Key).
 			Renders(eventView).Elements("ul", "li").Limit(keepEvents).
-			ItemAttrs(func(e Event) templ.Attributes { return templ.Attributes{"class": eventClass[e.Kind]} }),
+			ItemAttrs(func(e Event) templc.Attributes { return templc.Attributes{"class": eventClass[e.Kind]} }),
 		notice: live.NewCell(w, "chat.notice", "Welcome. No notice yet."),
 	}
-	f.board = w.Region("chat.board", func() templ.Component {
+	f.board = w.Region("chat.board", func() templc.Component {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		return boardView(slices.Clone(f.entries))
@@ -110,7 +110,7 @@ func Register(w *live.World, l *Logins) *Feature {
 		u := userOf(r)
 		templatic.SeedPage(r, live.TokenParam(userParam, u.Name))
 		c := roomPage(u, name, f.room(name), f.activity, f.notice, f.board, postFailed, noticeFailed)
-		templ.Handler(c, templ.WithStatus(status)).ServeHTTP(rw, r)
+		templc.Handler(c, templc.WithStatus(status)).ServeHTTP(rw, r)
 	}
 	// Refused input renders the room again with 422 and the errors on the
 	// form that posted; anything else is its status alone.
@@ -154,12 +154,12 @@ func Register(w *live.World, l *Logins) *Feature {
 
 	return &Feature{
 		Login: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			templ.Handler(loginPage("")).ServeHTTP(rw, r)
+			templc.Handler(loginPage("")).ServeHTTP(rw, r)
 		}),
 		LoginPost: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			id := l.login(r.PostFormValue("name"), r.PostFormValue("password"))
 			if id == "" {
-				templ.Handler(loginPage("Wrong name or password."), templ.WithStatus(http.StatusUnauthorized)).ServeHTTP(rw, r)
+				templc.Handler(loginPage("Wrong name or password."), templc.WithStatus(http.StatusUnauthorized)).ServeHTTP(rw, r)
 				return
 			}
 			http.SetCookie(rw, &http.Cookie{Name: Cookie, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
