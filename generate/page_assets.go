@@ -55,10 +55,11 @@ type clientComponent struct {
 }
 
 type sourceUnit struct {
-	pf        *parsedFile
-	templatic bool
-	extra     []string
-	ciByNode  map[int]*compInfo
+	pf              *parsedFile
+	templatic       bool
+	attrProbePrefix string
+	extra           []string
+	ciByNode        map[int]*compInfo
 }
 
 type prepared struct {
@@ -191,6 +192,9 @@ func prepareRun(opts Options, files []string) (*prepared, error) {
 		}
 		pf := &parsedFile{abs: abs, rel: rel, tf: tf, imports: templImports(tf.TemplateFile), templatic: isTemplatic}
 		u := &sourceUnit{pf: pf, templatic: isTemplatic, ciByNode: map[int]*compInfo{}}
+		if isTemplatic {
+			u.attrProbePrefix = attributeProbePrefix(src)
+		}
 		for i, node := range tf.Nodes {
 			comp, ok := node.(*parser.HTMLTemplate)
 			if !ok {

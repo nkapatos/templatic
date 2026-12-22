@@ -18,7 +18,7 @@ templc tickerPage(b *board) {
 		<p class={ "mt-1", muted }>As of @b.asOf</p>
 		<ol class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-1">
 			for _, sym := range b.symbols {
-				<li class={ row } { b.cell(b.dir, sym).Attr("data-dir")... }>
+				<li class={ row } data-dir={ b.cell(b.dir, sym) }>
 					<span class="font-semibold">{ sym }</span>
 					<span class={ price }>
 						@b.cell(b.price, sym)

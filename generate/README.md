@@ -11,6 +11,17 @@ the plugin API:
 
 Plugins that ship with templatic are in [`plugins/`](../plugins).
 
+## Live attributes
+
+In `.templc`, an attribute expression of type `*live.Cell[T]` renders the
+cell's current value on the server and follows later updates. For example,
+`<meter value={ tank }></meter>` binds `value` to `tank`. Use
+`value={ tank.Get() }` for a snapshot instead. Ordinary Go values keep templ's
+attribute semantics, and plain `.templ` files are unchanged.
+
+A live cell can bind `class`, `value`, `data-*` (except `data-tc-*`) or
+`aria-*`. This uses the existing live channel, not a component script.
+
 ## Component bindings
 
 `bind:text` and `bind:show` accept a signal or a synchronous getter, such as
@@ -42,6 +53,7 @@ such as a chart instance.
 | `layout.go` | `GenDir` (`.templatic`), the marker file, path checks, dist generations, atomic writes |
 | `render_file.go` | template Go emission and style text extraction |
 | `directives.go` | lowers template bindings, element refs and events |
+| `live_attributes.go` | resolves and lowers typed live attribute expressions before final Go emission |
 | `render_sources.go` | emits component modules, lifecycle callbacks and page entries |
 | `page_assets.go`, `region_assets.go` | resolve page dependencies through composition and live regions |
 | `gen_go.go` | the `_tc.go` writer: imports and unresolved qualifier check |

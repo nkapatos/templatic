@@ -170,9 +170,11 @@ contracts apps rely on:
   the page). An ended page gets a resync with the reason and reloads through
   the app's own handler, unless it handles the end itself (`onSessionEnd`);
   a refusal does not reload, because reconnecting would be refused again.
-- **The generator reads Go through the type checker**, after templ's
-  generation: real types across packages, aliases, embedded fields,
-  constants and build tags, instead of resolving syntax by hand.
+- **The generator reads Go through the type checker:** real types across
+  packages, aliases, embedded fields, constants and build tags. When
+  lowering depends on a type, such as a live attribute expression, the
+  generator checks a temporary Go overlay in the expression's real scope
+  before emitting the final template Go.
 - **JSON follows `encoding/json/v2`** on both sides of the wire. Empty
   collections are empty, not null, so the generated types are true; input
   is strict. A Go type that cannot cross the wire fails the build rather

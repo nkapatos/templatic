@@ -16,7 +16,7 @@ import (
 
 const liveImport = templaticImport + "/live"
 
-// program is the app module type-checked once per run, after templ generation.
+// program holds the app's type-checked packages and constructor calls.
 type program struct {
 	root  string
 	fset  *token.FileSet
@@ -38,21 +38,11 @@ const loadMode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
 
 // loadProgram type-checks every package of the module at root. Errors in a package that imports live fail the load; other packages' errors are the compiler's to report.
 func loadProgram(root string) (*program, error) {
-	abs, err := filepath.Abs(root)
+	p, err := loadAppPackages(root, nil)
 	if err != nil {
 		return nil, err
 	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = real
-	}
-	fset := token.NewFileSet()
-	pkgs, err := packages.Load(&packages.Config{Mode: loadMode, Dir: abs, Fset: fset}, "./...")
-	if err != nil {
-		return nil, fmt.Errorf("generate: load packages: %w", err)
-	}
-	slices.SortFunc(pkgs, func(a, b *packages.Package) int { return strings.Compare(a.PkgPath, b.PkgPath) })
-	p := &program{root: abs, fset: fset, pkgs: pkgs}
-	for _, pkg := range pkgs {
+	for _, pkg := range p.pkgs {
 		if pkg.Imports[liveImport] == nil {
 			continue
 		}
@@ -62,6 +52,23 @@ func loadProgram(root string) (*program, error) {
 		p.scanLiveCalls(pkg)
 	}
 	return p, nil
+}
+
+func loadAppPackages(root string, overlay map[string][]byte) (*program, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	}
+	fset := token.NewFileSet()
+	pkgs, err := packages.Load(&packages.Config{Mode: loadMode, Dir: abs, Fset: fset, Overlay: overlay}, "./...")
+	if err != nil {
+		return nil, fmt.Errorf("generate: load packages: %w", err)
+	}
+	slices.SortFunc(pkgs, func(a, b *packages.Package) int { return strings.Compare(a.PkgPath, b.PkgPath) })
+	return &program{root: abs, fset: fset, pkgs: pkgs}, nil
 }
 
 func pkgErr(pkg *packages.Package) error {

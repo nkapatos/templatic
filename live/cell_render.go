@@ -37,10 +37,7 @@ func (d *SessionCellDecl[T]) Attr(name string, value T) templ.Attributes {
 
 func cellAttrs(topic, name string, value any) templ.Attributes {
 	a := strings.ToLower(name)
-	ok := a == "class" || a == "value" ||
-		(strings.HasPrefix(a, "data-") && len(a) > len("data-") && !strings.HasPrefix(a, "data-tc-")) ||
-		(strings.HasPrefix(a, "aria-") && len(a) > len("aria-"))
-	if !ok || !markup.ValidName(a) {
+	if !markup.ValidCellAttribute(a) {
 		panic("templatic: a cell can bind only data-*, aria-*, class or value, not " + name)
 	}
 	out := templ.Attributes{"data-tc-a": "", "data-tc-a-" + a: topic}

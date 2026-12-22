@@ -33,7 +33,7 @@ templc homePage(st *state, tip int, failed ui.Option) {
 				<span class="ml-1 text-xl font-normal text-slate-500">/ { strconv.Itoa(Capacity) }</span>
 			</p>
 			// Attribute: the same value drives the meter's value attribute.
-			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } { st.tank.Attr("value")... }></meter>
+			<meter class="mt-2 h-6 w-full" min="0" max={ strconv.Itoa(Capacity) } low="20" high="80" optimum={ strconv.Itoa(Capacity) } value={ st.tank }></meter>
 			// Buttons are enhanced by the runtime and carry a native fallback action.
 			<div class="mt-4 flex gap-2">
 				@ui.Button(Fill, FillIn{Amount: 10}, ui.PostTo("/tank/fill"), ui.Class(button)) {

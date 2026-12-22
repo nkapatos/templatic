@@ -45,6 +45,14 @@ func ValidName(name string) bool {
 	return true
 }
 
+// ValidCellAttribute reports whether a live cell may update the attribute.
+func ValidCellAttribute(name string) bool {
+	a := strings.ToLower(name)
+	return ValidName(a) && (a == "class" || a == "value" ||
+		(strings.HasPrefix(a, "data-") && len(a) > len("data-") && !strings.HasPrefix(a, "data-tc-")) ||
+		(strings.HasPrefix(a, "aria-") && len(a) > len("aria-")))
+}
+
 // ValidTag reports whether tag is a lowercase-kebab custom element name starting with a-z.
 func ValidTag(tag string) bool {
 	if tag == "" || tag[0] < 'a' || tag[0] > 'z' || strings.Contains(tag, "--") {

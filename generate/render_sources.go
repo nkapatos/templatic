@@ -14,52 +14,42 @@ import (
 	"strings"
 )
 
-// renderPrepared emits the Go output and glue for files prepared by prepareRun.
+// renderPrepared emits Go and uses a temporary type-checking overlay for live attribute candidates.
 func renderPrepared(opts Options, p *prepared, s *Summary, pending *[]unresolvedQuals) error {
+	files := map[string]liveAttrFile{}
+	overlay := map[string][]byte{}
 	for _, u := range p.units {
 		rel := u.pf.rel
 		tf := u.pf.tf.TemplateFile
-		abs := u.pf.abs
-
-		if !u.templatic {
-			formatted, err := emitGo(tf, filepath.ToSlash(rel))
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			formatted = rewriteTemplImports(formatted)
-			formatted, err = pruneUnusedTemplaticImport(formatted)
-			if err != nil {
-				return fmt.Errorf("%s: %w", rel, err)
-			}
-			goPath := strings.TrimSuffix(abs, ".templ") + "_templ.go"
+		goPath := templateGoPath(u.pf.abs)
+		var candidates []liveAttrCandidate
+		if u.templatic {
+			candidates = liveAttrCandidates(tf)
+		}
+		var formatted []byte
+		var err error
+		if len(candidates) != 0 {
+			formatted, err = emitAttrProbes(tf, rel, u.attrProbePrefix, candidates)
+			files[goPath] = liveAttrFile{unit: u, candidates: candidates}
+			overlay[goPath] = formatted
+		} else {
+			formatted, err = renderTemplateGo(tf, rel, u.templatic)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		if len(candidates) == 0 {
 			if err := writeAtomic(goPath, formatted); err != nil {
 				return err
 			}
-			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templ")+"_templ.go")
+		}
+		s.Emitted = append(s.Emitted, templateGoPath(rel))
+		if !u.templatic {
 			continue
 		}
 
-		formatted, err := emitGo(tf, filepath.ToSlash(rel))
-		if err != nil {
-			return fmt.Errorf("%s: %w", rel, err)
-		}
-		formatted, err = pruneUnusedTemplaticImport(formatted)
-		if err != nil {
-			return fmt.Errorf("%s: %w", rel, err)
-		}
-		formatted, err = rewriteTemplcImports(formatted)
-		if err != nil {
-			return fmt.Errorf("%s: %w", rel, err)
-		}
-		goPath := strings.TrimSuffix(abs, ".templc") + "_templc.go"
-		if err := writeAtomic(goPath, formatted); err != nil {
-			return err
-		}
-		s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_templc.go")
-
-		decls := u.extra
-		genPath := strings.TrimSuffix(abs, ".templc") + "_tc.go"
-		wrote, unresolved, err := writeGenGo(genPath, formatted, decls)
+		genPath := strings.TrimSuffix(u.pf.abs, ".templc") + "_tc.go"
+		wrote, unresolved, err := writeGenGo(genPath, formatted, u.extra)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
@@ -79,6 +69,22 @@ func renderPrepared(opts Options, p *prepared, s *Summary, pending *[]unresolved
 				return err
 			}
 			s.Emitted = append(s.Emitted, strings.TrimSuffix(rel, ".templc")+"_tc.go")
+		}
+	}
+	if err := lowerLiveAttributes(opts.Root, files, overlay); err != nil {
+		return err
+	}
+	for _, u := range p.units {
+		goPath := templateGoPath(u.pf.abs)
+		if _, ok := files[goPath]; !ok {
+			continue
+		}
+		formatted, err := renderTemplateGo(u.pf.tf.TemplateFile, u.pf.rel, u.templatic)
+		if err != nil {
+			return fmt.Errorf("%s: %w", u.pf.rel, err)
+		}
+		if err := writeAtomic(goPath, formatted); err != nil {
+			return err
 		}
 	}
 	return nil
