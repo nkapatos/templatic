@@ -1,0 +1,22 @@
+package orders
+
+// SearchForm submits the table's ordinary GET after a pause in typing.
+templc SearchForm(view View) {
+	<form class="mt-4 flex gap-2" method="get" action="/orders" navigate:to="order-results" bind:this="form" on:submit="cancel">
+		<input type="hidden" name="status" value={ view.Status }/>
+		<input type="hidden" name="sort" value={ view.Sort }/>
+		<input type="hidden" name="dir" value={ view.Dir }/>
+		<input class={ field } type="search" name="q" value={ view.Q } placeholder="Customer or order number" aria-label="Search orders" on:input="schedule"/>
+		<button class={ button } type="submit">Search</button>
+	</form>
+	<script>
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const cancel = () => clearTimeout(timer);
+		const schedule = () => {
+			cancel();
+			timer = setTimeout(() => refs.form?.requestSubmit(), 300);
+		};
+		onUpdate(cancel);
+		onUnmount(cancel);
+	</script>
+}

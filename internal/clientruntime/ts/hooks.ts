@@ -1,8 +1,9 @@
-import { scope, type IslandContext, type Mounted } from "./context";
+import { observeMarkup } from "./markup";
+import { scope, type ComponentContext, type Mounted } from "./context";
 import { on, recordListenerError } from "./tc";
 
 /** HookContext is the scoped context a hook callback receives, plus its element and parsed args. */
-export interface HookContext<A = unknown> extends IslandContext {
+export interface HookContext<A = unknown> extends ComponentContext {
 	el: Element;
 	args: A;
 }
@@ -69,12 +70,6 @@ function call(inst: Instance, phase: keyof HookCallbacks): void {
 	}
 }
 
-function insideIsland(el: Element): boolean {
-	for (let n = el.parentNode as (ParentNode & Partial<Element>) | null; n; n = n.parentNode as typeof n) {
-		if (typeof n.getAttribute === "function" && n.getAttribute("data-tc-island") !== null) return true;
-	}
-	return false;
-}
 
 function newInstance(el: Element, spec: Spec): Instance {
 	const sc = scope();
@@ -130,7 +125,6 @@ function preservesOrder(insts: Instance[], specs: Spec[]): boolean {
 /** scanHooks mounts every defined, unmounted hook under root; idempotent. */
 export function scanHooks(root: ParentNode = document): void {
 	for (const el of hookElements(root)) {
-		if (insideIsland(el)) continue;
 		const specs = readHookSpecs(el).filter((s) => defs.has(s.name));
 		const cur = instances.get(el) ?? [];
 		if (sameNames(cur, specs)) continue;
@@ -164,24 +158,12 @@ export function defineHook<A = unknown>(name: string, callbacks: HookCallbacks<A
 		return;
 	}
 	defs.set(name, callbacks as HookCallbacks);
+	wireHooks();
 	if (typeof document !== "undefined") scanHooks(document);
 }
 
-/** morphCallbacks are the idiomorph callbacks that drive hook updates and removal and keep a focused field's value. */
-export const morphCallbacks = {
-	// The focused field keeps what the user typed or chose; the server's value lands once it loses focus.
-	beforeAttributeUpdated(attr: string, node: Node): boolean {
-		const active = document.activeElement;
-		if (!active) return true;
-		if ((attr === "value" || attr === "checked") && node === active) {
-			return !(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement);
-		}
-		if (attr === "selected" && node instanceof HTMLOptionElement) {
-			return !(active instanceof HTMLSelectElement && node.closest("select") === active);
-		}
-		return true;
-	},
-	beforeNodeMorphed(oldNode: Node, newNode: Node): boolean {
+const hookObserver = {
+	beforeMorph(oldNode: Node, newNode: Node): void {
 		const insts = instances.get(oldNode as Element);
 		if (insts && insts.length > 0 && (oldNode as Element).outerHTML !== (newNode as Element).outerHTML) {
 			for (const inst of insts) {
@@ -189,9 +171,8 @@ export const morphCallbacks = {
 				call(inst, "beforeUpdate");
 			}
 		}
-		return true;
 	},
-	afterNodeMorphed(oldNode: Node): void {
+	afterMorph(oldNode: Node): void {
 		const el = oldNode as Element;
 		const insts = instances.get(el);
 		if (!insts || insts.length === 0) return;
@@ -210,16 +191,13 @@ export const morphCallbacks = {
 			call(inst, "updated");
 		}
 	},
-	beforeNodeRemoved(node: Node): boolean {
-		if (typeof (node as Partial<Element>).querySelectorAll === "function" || typeof (node as Partial<Element>).getAttribute === "function") {
-			destroyUnder(node as unknown as ParentNode);
-		}
-		return true;
+	inserted: scanHooks,
+	removing(node: Node): void {
+		if (node instanceof Element) destroyUnder(node);
 	},
 };
 
-/** destroyUnder destroys every mounted hook at or under root. */
-export function destroyUnder(root: ParentNode): void {
+function destroyUnder(root: ParentNode): void {
 	const self = root as Partial<Element>;
 	if (typeof self.getAttribute === "function" && instances.has(root as Element)) destroy(root as Element);
 	if (typeof root.querySelectorAll !== "function") return;
@@ -232,6 +210,7 @@ let wired = false;
 export function wireHooks(): void {
 	if (wired) return;
 	wired = true;
+	observeMarkup(hookObserver);
 	on("disconnect", () => {
 		for (const inst of [...instances.values()].flat()) call(inst, "disconnected");
 	});

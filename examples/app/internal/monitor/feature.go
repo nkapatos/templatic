@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 )
 
 // Feature holds the handlers the app routes.
@@ -36,7 +36,7 @@ func Register(w *live.World) *Feature {
 		window: live.NewCell(w, "traffic.window", 30),
 		// No Tail: a new row goes on top; past LogSize the oldest drops, on
 		// the server and on every page.
-		rows: live.NewCollection(w, LogTopic, Row.Key).Limit(LogSize),
+		rows: live.NewCollection(w, LogTopic, Row.Key).Renders(logRow).Elements("ol", "li").Limit(LogSize),
 		rate: live.NewCell(w, "log.rate", 1),
 	}
 	f.add(LogSize)
@@ -53,8 +53,7 @@ func Register(w *live.World) *Feature {
 	})
 	return &Feature{
 		Page: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			chart := ChartProps{Series: f.series.Get(), Window: f.window.Get()}
-			templ.Handler(livePage(chart, LogProps{Rows: f.rows.Snapshot()}, f.rate)).ServeHTTP(rw, r)
+			templc.Handler(livePage(f.series, f.window, f.rows, f.rate)).ServeHTTP(rw, r)
 		}),
 		Window: SetWindow.Form(w, nil),
 		Rate:   SetRate.Form(w, nil),

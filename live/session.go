@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -124,25 +125,29 @@ var attachWait = 2 * time.Second
 // Params returns the attested page-token params.
 func (s *Session) Params() map[string]string { return maps.Clone(s.params) }
 
-// URL returns the page address: the one the client last reported, or a later live.At the session's command returned.
+// URL returns the page address last reported by the client or set by a command.
 func (s *Session) URL() url.URL {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.pageURL
 }
 
-// Accepts only a plain same-origin path.
-func (s *Session) setReportedURL(raw string) {
-	if raw == "" || len(raw) > 2048 || raw[0] != '/' || (len(raw) > 1 && (raw[1] == '/' || raw[1] == '\\')) {
-		return
+// The floor separates swaps computed for the old address from subsequent refreshes.
+func (s *Session) setReportedURL(raw string) (uint64, bool) {
+	if raw == "" || len(raw) > 2048 || raw[0] != '/' || strings.HasPrefix(raw, "//") || strings.Contains(raw, "\\") {
+		return 0, false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "" || u.Host != "" {
-		return
+	if err != nil || u.Host != "" || u.Scheme != "" {
+		return 0, false
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.retired {
+		return 0, false
+	}
 	s.pageURL = *u
-	s.mu.Unlock()
+	return s.world.swapGen.Load(), true
 }
 
 // SID returns the session identifier.

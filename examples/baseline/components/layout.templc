@@ -1,0 +1,41 @@
+package components
+
+import "github.com/nkapatos/templatic"
+
+// Layout is the templc document every templatic page renders. It mixes
+// templatic Head/Boot and interactive components with plain templ components.
+templc Layout(title string, live bool) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } · baseline</title>
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			if live {
+				@templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/_templatic"})
+			} else {
+				@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+			}
+		</head>
+		<body>
+			<header class="site-header">
+				<nav>
+					<a href="/">Home</a>
+					<a href="/about">About</a>
+					<a href="/settings">Settings</a>
+					<a href="/browse">Browse</a>
+					<a href="/live-browse">Live browse</a>
+					<a href="/live">Live</a>
+					<a href="/rows">Rows</a>
+					<a href="/hooks">Hooks</a>
+					<a href="/props">Props</a>
+					<a href="/static">Static</a>
+				</nav>
+				@Brand()
+			</header>
+			<main>{ children... }</main>
+			@SiteFooter()
+		</body>
+	</html>
+}

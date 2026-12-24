@@ -69,7 +69,12 @@ func New() (*App, error) {
 		}
 		opts = append(opts, live.WithCoalesceWindow(d))
 	}
+	m, err := templatic.ManifestFor(os.Getenv("TC_MODE"), DistDir)
+	if err != nil {
+		return nil, fmt.Errorf("%w (run `npm run generate` first)", err)
+	}
 	w := live.NewWorld(opts...)
+	m.Notify(w)
 
 	hm := home.Register(w)
 	it := items.Register(w)
@@ -79,12 +84,6 @@ func New() (*App, error) {
 	su := signup.Register(w)
 	qu := queue.Register(w)
 	ti := ticker.Register(w, symbols, rate)
-
-	m, err := templatic.ManifestFor(os.Getenv("TC_MODE"), DistDir)
-	if err != nil {
-		return nil, fmt.Errorf("%w (run `npm run generate` first)", err)
-	}
-	m.Notify(w)
 
 	a := &App{
 		World:     w,
@@ -99,7 +98,6 @@ func New() (*App, error) {
 			{"GET", "/orders", od.Table},
 			{"GET", orders.FreshPath, od.Table},
 			{"GET", "/orders/new", od.New},
-			{"GET", "/orders/client", od.Client},
 			{"GET", "/orders/{id}/edit", od.Edit},
 			{"POST", "/orders", od.Save},
 			{"POST", "/orders/{id}", od.Save},

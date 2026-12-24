@@ -1,4 +1,5 @@
-// Package templatic provides server-rendered, live UIs built on templ.
+// Package templatic provides server-rendered, live UIs built on and extending
+// templ. See DOGMA.md in the repository for the goal and acceptance standard.
 //
 // A templatic app is plain net/http. The app owns its main function, its
 // [net/http.ServeMux] and its pages; this package supplies the handlers and
@@ -15,8 +16,8 @@
 //   - [github.com/nkapatos/templatic/live] holds the server-side state: a
 //     [live.World] with cells, regions, collections and commands, pushed to
 //     browsers over Server-Sent Events.
-//   - [github.com/nkapatos/templatic/ui] holds the templ components that
-//     bind markup to that state (ui.Cell, ui.Region, ui.Button and others).
+//   - [github.com/nkapatos/templatic/templc] is the templ facade for
+//     generated templates and app handlers.
 //
 // # Mounting an app
 //
@@ -49,7 +50,7 @@
 //	manifests.Notify(w)
 //
 //	mux := http.NewServeMux()
-//	mux.Handle("GET /{$}", templ.Handler(Home(count)))
+//	mux.Handle("GET /{$}", templc.Handler(Home(count)))
 //	w.Mount(mux, "/live")
 //	mux.Handle("GET /_templatic/", http.StripPrefix("/_templatic/",
 //		templatic.Assets(".templatic/dist")))
@@ -59,10 +60,9 @@
 // # Layouts
 //
 // A layout places [Head] in the document head and [Boot] once at the end of
-// the body, both with the same Assets base. Boot emits the live
-// configuration (the stream and command URLs, the page token) and the boot
-// module script. Place any [github.com/nkapatos/templatic/ui.Island]
-// before Boot so that Boot can preload its module.
+// the body, both with the same Assets base. Head links the generated page's
+// CSS and preloads its module. Boot emits that module script and its live
+// configuration only when the page has JavaScript.
 //
 //	@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
 //	...
@@ -82,7 +82,7 @@
 // # Assets and the manifest
 //
 // [Assets] serves the generated directory with its cache policy: content
-// hashed files are immutable, fixed names such as boot.js revalidate, and
+// hashed files are immutable, fixed names such as tc.json revalidate, and
 // directories are not listed. [Asset] returns the hashed URL of a bundled
 // file by source path, from the request's manifest, or the [UseManifest] fallback.
 // [AssetFingerprint] returns the content hash of a file, for a ?v= query on

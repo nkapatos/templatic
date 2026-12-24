@@ -1,6 +1,6 @@
 // Package orders is the orders feature: a store the server keeps changing,
-// a server-rendered table whose view lives in the URL, forms to add and
-// edit an order, and the same orders in a client-side table island.
+// a server-rendered table whose view lives in the URL, and forms to add and
+// edit an order.
 package orders
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/nkapatos/templatic/live"
 )
 
-// Order is one order: a row of the server table and of the island.
+// Order is one order: a row of the server table.
 type Order struct {
 	ID       int      `json:"id"`
 	Customer string   `json:"customer"`
@@ -25,12 +25,9 @@ type Order struct {
 	Placed   string   `json:"placed"` // YYYY-MM-DD
 	Priority bool     `json:"priority"`
 	Tags     []string `json:"tags"`
-	// Updated is when the order last changed; the island does not use it.
+	// Updated is when the order last changed.
 	Updated time.Time `json:"-"`
 }
-
-// Key is the order's item key in the orders collection.
-func (o Order) Key() string { return "o" + strconv.Itoa(o.ID) }
 
 // Statuses and Tags are the choices an order has, in display order.
 var (
@@ -38,16 +35,8 @@ var (
 	Tags     = []string{"gift", "express", "fragile"}
 )
 
-// Topics: the collection the island binds, and the table session region.
-const (
-	CollectionTopic = "orders.all"
-	TableTopic      = "orders"
-)
-
-// TableProps are the props of the order-table island.
-type TableProps struct {
-	Orders live.Snapshot[Order] `json:"orders"`
-}
+// TableTopic is the orders table session region's topic.
+const TableTopic = "orders"
 
 // PageSize is how many rows one page of the server table shows.
 const PageSize = 20
@@ -63,14 +52,14 @@ var Columns = []struct{ Key, Label string }{
 }
 
 // View is one viewer's place in the table: status tab, search, sort,
-// page and the open order. It is Navigate's input and the URL's query.
+// page and the open order, as represented in the URL.
 type View struct {
-	Status string `json:"status"`
-	Q      string `json:"q"`
-	Sort   string `json:"sort"`
-	Dir    string `json:"dir"`
-	Page   int    `json:"page"`
-	Open   string `json:"open"`
+	Status string
+	Q      string
+	Sort   string
+	Dir    string
+	Page   int
+	Open   string
 }
 
 // Result is a View with what it selects: the table region's view model.
@@ -82,10 +71,6 @@ type Result struct {
 	Fresh time.Time // rows updated at this time changed in the latest tick
 	Open  *Order    // the open order, nil when none
 }
-
-// Navigate moves a viewer to a View; its handler swaps the table region
-// and declares the View's URL.
-var Navigate = live.NewCommand[View]("orders.view").Swaps(TableTopic)
 
 // ParseView reads a View from a URL query; unknown or missing values fall
 // back to the defaults.
@@ -188,7 +173,7 @@ type OrderIn struct {
 }
 
 // Validate reports every refused field at once; the priority rule names
-// no field, so it shows in the form's ui.FormError slot.
+// no field, so it shows in the form's error summary.
 func (in OrderIn) Validate() error {
 	var errs []error
 	switch c := strings.TrimSpace(in.Customer); {

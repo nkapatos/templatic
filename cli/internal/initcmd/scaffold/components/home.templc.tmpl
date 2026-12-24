@@ -1,0 +1,21 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+templc Home(count *live.Cell[int], form live.FormState) {
+	@Layout("{{.Name}}") {
+		<h1>{{.Name}}</h1>
+		<p>Count: <strong>@count</strong></p>
+		<form method="post" action={ Add.Action("/") }>
+			<label for="step">Step</label>
+			<input id="step" name="n" type="number" required autofocus value={ form.Value("n", "1") }
+				aria-errormessage="step-error"
+				if form.FieldError("n") != "" {
+					aria-invalid="true"
+				}
+			/>
+			<p id="step-error" aria-live="polite">{ form.FieldError("n") }</p>
+			<button type="submit">Add</button>
+		</form>
+	}
+}

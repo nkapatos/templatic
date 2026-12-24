@@ -1,5 +1,5 @@
-// Package pagestate is the per-request page state shared by middleware, Boot, Head
-// and ui.Island. The root templatic package and ui use it.
+// Package pagestate is the per-request page state shared by middleware, Boot and Head.
+// The root templatic package uses it.
 package pagestate
 
 import (
@@ -14,14 +14,13 @@ import (
 type key struct{}
 
 // State is one request's page state: the page token, the manifest source and
-// the islands the page rendered.
+// the links written so far.
 type State struct {
 	Tokens    *Tokens
 	Manifests *manifest.Source
 
-	mu      sync.Mutex
-	islands []string
-	links   map[string]bool
+	mu    sync.Mutex
+	links map[string]bool
 }
 
 // Install returns r's state, adding one to r's context if absent.
@@ -64,33 +63,6 @@ func NoteLink(ctx context.Context, url string) bool {
 	}
 	s.links[url] = true
 	return true
-}
-
-// NoteIsland records an island tag the page rendered (deduplicated).
-func NoteIsland(ctx context.Context, tag string) {
-	s := From(ctx)
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, t := range s.islands {
-		if t == tag {
-			return
-		}
-	}
-	s.islands = append(s.islands, tag)
-}
-
-// RenderedIslands returns the island tags recorded so far.
-func RenderedIslands(ctx context.Context) []string {
-	s := From(ctx)
-	if s == nil {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.islands...)
 }
 
 // Manifest returns the request's current manifest, or nil.

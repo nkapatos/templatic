@@ -13,7 +13,7 @@ import (
 
 func writeClientFile(t *testing.T, opts Options, rel, content string) {
 	t.Helper()
-	p := filepath.Join(opts.Root, "client", filepath.FromSlash(rel))
+	p := filepath.Join(opts.Root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +42,14 @@ func TestDefaultAssetLoaders(t *testing.T) {
 		imports = append(imports, `import `+name+` from "../assets/`+name+ext+`";`)
 		uses = append(uses, name)
 	}
-	setIslandScript(t, opts, strings.Join(imports, "\n")+"\nonMount((el) => { el.dataset.all = [ "+strings.Join(uses, ", ")+" ].join(); })")
+	setCardScript(t, opts, strings.Join(imports, "\n")+"\nonMount((el) => { el.dataset.all = [ "+strings.Join(uses, ", ")+" ].join(); })")
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
 	assets := manifestAssets(t, opts)
 	for ext := range defaultAssetLoaders {
 		name := "f" + strings.TrimPrefix(ext, ".")
-		url := assets["client/assets/"+name+ext]
+		url := assets["assets/"+name+ext]
 		if !regexp.MustCompile(`^assets/` + name + `-[0-9A-Za-z]+\` + ext + `$`).MatchString(url) {
 			t.Fatalf("%s: assets map %v", ext, assets)
 		}
@@ -63,7 +63,7 @@ func TestLoaderOptionOverridesDefault(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.Loader = map[string]api.Loader{".svg": api.LoaderDataURL}
 	writeClientFile(t, opts, "assets/logo.svg", "<svg/>")
-	setIslandScript(t, opts, `import logo from "../assets/logo.svg";
+	setCardScript(t, opts, `import logo from "../assets/logo.svg";
 onMount((el) => { el.dataset.logo = logo; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ onMount((el) => { el.dataset.logo = logo; })`)
 	if a := manifestAssets(t, opts); len(a) != 0 {
 		t.Fatalf("data URL must not emit a file: %v", a)
 	}
-	if !strings.Contains(mustIslandChunk(t, opts, "user-card"), "data:image/svg+xml") {
+	if !strings.Contains(mustPageBundle(t, opts), "data:image/svg+xml") {
 		t.Fatal("svg not inlined as a data URL")
 	}
 }
@@ -81,7 +81,7 @@ func TestImportSuffixes(t *testing.T) {
 	writeClientFile(t, opts, "assets/query.sql", "SELECT 'raw-marker' FROM t;")
 	writeClientFile(t, opts, "assets/doc.pdf", "%PDF-hello")
 	writeClientFile(t, opts, "assets/icon.svg", "<svg>inline-marker</svg>")
-	setIslandScript(t, opts, `import sql from "../assets/query.sql?raw";
+	setCardScript(t, opts, `import sql from "../assets/query.sql?raw";
 import pdf from "../assets/doc.pdf?url";
 import icon from "../assets/icon.svg?inline";
 import iconUrl from "../assets/icon.svg?url";
@@ -90,7 +90,7 @@ onMount((el) => { el.dataset.x = [sql, pdf, icon, iconUrl, iconDefault].join("|"
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	chunk := mustIslandChunk(t, opts, "user-card")
+	chunk := mustPageBundle(t, opts)
 	if !strings.Contains(chunk, "raw-marker") {
 		t.Fatal("?raw did not inline the file text")
 	}
@@ -98,21 +98,21 @@ onMount((el) => { el.dataset.x = [sql, pdf, icon, iconUrl, iconDefault].join("|"
 		t.Fatalf("?inline did not produce a data URL: %s", chunk)
 	}
 	assets := manifestAssets(t, opts)
-	pdf := assets["client/assets/doc.pdf"]
+	pdf := assets["assets/doc.pdf"]
 	if !regexp.MustCompile(`^assets/doc-[0-9A-Za-z]+\.pdf$`).MatchString(pdf) {
 		t.Fatalf("?url of an unknown extension must emit a hashed file keeping its extension: %v", assets)
 	}
 	if got := read(t, filepath.Join(distOf(opts), filepath.FromSlash(pdf))); got != "%PDF-hello" {
 		t.Fatalf("?url bytes: %q", got)
 	}
-	if assets["client/assets/icon.svg"] == "" {
+	if assets["assets/icon.svg"] == "" {
 		t.Fatalf("plain/?url svg import missing from the assets map: %v", assets)
 	}
 }
 
 func TestImportSuffixMissingFileFailsBuild(t *testing.T) {
 	opts := testAppOpts(t)
-	setIslandScript(t, opts, `import x from "../assets/nope.svg?url";
+	setCardScript(t, opts, `import x from "../assets/nope.svg?url";
 onMount((el) => { el.dataset.x = x; })`)
 	if _, err := Run(opts); err == nil {
 		t.Fatal("a ?url import of a missing file must fail the build")

@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
+	"github.com/nkapatos/templatic/templc"
 
 	"examples/app/internal/page"
 )
@@ -28,27 +27,18 @@ type Feature struct {
 	Add   http.Handler // POST /count/add
 }
 
-// Register declares the tank, the count and the tip command on w, starts
-// the tank's drain and returns the handlers.
+// Register declares the tank and count on w, starts the drain and returns the handlers.
 func Register(w *live.World) *Feature {
 	st := &state{
 		tank:  live.NewCell(w, "tank.level", 50),
 		count: live.NewCell(w, "count", 0),
 	}
-	st.level = w.Region("count.level", func() templ.Component { return level(st.count.Get()) })
+	st.level = w.Region("count.level", func() templc.Component { return level(st.count.Get()) })
 	go drain(st.tank, time.Second)
 
-	// The next tip is swapped into this page's card, and the URL follows it.
-	ShowTip.Handle(w, func(s *live.Session, in TipIn) (any, error) {
-		if err := TipCardRegion.Swap(s, in.N); err != nil {
-			return nil, err
-		}
-		return live.At(tipURL(in.N)), nil
-	})
-
-	home := func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
+	home := func(rw http.ResponseWriter, r *http.Request, failed live.FormState, status int) {
 		tip := tipIndex(r.URL.Query().Get("tip"))
-		templ.Handler(homePage(st, tip, failed), templ.WithStatus(status)).ServeHTTP(rw, r)
+		templc.Handler(homePage(st, tip, failed), templc.WithStatus(status)).ServeHTTP(rw, r)
 	}
 	Fill.Handle(w, func(_ *live.Session, in FillIn) (any, error) {
 		st.tank.Update(func(v int) int { return min(v+in.Amount, Capacity) })
@@ -63,11 +53,11 @@ func Register(w *live.World) *Feature {
 		if err := w.Redraw(st.level.Name()); err != nil {
 			log.Printf("home: redraw: %v", err)
 		}
-		return live.Redirect("/"), nil
+		return nil, nil
 	})
 	return &Feature{
-		Home:  http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { home(rw, r, nil, http.StatusOK) }),
-		Help:  templ.Handler(helpPage()),
+		Home:  http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { home(rw, r, live.FormState{}, http.StatusOK) }),
+		Help:  templc.Handler(helpPage()),
 		Fill:  Fill.Form(w, nil),
 		Empty: Empty.Form(w, nil),
 		Add:   Add.Form(w, page.Refused(home)),

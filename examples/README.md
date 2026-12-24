@@ -5,9 +5,9 @@ graph stays free of `lit`, chi, echo, Tailwind and Caddy.
 
 | Example | Shows |
 |---|---|
-| [`app`](app) | the main one: routing under chi, echo and the standard library, live state, forms, commands, islands, a production setup |
-| [`bootstrap`](bootstrap) | Bootstrap from npm, with its tooltip and modal hooks |
-| [`templui`](templui) | the copied component set |
+| [`baseline`](baseline) | the minimal site for evaluating generator output and template directives |
+| [`app`](app) | the main app: ordinary GET navigation, native typed POST forms, live state and collections, and routing under chi, echo and the standard library |
+| [`bootstrap`](bootstrap) | one generated page styled with Bootstrap CSS bundled from npm |
 
 Run one from its own directory:
 
@@ -21,6 +21,11 @@ npm run dev        # generate, watch and serve
 prior `npm run generate`. Generated Go (`*_templ.go`, `*_tc.go`),
 `.templatic/` and built assets are not committed; the generate step writes
 them.
+
+In the main app, Orders uses the same GET for search, filters, sorting,
+pagination and history. The queue controls and chat forms use ordinary POSTs;
+the compiler provides in-place updates, and component scripts handle local
+interactions like dragging or returning focus to the message field.
 
 ## Copying an example into your own project
 

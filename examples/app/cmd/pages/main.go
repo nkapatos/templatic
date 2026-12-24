@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/templc"
 
 	"examples/app/internal/app"
 	"examples/app/internal/home"
@@ -22,10 +22,10 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /{$}", templ.Handler(home.Static()))
-	mux.Handle("GET /about", templ.Handler(home.About()))
+	mux.Handle("GET /{$}", templc.Handler(home.Static()))
+	mux.Handle("GET /about", templc.Handler(home.About()))
 	mux.HandleFunc("POST /theme", page.SetTheme)
-	mux.Handle("/", templ.Handler(page.StaticNotFound(), templ.WithStatus(http.StatusNotFound)))
+	mux.Handle("/", templc.Handler(page.StaticNotFound(), templc.WithStatus(http.StatusNotFound)))
 	mux.Handle("GET /static/", app.Static())
 	mux.Handle("GET /_templatic/", app.Assets())
 

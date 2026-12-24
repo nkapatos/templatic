@@ -1,16 +1,10 @@
 import { send as rawSend } from "./commands";
-import { scanHooks } from "./hooks";
-import { scan as scanIslands } from "./islands";
 import { tcState, type TcState } from "./tc";
 
 export { cell, on, onReady, onSessionEnd } from "./tc";
 export type { Cell, LiveEvent, LiveRecord, TcEvents, TcState, Unsubscribe } from "./tc";
-export { collection } from "./data";
-export type { Collection, DataOp } from "./data";
 export { CommandError, submitKey } from "./commands";
-export type { IslandContext } from "./context";
-export { defineHook } from "./hooks";
-export type { HookCallbacks, HookContext } from "./hooks";
+export type { ComponentContext } from "./context";
 
 /** SendOptions tunes send. */
 export interface SendOptions {
@@ -26,10 +20,4 @@ export function send<R = unknown>(action: string, args?: unknown, opts?: SendOpt
 /** State returns the runtime's window.tcState() snapshot. */
 export function state(): TcState {
 	return tcState();
-}
-
-/** Scan mounts islands and hooks under root. */
-export function scan(root: ParentNode): Promise<void> {
-	scanHooks(root);
-	return scanIslands(root);
 }

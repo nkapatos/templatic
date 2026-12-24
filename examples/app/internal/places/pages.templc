@@ -1,0 +1,73 @@
+// Package places is the /map page: a Leaflet map island,
+// the only page that loads Leaflet.
+package places
+
+import (
+	"strconv"
+
+	"examples/app/internal/page"
+)
+
+// Place is one marker on the map.
+type Place struct {
+	Name string  `json:"name"`
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+}
+
+// MapProps are the place-map island's props.
+type MapProps struct {
+	Places []Place `json:"places"`
+}
+
+// offices are the map's markers.
+var offices = MapProps{Places: []Place{
+	{Name: "Athens", Lat: 37.9838, Lng: 23.7275},
+	{Name: "Berlin", Lat: 52.52, Lng: 13.405},
+	{Name: "Lisbon", Lat: 38.7223, Lng: -9.1393},
+	{Name: "Helsinki", Lat: 60.1699, Lng: 24.9384},
+}}
+
+// Page is GET /map.
+var Page = templ.Handler(mapPage(offices))
+
+// PlaceMap is the offices table without JS and a Leaflet map with JS.
+templc PlaceMap(props MapProps) {
+	<div client:props={ props } bind:this="map" hidden class="map mt-4 h-96 bg-slate-100 dark:bg-slate-700" role="img" aria-label="Map of the offices"></div>
+	<div bind:this="fallback">
+		<table class="mt-4 text-sm tabular-nums">
+			<caption class="text-left text-slate-500 dark:text-slate-400">Offices</caption>
+			<thead><tr><th class="pr-4 text-left">Place</th><th class="pr-4 text-left">Latitude</th><th class="text-left">Longitude</th></tr></thead>
+			<tbody>
+				for _, p := range props.Places {
+					<tr><td class="pr-4">{ p.Name }</td><td class="pr-4">{ strconv.FormatFloat(p.Lat, 'f', 4, 64) }</td><td>{ strconv.FormatFloat(p.Lng, 'f', 4, 64) }</td></tr>
+				}
+			</tbody>
+		</table>
+	</div>
+	<script>
+		import "leaflet/dist/leaflet.css";
+
+		void import("leaflet").then(({ default: L }) => {
+			const { map: mapEl, fallback } = refs;
+			if (!mapEl || !fallback || !props) return;
+			fallback.hidden = true;
+			mapEl.hidden = false;
+			const map = L.map(mapEl);
+			const points = props.places.map((p) => {
+				L.circleMarker([p.lat, p.lng], { radius: 8 }).bindTooltip(p.name, { permanent: true }).addTo(map);
+				return L.latLng(p.lat, p.lng);
+			});
+			map.fitBounds(L.latLngBounds(points), { padding: [40, 40] });
+			onUnmount(() => map.remove());
+		});
+	</script>
+}
+
+// mapPage is the only page that loads Leaflet.
+templc mapPage(props MapProps) {
+	@page.Layout("Map") {
+		<h1 class="text-2xl font-bold">Offices</h1>
+		@PlaceMap(props)
+	}
+}

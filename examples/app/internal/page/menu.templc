@@ -1,0 +1,29 @@
+package page
+
+// MenuProps carries the menu ul's extra classes.
+type MenuProps struct {
+	Class string `json:"class"`
+}
+
+// MoreMenu is a <details> menu that closes on Escape and on a click outside.
+templc MoreMenu(props MenuProps) {
+	<details class="relative" bind:this="menu" on:keydown="onKeydown">
+		<summary class={ SummaryClass } bind:this="summary">More</summary>
+		<ul class={ MenuClass + " " + props.Class }>
+			{ children... }
+		</ul>
+	</details>
+	<script>
+		const onKeydown = (ev: Event): void => {
+			if (!(ev instanceof KeyboardEvent) || ev.key !== "Escape" || !refs.menu?.open) return;
+			refs.menu.open = false;
+			refs.summary?.focus();
+		};
+		const onDocumentClick = (ev: MouseEvent): void => {
+			const menu = refs.menu;
+			if (menu?.open && !ev.composedPath().includes(menu)) menu.open = false;
+		};
+		document.addEventListener("click", onDocumentClick);
+		onUnmount(() => document.removeEventListener("click", onDocumentClick));
+	</script>
+}

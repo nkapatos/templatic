@@ -1,64 +1,41 @@
 import { isReady, onReady, readConfig, sessionID } from "./tc";
+import { heldTopics, onComponentDemandChange } from "./topic-demand";
 
 // Topics this connection is subscribed to; a new connection starts from what the page holds.
 const subscribed = new Set<string>();
-
-// Each form reports the topics the page holds (collections, cells and regions) at their versions (-1: none known).
-const sources: Array<() => Map<string, number>> = [];
-const collectionSources: Array<() => Map<string, number>> = [];
+const pendingUnsubscribe = new Map<string, number>();
+let inFlight: Promise<void> | undefined;
 
 // The stream's URL has room for about this many bytes of c=; the topics left out are subscribed after ready.
 const MAX_HELD_BYTES = 4096;
 
-/** holdsFrom adds a source of the topics the page holds and their versions; collections lead in the stream's c=. */
-export function holdsFrom(fn: () => Map<string, number>, collections = false): void {
-	(collections ? collectionSources : sources).push(fn);
-}
-
-function mergeInto(out: Map<string, number>, list: Array<() => Map<string, number>>): void {
-	for (const fn of list) {
-		for (const [topic, v] of fn()) {
-			const prev = out.get(topic);
-			if (prev === undefined || prev < 0) out.set(topic, v);
-			else if (v >= 0) out.set(topic, Math.min(prev, v));
-		}
-	}
-}
-
-// Collection topics come first, so the c= cap leaves out cells and regions before collections.
-function held(): Map<string, number> {
-	const out = new Map<string, number>();
-	mergeInto(out, collectionSources);
-	mergeInto(out, sources);
-	return out;
-}
-
-let leftOut = false;
+onComponentDemandChange(() => {
+	subscribeMissing(heldTopics());
+	unsubscribeUnused();
+});
 
 /** heldParam returns the c= value a new stream carries (topic:ver pairs) and marks those topics subscribed. */
 export function heldParam(): string {
 	subscribed.clear();
 	const pairs: string[] = [];
 	let size = 0;
-	leftOut = false;
-	for (const [topic, v] of held()) {
+	for (const [topic, v] of heldTopics()) {
 		const pair = v < 0 ? topic : `${topic}:${v}`;
 		// +3 for the encoded comma
 		const cost = encodeURIComponent(pair).length + 3;
-		if (size + cost > MAX_HELD_BYTES) {
-			leftOut = true;
-			continue;
-		}
+		if (size + cost > MAX_HELD_BYTES) continue;
 		size += cost;
-		subscribed.add(topic);
+		// An older HTTP unsubscribe can finish after the stream opens.
+		if (!pendingUnsubscribe.has(topic)) subscribed.add(topic);
 		pairs.push(pair);
 	}
 	return pairs.join(",");
 }
 
-/** resubscribeLeftOut subscribes the topics the last stream's c= had no room for; call it when a stream is ready. */
-export function resubscribeLeftOut(): void {
-	if (leftOut) subscribeMissing(held());
+/** reconcileReady applies current demand, including topics left out of the stream URL. */
+export function reconcileReady(): void {
+	subscribeMissing(heldTopics());
+	unsubscribeUnused();
 }
 
 let recheckOnReady = false;
@@ -73,7 +50,7 @@ export function subscribeMissing(topics: Map<string, number>): void {
 			recheckOnReady = true;
 			onReady(() => {
 				recheckOnReady = false;
-				subscribeMissing(held());
+				subscribeMissing(heldTopics());
 			});
 		}
 		return;
@@ -96,45 +73,60 @@ export function catchUp(topic: string, ver: number): void {
 /** unsubscribeUnused tells the server about subscribed topics the page no longer holds, after markup changes. */
 export function unsubscribeUnused(): void {
 	if (!isReady()) return;
-	const keep = held();
+	const keep = heldTopics();
 	const gone = [...subscribed].filter((topic) => !keep.has(topic));
 	if (gone.length > 0) postUnsubscribe(gone);
 }
 
 function postUnsubscribe(topics: string[]): void {
-	for (const topic of topics) subscribed.delete(topic);
-	const cfg = readConfig();
-	void fetch(cfg.commands, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ sid: sessionID(), unsubscribe: topics }),
-	})
-		.then((res) => {
-			if (!res.ok && res.status !== 409) throw new Error(`unsubscribe answered ${res.status}`);
-		})
-		.catch((err: unknown) => {
+	for (const topic of topics) {
+		subscribed.delete(topic);
+		pendingUnsubscribe.set(topic, (pendingUnsubscribe.get(topic) ?? 0) + 1);
+	}
+	postDemand("unsubscribe", topics, (err) => {
+		for (const topic of topics) {
+			const count = pendingUnsubscribe.get(topic)!;
+			if (count === 1) pendingUnsubscribe.delete(topic);
+			else pendingUnsubscribe.set(topic, count - 1);
+		}
+		if (err) {
 			for (const topic of topics) subscribed.add(topic);
 			console.warn("tc: unsubscribe failed — the server may keep sending removed topics", err);
-		});
+		}
+	});
 }
 
-// Before ready there is no session to subscribe; the next connect reports what the page holds anyway.
 function post(topics: Record<string, number>): void {
 	if (!isReady()) return;
 	for (const topic of Object.keys(topics)) subscribed.add(topic);
-	const cfg = readConfig();
-	void fetch(cfg.commands, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ sid: sessionID(), subscribe: topics }),
-	})
-		.then((res) => {
-			// 409: the server no longer holds the session; the stream's reconnect resyncs the page
-			if (!res.ok && res.status !== 409) throw new Error(`subscribe answered ${res.status}`);
-		})
-		.catch((err: unknown) => {
-			for (const topic of Object.keys(topics)) subscribed.delete(topic);
-			console.error("tc: subscribe failed — the page reloads to catch up", err);
-			location.reload();
-		});
+	postDemand("subscribe", topics, (err) => {
+		if (!err) return;
+		for (const topic of Object.keys(topics)) subscribed.delete(topic);
+		console.error("tc: subscribe failed — the page reloads to catch up", err);
+		location.reload();
+	});
+}
+
+// HTTP requests can overtake one another; the server must see demand changes in order.
+function postDemand(action: "subscribe" | "unsubscribe", topics: Record<string, number> | string[], done: (error?: unknown) => void): void {
+	const run = async () => {
+		try {
+			const res = await fetch(readConfig().commands, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ sid: sessionID(), [action]: topics }),
+			});
+			// 409: reconnect will resync an ended session.
+			if (!res.ok && res.status !== 409) throw new Error(`${action} answered ${res.status}`);
+		} catch (err) {
+			done(err);
+			return;
+		}
+		done();
+	};
+	const next = inFlight ? inFlight.then(run) : run();
+	inFlight = next;
+	void next.finally(() => {
+		if (inFlight === next) inFlight = undefined;
+	});
 }

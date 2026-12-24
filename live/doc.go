@@ -3,10 +3,9 @@
 // A [World] is the state a set of pages shares. Pages render the current
 // state on the server; each browser then opens a Server-Sent Events (SSE)
 // connection and receives updates as the state changes. Browsers send user
-// actions back as commands, ordinary POST requests. The templ components that
-// bind markup to this state are in [github.com/nkapatos/templatic/ui]; the
-// root package [github.com/nkapatos/templatic] serves the client bundle and
-// wires a world into an app.
+// actions back as commands, ordinary POST requests. Generated templates bind
+// markup to this state. The root package [github.com/nkapatos/templatic]
+// serves the client bundle and wires a world into an app.
 //
 // # World
 //
@@ -31,10 +30,15 @@
 // such cells under one topic prefix, for one cell per entity; its Get returns
 // an error for a key outside the topic grammar, since keys come from data.
 //
+// Render a cell directly with @count for live text, or spread
+// { count.Attr("value")... } for a live attribute. Use count.Get() for a
+// snapshot in Go. A session declaration takes the page's initial value with
+// @count.Render(value) or { count.Attr("value", value)... }.
+//
 // A cell is published whole: each change sends the entire value to the
 // sessions whose page uses the cell, and a new stream starts with the world
-// cells its page uses. A page uses a cell when its markup shows it, an island
-// binds it or its script reads it. A page lists what it uses when its stream
+// cells its page uses. A page uses a cell when its markup shows it or a
+// component script subscribes to it. A page lists what it uses when its stream
 // connects, markup that arrives later adds its own, and the page unsubscribes
 // topics its markup no longer shows. That suits small
 // values, such as a count, a status or a short list. A dataset that changes
@@ -73,7 +77,7 @@
 //     model, pushed with [SessionRegion.Swap] or to the sessions whose page
 //     shows it with [SessionRegion.Refresh]. When its renderer raises a
 //     command that swaps it, bind Renders in init, share a topic constant or
-//     declare it with //templatic:region to avoid a Go initialization cycle.
+//     bind Renders in init to avoid a Go initialization cycle.
 //   - [DeclareSessionValue] is a server-only value that is never published.
 //
 // [World.OnConnect], [World.OnResume] and [World.OnDisconnect] register
@@ -116,8 +120,8 @@
 // JavaScript the runtime posts to it and gets the command result; without
 // JavaScript the same form posts natively, success answers [At], [Replace] or
 // [Redirect] with 303 (or returns to the submitting page), and errors go to a
-// callback that usually renders the page again, where ui.Failed shows input
-// errors; [HTTPStatus] gives its status. A runtime form with no action URL
+// callback that can render the page again with [RejectedForm]; [HTTPStatus]
+// gives its status. A runtime form with no action URL
 // posts to the command endpoint with [FormHeader] and [FormActionHeader]
 // instead. A repeat of a successful submission with the same submission id
 // ([World.SubmitID]) is answered with the first outcome and does not run

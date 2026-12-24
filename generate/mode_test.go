@@ -18,28 +18,22 @@ func TestDevModeUnminifiedWithLinkedSourcemaps(t *testing.T) {
 	}
 	dev := testAppOpts(t)
 	dev.Mode = ModeDev
-	setIslandScript(t, dev, `onMount((el) => { el.dataset.dev = String(__TC_DEV__) + process.env.NODE_ENV; })`)
+	setCardScript(t, dev, `// @ts-ignore
+		onMount((el) => { el.dataset.dev = String(__TC_DEV__) + process.env.NODE_ENV; })`)
 	if _, err := Run(dev); err != nil {
 		t.Fatal(err)
 	}
 	dist := distOf(dev)
-	boot := mustBootName(t, dev)
-	src := read(t, filepath.Join(dist, boot))
-	if !strings.Contains(src, "sourceMappingURL="+boot+".map") {
-		t.Fatalf("hashed boot must link its renamed map; tail: %q", src[max(0, len(src)-120):])
-	}
-	if _, err := os.Stat(filepath.Join(dist, boot+".map")); err != nil {
-		t.Fatalf("boot sourcemap missing: %v", err)
-	}
-	chunk := mustIslandChunk(t, dev, "user-card")
+	src := read(t, filepath.Join(dist, pageBundleName(t, dev)))
+	chunk := mustPageBundle(t, dev)
 	if !strings.Contains(chunk, "development") || strings.Contains(chunk, "__TC_DEV__") {
 		t.Fatalf("dev defines not applied: %s", chunk[:min(len(chunk), 400)])
 	}
-	if len(src) <= len(read(t, filepath.Join(distOf(prod), mustBootName(t, prod)))) {
-		t.Fatal("dev boot should be larger (unminified) than prod boot")
+	if len(src) <= len(read(t, filepath.Join(distOf(prod), pageBundleName(t, prod)))) {
+		t.Fatal("dev page should be larger (unminified) than prod page")
 	}
 	_ = filepath.WalkDir(dist, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".js") || filepath.Base(p) == "boot.js" {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".js") {
 			return nil
 		}
 		if _, err := os.Stat(p + ".map"); err != nil {
@@ -78,15 +72,19 @@ func TestLoaderAndAliasOptionsReachBuild(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.Loader = map[string]api.Loader{".txt": api.LoaderText}
 	opts.Alias = map[string]string{"greeting-alias": "./client/greeting.txt"}
+	if err := os.MkdirAll(filepath.Join(opts.Root, "client"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(opts.Root, "client", "greeting.txt"), []byte("hello-from-text-loader"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	setIslandScript(t, opts, `import g from "greeting-alias";
-	onMount((el) => { el.dataset.g = g; })`)
+	setCardScript(t, opts, `// @ts-ignore
+		import g from "greeting-alias";
+		onMount((el) => { el.dataset.g = g; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mustIslandChunk(t, opts, "user-card"), "hello-from-text-loader") {
+	if !strings.Contains(mustPageBundle(t, opts), "hello-from-text-loader") {
 		t.Fatal("alias + text loader did not reach the build")
 	}
 }

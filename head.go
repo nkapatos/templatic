@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/a-h/templ"
+	"github.com/nkapatos/templatic/templ"
 
 	"github.com/nkapatos/templatic/internal/markup"
 	"github.com/nkapatos/templatic/internal/pagestate"
@@ -21,8 +21,6 @@ type HeadOptions struct {
 	Styles []string
 	// Modules names manifest entries whose JS is modulepreloaded with its imports.
 	Modules []string
-	// Preload lists island tags whose CSS is linked and module modulepreloaded.
-	Preload []string
 }
 
 // Head writes the stylesheet and modulepreload links for <head>,
@@ -43,24 +41,15 @@ func Head(o HeadOptions) templ.Component {
 			writeLinks(ctx, &sb, m, base, "modulepreload", append([]string{mod.File}, mod.Imports...)...)
 		}
 
-		styles, modules := o.Styles, o.Modules
-		if _, ok := m.Modules["app"]; ok {
-			styles = append([]string{"app"}, styles...)
-			modules = append([]string{"app"}, modules...)
-		}
-		for _, name := range styles {
+		for _, name := range o.Styles {
 			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules[name].CSS...)
 		}
-		for _, tag := range o.Preload {
-			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules["islands/"+tag].CSS...)
-		}
-		preload(m.Modules["boot"])
-		for _, name := range modules {
+		page := pageModule(ctx, m)
+		writeLinks(ctx, &sb, m, base, "stylesheet", page.CSS...)
+		for _, name := range o.Modules {
 			preload(m.Modules[name])
 		}
-		for _, tag := range o.Preload {
-			preload(m.Modules["islands/"+tag])
-		}
+		preload(page)
 		_, err := io.WriteString(w, sb.String())
 		return err
 	})
@@ -89,11 +78,4 @@ func writeLinks(ctx context.Context, sb *strings.Builder, m *Manifest, base, rel
 		}
 		sb.WriteString(">")
 	}
-}
-
-// writeIslandLinks is Boot's per-island call: the module and its imports as
-// modulepreload, its css as preload.
-func writeIslandLinks(ctx context.Context, sb *strings.Builder, m *Manifest, base string, mod ManifestModule) {
-	writeLinks(ctx, sb, m, base, "modulepreload", append([]string{mod.File}, mod.Imports...)...)
-	writeLinks(ctx, sb, m, base, "preload", mod.CSS...)
 }

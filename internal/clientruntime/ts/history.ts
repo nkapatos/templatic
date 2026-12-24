@@ -1,5 +1,5 @@
-import { navigate } from "./nav";
-import { pairOf, postForm, recordNav, send } from "./commands";
+import { getEntry, navigate, reloadOnPop } from "./nav";
+import { followRedirect, pairOf, recordNav, send, type ResultEnvelope } from "./commands";
 
 /** wire mounts the popstate handler that replays a pushed entry's command or reloads; idempotent. */
 export function wire(): void {
@@ -7,22 +7,25 @@ export function wire(): void {
 	historyWired = true;
 	window.addEventListener("popstate", (ev) => {
 		const serial = ++popSerial;
+		if (getEntry(ev.state)) return;
 		const pair = pairOf(ev.state);
 		if (!pair) {
-			recordNav("reload", location.href);
-			location.reload();
+			if (reloadOnPop(ev.state)) {
+				recordNav("reload", location.href);
+				location.reload();
+			}
 			return;
 		}
 		// the browser already moved onto this entry, so the replay must not push a URL
-		void navigate(() =>
-			pair.post !== undefined
-				? postForm(pair.action, pair.post, pair.form ?? "")
-				: send(pair.action, pair.args, { navHandled: true }),
-		)
+		void navigate(() => send(pair.action, pair.args, { navHandled: true }))
 			.then((raw) => {
 				if (raw === undefined) return; // dropped for a newer navigation
 				if (popSerial !== serial) return; // a later pop owns this entry
-				const url = (raw as { url?: string }).url;
+				const { url, redirect } = raw as ResultEnvelope;
+				if (typeof redirect === "string") {
+					followRedirect(redirect, true);
+					return;
+				}
 				if (typeof url !== "string" || url === "") {
 					recordNav("replay", location.href);
 					return;

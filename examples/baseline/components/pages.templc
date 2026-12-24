@@ -1,0 +1,44 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+// HomePage is /: a templatic interactive page mixing plain templ composition.
+templc HomePage() {
+	@Layout("Home", false) {
+		@Counter(CounterProps{Start: 3})
+		@Notice("Templatic page") {
+			<p>The counter and brand are interactive; the footer is a plain templ component.</p>
+		}
+	}
+}
+
+// AboutPage is /about: a templc page with only static templ markup and Go logic,
+// composed from plain templ components.
+templc AboutPage() {
+	@Layout("About", false) {
+		<h1>About baseline</h1>
+		@Features(defaultFeatures)
+		@Notice("Interoperability") {
+			<p>A .templc page can compose plain .templ components and stay static.</p>
+		}
+	}
+}
+
+// SettingsPage is /settings: a templatic interactive page.
+templc SettingsPage() {
+	@Layout("Settings", false) {
+		@Profile(ProfileProps{Name: "Ada", Email: "ada@example.com"})
+	}
+}
+
+// LivePage shows server bindings, a native command form and a live collection.
+templc LivePage(count *live.Cell[int], feed *live.Collection[FeedItem], total *live.Cell[int], form live.FormState) {
+	@Layout("Live", true) {
+		@LiveCounter(count)
+		<label>
+			Count toward 60: <meter min="0" max="60" value={ count }></meter>
+		</label>
+		@AddForm(total, form)
+		@LiveFeed(feed)
+	}
+}

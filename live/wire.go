@@ -52,6 +52,8 @@ type commandRequest struct {
 	Action string         `json:"action"`
 	Args   jsontext.Value `json:"args"`
 	Submit string         `json:"submit,omitempty"`
+	// Page reports the address after an ordinary GET, without executing a command.
+	Page string `json:"page,omitempty"`
 	// Subscribe, sent with no action, maps collection topics to the version the page holds.
 	Subscribe map[string]int64 `json:"subscribe,omitempty"`
 	// Unsubscribe, sent with no action, names cell, region and collection topics the page no longer uses.

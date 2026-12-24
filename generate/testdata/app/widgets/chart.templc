@@ -1,0 +1,14 @@
+package widgets
+
+templc BigChart(props ChartProps) {
+	<div class="chart">
+		<span>{ props.Title }</span>
+	</div>
+	<script>
+		import { usedHelper } from "./chart-util";
+
+		onMount((el) => {
+			usedHelper(el);
+		})
+	</script>
+}

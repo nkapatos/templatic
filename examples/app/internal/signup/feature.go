@@ -6,9 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
+	"github.com/nkapatos/templatic/templc"
 
 	"examples/app/internal/page"
 )
@@ -23,11 +22,11 @@ type Feature struct {
 type users struct {
 	mu    sync.Mutex
 	names []string
-	taken *live.Cell[string] // names joined, for ui.Cell
+	taken *live.Cell[string] // names joined for display
 }
 
 // Register declares the taken-names cell on w with ada and grace taken,
-// handles the island's SignUp send and returns the handlers.
+// handles SignUp and returns the handlers.
 func Register(w *live.World) *Feature {
 	names := []string{"ada", "grace"}
 	u := &users{names: names, taken: live.NewCell(w, "signup.taken", strings.Join(names, ", "))}
@@ -37,12 +36,11 @@ func Register(w *live.World) *Feature {
 		}
 		return live.Redirect("/signup"), nil
 	})
-	props := FormProps{Plans: Plans}
 	return &Feature{
-		Page: templ.Handler(signupPage(props, nil, u.taken)),
+		Page: templc.Handler(signupPage(live.FormState{}, u.taken)),
 		// Refused input renders the page again with 422.
-		Post: SignUp.Form(w, page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
-			templ.Handler(signupPage(props, failed, u.taken), templ.WithStatus(status)).ServeHTTP(rw, r)
+		Post: SignUp.Form(w, page.Refused(func(rw http.ResponseWriter, r *http.Request, state live.FormState, status int) {
+			templc.Handler(signupPage(state, u.taken), templc.WithStatus(status)).ServeHTTP(rw, r)
 		})),
 	}
 }

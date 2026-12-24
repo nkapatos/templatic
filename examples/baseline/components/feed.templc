@@ -1,0 +1,34 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+// LiveFeed is a server-rendered live collection.
+templc LiveFeed(feed *live.Collection[FeedItem]) {
+	<section class="feed">
+		<h2>Live feed</h2>
+		@feed
+	</section>
+	<style>
+		.feed {
+			padding: 1rem 1.25rem;
+			border: 1px solid #cbd5e1;
+			border-radius: 0.5rem;
+			font-family: system-ui, sans-serif;
+		}
+		.feed ul {
+			margin: 0.5rem 0 0;
+			padding-left: 1.25rem;
+		}
+	</style>
+}
+
+// FeedRow renders one live feed item; the collection wraps it in its item element.
+templc FeedRow(item FeedItem) {
+	<span>{ item.Text }</span>
+	<button type="button" on:click="mark">Mark</button>
+	<output bind:text="marks">0</output>
+	<script>
+		const marks = state(0);
+		const mark = () => { marks.value++; };
+	</script>
+}

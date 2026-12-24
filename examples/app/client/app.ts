@@ -1,11 +1,5 @@
-// The global client entry: loaded on every page. Each hook is its own
-// module; an element opts in with ui.Hook(name, args) in the markup.
-import "./menu";
-import "./theme";
-import "./dialog";
-import "./search";
-import "./sortable";
-import "./intl";
+// The global client entry: loaded on every page. Component behavior is
+// generated from the .templc scripts; the app stylesheet joins here.
 
 // Tailwind's output joins the bundle here, fingerprinted and linked by
 // templatic.Head; its url() images are copied under hashed names.

@@ -1,0 +1,239 @@
+package orders
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/nkapatos/templatic/live"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card     = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button   = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	linkText = "text-indigo-700 underline dark:text-indigo-300"
+	field    = "mt-1 rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+	tabClass = "rounded-md px-3 py-1 text-sm aria-[current=page]:bg-indigo-600 aria-[current=page]:text-white"
+	errText  = "mt-1 text-sm text-red-700"
+)
+
+// subnav links the orders pages.
+templc subnav() {
+	<p class="mt-2 flex flex-wrap gap-4 text-sm">
+		<a class={ linkText } href="/orders/new">New order</a>
+		<a class={ linkText } href={ templ.SafeURL(FreshPath) }>Table that catches up on connect</a>
+	</p>
+}
+
+// tablePage is the server table; its view comes from the URL.
+templc tablePage(rows *live.Cell[int], last *live.Cell[string], r Result) {
+	@page.Layout("Orders") {
+		<h1 class="text-2xl font-bold">Orders</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			Rows: <strong>@rows</strong>, last update: <strong>@last</strong>.
+			The server changes a few orders every few seconds; your tab, search,
+			sort and page live in the URL and stay as they are.
+		</p>
+		@subnav()
+		<section id="order-results">
+			@SearchForm(r.View)
+			@TableRegion.Render(r)
+		</section>
+	}
+}
+
+templc Table(r Result) {
+	<nav class="mt-4 flex flex-wrap gap-1" aria-label="Status">
+		@tab(r.View, "", "All")
+		for _, s := range Statuses {
+			@tab(r.View, s, s)
+		}
+	</nav>
+	<div class="mt-4 grid gap-6 md:grid-cols-[1fr_16rem]">
+		<div>
+			<table class="w-full text-sm">
+				<thead>
+					<tr>
+						for _, c := range Columns {
+							<th class="border-b border-slate-300 py-1 text-left dark:border-slate-600" aria-sort={ ariaSort(r.View, c.Key) }>
+								<a href={ r.View.SortedBy(c.Key).URL() } navigate:to="order-results">{ c.Label }</a>
+							</th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, o := range r.Rows {
+						<tr class={ templ.KV("bg-amber-100 dark:bg-amber-900", !r.Fresh.IsZero() && o.Updated.Equal(r.Fresh)) }>
+							<td class="py-1 tabular-nums">{ o.Updated.Format("15:04:05") }</td>
+							<td>
+								<a href={ r.View.WithOpen(strconv.Itoa(o.ID)).URL() } navigate:to="order-results" class={ linkText }
+									if r.View.Open == strconv.Itoa(o.ID) { aria-current="page" }
+								>#{ strconv.Itoa(o.ID) }</a>
+							</td>
+							<td>{ o.Customer }</td>
+							<td>{ o.Status }</td>
+							<td class="text-right tabular-nums">{ money(o.Amount) }</td>
+						</tr>
+					}
+					if len(r.Rows) == 0 {
+						<tr><td colspan="5" class="py-2 text-slate-500">No orders match.</td></tr>
+					}
+				</tbody>
+			</table>
+			<nav class="mt-3 flex items-center gap-3 text-sm" aria-label="Pages">
+				if r.View.Page > 1 {
+					<a href={ r.View.OnPage(r.View.Page-1).URL() } navigate:to="order-results" class={ linkText } rel="prev">Previous</a>
+				} else {
+					<span class="text-slate-400">Previous</span>
+				}
+				<span>Page { strconv.Itoa(r.View.Page) } of { strconv.Itoa(r.Pages) } · { strconv.Itoa(r.Total) } orders</span>
+				if r.View.Page < r.Pages {
+					<a href={ r.View.OnPage(r.View.Page+1).URL() } navigate:to="order-results" class={ linkText } rel="next">Next</a>
+				} else {
+					<span class="text-slate-400">Next</span>
+				}
+			</nav>
+		</div>
+		<section class="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+			if o := r.Open; o != nil {
+				<h2 class="text-lg font-semibold">Order #{ strconv.Itoa(o.ID) }</h2>
+				<dl class="mt-2 grid grid-cols-2 gap-1 text-sm">
+					<dt>Customer</dt><dd>{ o.Customer }</dd>
+					<dt>Status</dt><dd>{ o.Status }</dd>
+					<dt>Amount</dt><dd>{ money(o.Amount) }</dd>
+					<dt>Placed</dt><dd>{ o.Placed }</dd>
+					<dt>Priority</dt><dd>{ yesNo(o.Priority) }</dd>
+					<dt>Tags</dt><dd>{ tagText(o.Tags) }</dd>
+				</dl>
+				<p class="mt-3 flex gap-4 text-sm">
+					<a class={ linkText } href={ templ.SafeURL("/orders/" + strconv.Itoa(o.ID) + "/edit") }>Edit</a>
+					<a href={ r.View.WithOpen("").URL() } navigate:to="order-results" class={ linkText }>Close</a>
+				</p>
+			} else {
+				<p class="text-sm text-slate-500">Pick an order to see it here.</p>
+			}
+		</section>
+	</div>
+}
+
+templc tab(v View, status, label string) {
+	<a href={ v.WithStatus(status).URL() } navigate:to="order-results" class={ tabClass }
+		if v.Status == status { aria-current="page" }
+	>{ label }</a>
+}
+
+// newPage is the form for a new order.
+templc newPage(state live.FormState) {
+	@page.Layout("New order") {
+		<h1 class="text-2xl font-bold">New order</h1>
+		<form method="post" action={ Save.Action("/orders") } class={ formClass } aria-errormessage="order-error"
+			if state.Message() != "" { aria-invalid="true" }
+		>
+			@orderFields(Order{}, state)
+			<button class={ button } type="submit">Add order</button>
+		</form>
+	}
+}
+
+// editPage is the form for order o.
+templc editPage(o Order, state live.FormState) {
+	@page.Layout("Edit order #" + strconv.Itoa(o.ID)) {
+		<h1 class="text-2xl font-bold">Edit order #{ strconv.Itoa(o.ID) }</h1>
+		<form method="post" action={ Save.Action("/orders/"+strconv.Itoa(o.ID)) } class={ formClass } aria-errormessage="order-error"
+			if state.Message() != "" { aria-invalid="true" }
+		>
+			@orderFields(o, state)
+			<p class="flex items-center gap-4">
+				<button class={ button } type="submit">Save</button>
+				<a class={ linkText } href="/orders">Back to the orders</a>
+			</p>
+		</form>
+	}
+}
+
+const formClass = "mt-6 grid max-w-md gap-4"
+
+// orderFields are the inputs both forms share. Each value is the
+// submitted one after a refused POST, else the order's.
+templc orderFields(o Order, state live.FormState) {
+	@orderError("order-error", state.Message())
+	<label for="order-customer" class="flex flex-col text-sm font-medium">
+		Customer
+		<input id="order-customer" class={ field } name="customer" value={ state.Value("customer", o.Customer) } aria-errormessage="order-customer-error"
+			if state.FieldError("customer") != "" { aria-invalid="true" }
+		/>
+	</label>
+	@orderError("order-customer-error", state.FieldError("customer"))
+	<label for="order-amount" class="flex flex-col text-sm font-medium">
+		Amount (dollars)
+		<input id="order-amount" class={ field } name="amount" type="number" value={ state.Value("amount", dollars(o.Amount)) } aria-errormessage="order-amount-error"
+			if state.FieldError("amount") != "" { aria-invalid="true" }
+		/>
+	</label>
+	@orderError("order-amount-error", state.FieldError("amount"))
+	<label for="order-status" class="flex flex-col text-sm font-medium">
+		Status
+		<select id="order-status" class={ field } name="status" aria-errormessage="order-status-error"
+			if state.FieldError("status") != "" { aria-invalid="true" }
+		>
+			<option value="">choose…</option>
+			for _, s := range Statuses {
+				<option value={ s } selected?={ state.Value("status", o.Status) == s }>{ s }</option>
+			}
+		</select>
+	</label>
+	@orderError("order-status-error", state.FieldError("status"))
+	<label class="flex items-center gap-2 text-sm">
+		<input name="priority" type="checkbox" value="true" checked?={ slices.Contains(state.Values("priority", priorityValues(o)), "true") } aria-errormessage="order-priority-error"
+			if state.FieldError("priority") != "" { aria-invalid="true" }
+		/>
+		Priority (not for refunded orders)
+	</label>
+	@orderError("order-priority-error", state.FieldError("priority"))
+	<fieldset class="flex flex-wrap gap-4 rounded-md border border-slate-300 p-3 text-sm dark:border-slate-600">
+		<legend>Tags</legend>
+		for _, t := range Tags {
+			<label class="flex items-center gap-2">
+				<input name="tags" type="checkbox" value={ t } checked?={ slices.Contains(state.Values("tags", o.Tags), t) } aria-errormessage="order-tags-error"
+					if state.FieldError("tags") != "" { aria-invalid="true" }
+				/>
+				{ t }
+			</label>
+		}
+		@orderError("order-tags-error", state.FieldError("tags"))
+	</fieldset>
+}
+
+templc orderError(id, message string) {
+	<p id={ id } class={ errText + " empty:m-0" } aria-live="polite">{ message }</p>
+}
+
+func priorityValues(o Order) []string {
+	if o.Priority {
+		return []string{"true"}
+	}
+	return nil
+}
+
+func dollars(cents int) string {
+	if cents == 0 {
+		return ""
+	}
+	return strconv.Itoa(cents / 100)
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func tagText(tags []string) string {
+	if len(tags) == 0 {
+		return "none"
+	}
+	return strings.Join(tags, ", ")
+}

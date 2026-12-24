@@ -232,7 +232,7 @@ func TestFormJSRedirectAnswersTheRuntime(t *testing.T) {
 	rec := httptest.NewRecorder()
 	cmd.Form(w, nil).ServeHTTP(rec, formReqJS("redir", "", url.Values{"id": {"n2"}}))
 	body, _ := io.ReadAll(rec.Result().Body)
-	if rec.Code != http.StatusOK || !strings.Contains(string(body), `"/tag/n2"`) {
+	if rec.Code != http.StatusOK || strings.TrimSpace(string(body)) != `{"redirect":"/tag/n2"}` {
 		t.Fatalf("js redirect: %d %q", rec.Code, body)
 	}
 }

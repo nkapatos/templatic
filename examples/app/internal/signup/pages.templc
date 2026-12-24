@@ -1,0 +1,69 @@
+package signup
+
+import (
+	"strings"
+
+	"github.com/nkapatos/templatic/live"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card      = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button    = "rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
+	field     = "mt-1 rounded-md border border-slate-300 bg-transparent px-3 py-2 aria-invalid:outline-2 aria-invalid:outline-red-600 dark:border-slate-600"
+	labelText = "flex flex-col text-sm font-medium"
+	errText   = "mt-1 text-sm text-red-700"
+	formClass = "grid max-w-md gap-4"
+)
+
+// signupPage is the form above the live list of taken names.
+templc signupPage(state live.FormState, taken *live.Cell[string]) {
+	@page.Layout("Sign up") {
+		<h1 class="text-2xl font-bold">Sign up</h1>
+		<p class="mt-2 text-slate-600 dark:text-slate-300">
+			The browser checks basic input constraints; the server's
+			<code>Validate</code> and the handler still decide. Try a taken
+			or reserved name: { strings.Join(Reserved, ", ") }.
+		</p>
+		<section class={ card }>
+			@Form(state)
+		</section>
+		<section class={ card }>
+			<h2 class="text-lg font-semibold">Taken names</h2>
+			<p class="mt-2">@taken</p>
+		</section>
+	}
+}
+
+templc Form(state live.FormState) {
+	<form method="post" action={ SignUp.Action("/signup") } class={ formClass }>
+		<label for="signup-username" class={ labelText }>
+			Username
+			<input id="signup-username" class={ field } name="username" value={ state.Value("username", "") } autocomplete="username" required pattern="[a-z0-9\-]{3,20}" aria-errormessage="signup-username-error"
+				if state.FieldError("username") != "" { aria-invalid="true" }
+			/>
+		</label>
+		<p id="signup-username-error" class={ errText + " empty:m-0" } aria-live="polite">{ state.FieldError("username") }</p>
+		<label for="signup-email" class={ labelText }>
+			Email
+			<input id="signup-email" class={ field } name="email" type="email" value={ state.Value("email", "") } autocomplete="email" required aria-errormessage="signup-email-error"
+				if state.FieldError("email") != "" { aria-invalid="true" }
+			/>
+		</label>
+		<p id="signup-email-error" class={ errText + " empty:m-0" } aria-live="polite">{ state.FieldError("email") }</p>
+		<label for="signup-plan" class={ labelText }>
+			Plan
+			<select id="signup-plan" class={ field } name="plan" required aria-errormessage="signup-plan-error"
+				if state.FieldError("plan") != "" { aria-invalid="true" }
+			>
+				<option value="">choose…</option>
+				for _, p := range Plans {
+					<option value={ p } selected?={ state.Value("plan", "") == p }>{ p }</option>
+				}
+			</select>
+		</label>
+		<p id="signup-plan-error" class={ errText + " empty:m-0" } aria-live="polite">{ state.FieldError("plan") }</p>
+		<p><button class={ button } type="submit">Sign up</button></p>
+	</form>
+}

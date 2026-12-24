@@ -82,12 +82,6 @@ test("hooks: swapped-in and inserted elements mount", async () => {
 	expect(log).toEqual(["mounted:a", "mounted:b"]);
 });
 
-test("hooks: elements inside an island host belong to the island", () => {
-	document.body.innerHTML = `<x-isl data-tc-island="x-isl">${tip("a")}</x-isl>`;
-	const log: string[] = [];
-	hooks.defineHook("tip", recorder(log));
-	expect(log).toEqual([]);
-});
 
 test("hooks: a throwing hook is contained and recorded", () => {
 	document.body.innerHTML = `<div>${tip("a")}${tip("b")}</div>`;
@@ -102,11 +96,11 @@ test("hooks: a throwing hook is contained and recorded", () => {
 	expect(tc.tcState().lastErrors.listener ?? "").toContain("hook boom");
 });
 
-test("hooks: disconnect and resume reach mounted hooks", () => {
+test("hooks: defining a hook opts it into disconnect and resume", async () => {
 	document.body.innerHTML = `<div>${tip("a")}</div>`;
-	hooks.wireHooks();
 	const log: string[] = [];
-	hooks.defineHook("tip", recorder(log));
+	const { defineHook } = await import("../ts/hooks-api");
+	defineHook("tip", recorder(log));
 	tc.recordLive("disconnect");
 	tc.recordLive("resume");
 	expect(log).toEqual(["mounted:a", "disconnected:a", "reconnected:a"]);

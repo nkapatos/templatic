@@ -26,8 +26,7 @@ const testManifest = `{
     "islands/user-card": {"file": "islands/user-card-aaaaaaaaaa.js", "css": ["islands/user-card-bbbbbbbbbb.css"]}
   },
   "assets": {"client/assets/logo.svg": "assets/logo-dddddddd.svg"},
-  "integrity": {"boot-cccccccccc.js": "sha384-abc"},
-  "binds": {"big-chart": [{"topic": "chart.focus", "field": "focus"}]}
+  "integrity": {"boot-cccccccccc.js": "sha384-abc"}
 }`
 
 func TestLoadManifestFields(t *testing.T) {
@@ -44,8 +43,8 @@ func TestLoadManifestFields(t *testing.T) {
 	if m.Assets["client/assets/logo.svg"] != "assets/logo-dddddddd.svg" || m.Integrity["boot-cccccccccc.js"] != "sha384-abc" {
 		t.Fatalf("assets/integrity: %#v %#v", m.Assets, m.Integrity)
 	}
-	if m.Modules["islands/user-card"].File == "" || len(m.Binds["big-chart"]) != 1 {
-		t.Fatalf("modules/binds lost: %#v", m)
+	if m.Modules["islands/user-card"].File == "" {
+		t.Fatalf("modules lost: %#v", m)
 	}
 }
 

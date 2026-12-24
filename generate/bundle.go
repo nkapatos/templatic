@@ -24,42 +24,23 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 	if err != nil {
 		return err
 	}
-	if err := checkClientDeps(absRoot, opts, s.Islands); err != nil {
-		return err
-	}
 	dist := filepath.Join(absRoot, filepath.FromSlash(opts.DistDir))
 	if err := ensureDist(dist); err != nil {
 		return err
 	}
 
 	// Explicit OutputPaths pin the layout: esbuild otherwise places outputs relative to
-	// the entries' common ancestor, which moves boot.js once an island appears.
-	table := &Entries{Root: absRoot, List: []Entry{{
-		Name:  "boot",
-		Input: filepath.Join(absRoot, GenDir, "runtime", "boot.ts"),
-		Kind:  EntryBoot,
-	}}}
-	for _, isl := range s.Islands {
-		table.List = append(table.List, Entry{
-			Name:  "islands/" + isl.Tag,
-			Input: filepath.Join(absRoot, opts.ClientDir, "islands", isl.Tag+".ts"),
-			Kind:  EntryIsland,
-		})
-	}
+	// the entries' common ancestor.
+	table := &Entries{Root: absRoot}
 	if app := filepath.Join(absRoot, opts.ClientDir, "app.ts"); fileExists(app) {
 		table.List = append(table.List, Entry{Name: "app", Input: app, Kind: EntryExtra})
 	}
-	// ReadDir, not Glob: Glob reads '[' in an app's path as a pattern and matches nothing.
-	modDir := filepath.Join(absRoot, opts.ClientDir, "modules")
-	mods, err := filesWithSuffix(modDir, ".ts")
-	if err != nil {
-		return err
-	}
-	for _, m := range mods {
-		if strings.HasSuffix(m, ".d.ts") {
-			continue
-		}
-		table.List = append(table.List, Entry{Name: "modules/" + strings.TrimSuffix(m, ".ts"), Input: filepath.Join(modDir, m), Kind: EntryExtra})
+	for _, pg := range s.Pages {
+		table.List = append(table.List, Entry{
+			Name:  "pages/" + pg.ID,
+			Input: filepath.Join(absRoot, GenDir, "pages", filepath.FromSlash(pg.ID)+".ts"),
+			Kind:  EntryPage,
+		})
 	}
 	if err := runHooks(b.entries, table); err != nil {
 		return err
@@ -114,7 +95,7 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 	buildOpts.Alias = map[string]string{
 		"templatic":          "./" + GenDir + "/runtime/index.ts",
 		"templatic/commands": "./" + GenDir + "/commands.ts",
-		"templatic/islands":  "./" + GenDir + "/islands",
+		"templatic/hooks":    "./" + GenDir + "/runtime/hooks-api.ts",
 	}
 	for k, v := range opts.Alias {
 		buildOpts.Alias[k] = v
@@ -158,39 +139,17 @@ func bundle(opts Options, s *Summary, b *Builder) error {
 		}
 	}
 
-	islandChunks, islandStyles, outputs, err := mapIslands(result.Metafile, opts.DistDir, s.Islands)
+	outputs, err := mapOutputs(result.Metafile)
 	if err != nil {
 		return err
 	}
 
-	// Chunks are hashed by ChunkNames; boot.js and tc.json keep stable names.
 	renamed := map[string]string{}
-	if err := hashIslandEntries(dist, opts.DistDir, islandChunks, islandStyles, outputs, renamed); err != nil {
-		return err
-	}
-	if err := hashExtraEntries(dist, opts.DistDir, absRoot, table, result.Metafile, outputs, renamed); err != nil {
-		return err
-	}
-	// boot.js is hashed too so an inlined manifest names it; a stable shim stays for other pages.
-	if err := hashBoot(dist, opts.DistDir, outputs, renamed); err != nil {
+	if err := hashEntries(dist, opts.DistDir, absRoot, table, result.Metafile, outputs, renamed); err != nil {
 		return err
 	}
 
-	binds := map[string][]ManifestBind{}
-	for _, isl := range s.Islands {
-		if len(isl.Binds) == 0 {
-			continue
-		}
-		entries := make([]ManifestBind, 0, len(isl.Binds))
-		for _, b := range isl.Binds {
-			entries = append(entries, ManifestBind{Topic: b.Topic, Field: b.Field})
-		}
-		binds[isl.Tag] = entries
-	}
 	manifest := &Manifest{}
-	if len(binds) > 0 {
-		manifest.Binds = binds
-	}
 	finalOutputs, err := finalizeOutputs(result.Metafile, renamed)
 	if err != nil {
 		return err
@@ -400,27 +359,6 @@ func buildAssets(absRoot, distDir string, outs []Output) map[string]string {
 	return assets
 }
 
-func hashIslandEntries(dist, distDir string, chunks, styles map[string]string, outputs map[string]bool, renamed map[string]string) error {
-	rename := func(rel string) (string, error) {
-		return hashFile(dist, distDir, rel, outputs, renamed)
-	}
-	for tag, rel := range chunks {
-		hashed, err := rename(rel)
-		if err != nil {
-			return err
-		}
-		chunks[tag] = hashed
-	}
-	for tag, rel := range styles {
-		hashed, err := rename(rel)
-		if err != nil {
-			return err
-		}
-		styles[tag] = hashed
-	}
-	return nil
-}
-
 func hashFile(dist, distDir, rel string, outputs map[string]bool, renamed map[string]string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(dist, filepath.FromSlash(rel)))
 	if err != nil {
@@ -468,16 +406,13 @@ func followSourcemap(dist, distDir, rel, hashed string, data []byte, outputs map
 	return nil
 }
 
-func hashExtraEntries(dist, distDir, absRoot string, table *Entries, metafileJSON string, outputs map[string]bool, renamed map[string]string) error {
+func hashEntries(dist, distDir, absRoot string, table *Entries, metafileJSON string, outputs map[string]bool, renamed map[string]string) error {
 	var raw struct {
 		Outputs map[string]struct {
 			EntryPoint string `json:"entryPoint"`
 		} `json:"outputs"`
 	}
 	for _, en := range table.List {
-		if en.Kind != EntryExtra {
-			continue
-		}
 		if raw.Outputs == nil {
 			if err := json.Unmarshal([]byte(metafileJSON), &raw); err != nil {
 				return err
@@ -510,70 +445,20 @@ func hashExtraEntries(dist, distDir, absRoot string, table *Entries, metafileJSO
 	return nil
 }
 
-func hashBoot(dist, distDir string, outputs map[string]bool, renamed map[string]string) error {
-	src := filepath.Join(dist, "boot.js")
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return fmt.Errorf("generate: hashing boot: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	hashed := "boot-" + hex.EncodeToString(sum[:])[:10] + ".js"
-	if err := os.Rename(src, filepath.Join(dist, hashed)); err != nil {
-		return fmt.Errorf("generate: hashing boot: %w", err)
-	}
-	if err := followSourcemap(dist, distDir, "boot.js", hashed, data, outputs, renamed); err != nil {
-		return err
-	}
-	oldKey := filepath.ToSlash(filepath.Join(distDir, "boot.js"))
-	newKey := filepath.ToSlash(filepath.Join(distDir, hashed))
-	delete(outputs, oldKey)
-	outputs[newKey] = true
-	renamed[oldKey] = newKey
-	// Stable shim for apps without LoadManifest and cached pages that reference boot.js.
-	if err := os.WriteFile(src, fmt.Appendf(nil, "import %s;\n", tsString("./"+hashed)), 0o644); err != nil {
-		return fmt.Errorf("generate: writing boot shim: %w", err)
-	}
-	outputs[oldKey] = true
-	return nil
-}
-
-func mapIslands(metafileJSON, distDir string, islands []Island) (map[string]string, map[string]string, map[string]bool, error) {
+func mapOutputs(metafileJSON string) (map[string]bool, error) {
 	var raw struct {
 		Outputs map[string]struct {
 			EntryPoint string `json:"entryPoint"`
 		} `json:"outputs"`
 	}
 	if err := json.Unmarshal([]byte(metafileJSON), &raw); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	if len(raw.Outputs) == 0 {
-		return nil, nil, nil, fmt.Errorf("generate: metafile has no outputs")
-	}
-
-	chunks := map[string]string{}
-	styles := map[string]string{}
 	outputs := map[string]bool{}
-	for outPath, out := range raw.Outputs {
+	for outPath := range raw.Outputs {
 		outputs[outPath] = true
-		rel := strings.TrimPrefix(filepath.ToSlash(outPath), filepath.ToSlash(distDir)+"/")
-		for _, isl := range islands {
-			entry := filepath.ToSlash(out.EntryPoint)
-			if entry != "" && strings.HasSuffix(entry, "islands/"+isl.Tag+".ts") {
-				chunks[isl.Tag] = rel
-				continue
-			}
-			// css has no entryPoint in the metafile; the layout pins it to islands/{tag}.css.
-			if rel == "islands/"+isl.Tag+".css" {
-				styles[isl.Tag] = rel
-			}
-		}
 	}
-	for _, isl := range islands {
-		if _, ok := chunks[isl.Tag]; !ok {
-			return nil, nil, nil, fmt.Errorf("generate: island %s produced no chunk", isl.Tag)
-		}
-	}
-	return chunks, styles, outputs, nil
+	return outputs, nil
 }
 
 func fileExists(path string) bool {

@@ -133,6 +133,25 @@ func TestFormNativeRepeatAfterRuntimeRunReturnsToPage(t *testing.T) {
 	}
 }
 
+func TestFormNativeRepeatAfterRuntimeRedirectUsesDestination(t *testing.T) {
+	w, _, cmd := liveWorld(t, "s1", func(*Session, noteIn) (any, error) { return nil, nil })
+	var runs atomic.Int32
+	cmd.Handle(w, func(*Session, noteIn) (any, error) {
+		runs.Add(1)
+		return Redirect("/notes/42"), nil
+	})
+	h := cmd.Form(w, nil)
+	id := w.mintSubmit("s1")
+	js := httptest.NewRecorder()
+	h.ServeHTTP(js, formReqJS("s1", id, nil))
+	native := httptest.NewRecorder()
+	h.ServeHTTP(native, formReqNative(id, "http://example.com/notes/new"))
+	if js.Code != http.StatusOK || native.Code != http.StatusSeeOther ||
+		native.Header().Get("Location") != "/notes/42" || runs.Load() != 1 {
+		t.Fatalf("runtime %d, native %d %q, runs %d", js.Code, native.Code, native.Header().Get("Location"), runs.Load())
+	}
+}
+
 func formReqNative(id, referer string) *http.Request {
 	r := formReq(url.Values{"title": {"a"}, form.SubmitField: {id}})
 	if referer != "" {

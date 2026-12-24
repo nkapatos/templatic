@@ -1,0 +1,60 @@
+package components
+
+import "strconv"
+
+// CounterProps are the server-rendered initial props of Counter.
+type CounterProps struct {
+	Start int `json:"start"`
+}
+
+// Counter is interactive through generated directives; the script declares
+// state and handlers, never DOM queries.
+templc Counter(props CounterProps) {
+	<section class="counter" client:props={ props }>
+		<h1>Counter</h1>
+		<p>Count: <strong bind:text="count">{ strconv.Itoa(props.Start) }</strong></p>
+		<div class="actions">
+			for _, step := range []int{1, 5, 10} {
+				<button type="button" value={ strconv.Itoa(step) } bind:this="steps" on:click="increment">+{ strconv.Itoa(step) }</button>
+			}
+			<button type="button" hidden bind:show="changed" on:click="reset">Reset</button>
+		</div>
+	</section>
+	<script>
+		const start = props?.start ?? 0;
+		const count = state(start);
+		const changed = () => count.value !== start;
+		const increment = (event: Event) => {
+			if (event.currentTarget instanceof HTMLButtonElement) count.value += Number(event.currentTarget.value);
+		};
+		const reset = () => {
+			count.value = start;
+			refs.steps[0]?.focus();
+		};
+	</script>
+	<style>
+		.counter {
+			padding: 1rem 1.25rem;
+			border: 1px solid #cbd5e1;
+			border-radius: 0.5rem;
+			font-family: system-ui, sans-serif;
+		}
+		.counter strong {
+			font-size: 1.5rem;
+			color: #4338ca;
+		}
+		.actions {
+			display: flex;
+			gap: 0.5rem;
+		}
+		.actions button {
+			border: 0;
+			border-radius: 0.375rem;
+			padding: 0.5rem 0.9rem;
+			background: #4338ca;
+			color: white;
+			font: inherit;
+			cursor: pointer;
+		}
+	</style>
+}

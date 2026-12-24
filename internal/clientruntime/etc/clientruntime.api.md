@@ -15,16 +15,6 @@ export interface Cell<T> {
 export function cell<T = unknown>(topic: string): Cell<T>;
 
 // @public
-export interface Collection<T> {
-    get(key: string): T | undefined;
-    items(): readonly T[];
-    subscribe(fn: (items: readonly T[], ops: readonly DataOp<T>[] | null) => void): Unsubscribe;
-}
-
-// @public
-export function collection<T = unknown>(topic: string): Collection<T>;
-
-// @public
 export class CommandError extends Error {
     constructor(action: string, status: number, input?: {
         fields?: Record<string, string>;
@@ -38,44 +28,8 @@ export class CommandError extends Error {
     readonly status: number;
 }
 
-// @public
-export interface DataOp<T = unknown> {
-    // (undocumented)
-    k: string;
-    // (undocumented)
-    op: "u" | "d";
-    // (undocumented)
-    v?: T;
-}
-
-// @public
-export function defineHook<A = unknown>(name: string, callbacks: HookCallbacks<A>): void;
-
-// @public
-export interface HookCallbacks<A = unknown> {
-    beforeUpdate?(ctx: HookContext<A>): void;
-    // (undocumented)
-    destroyed?(ctx: HookContext<A>): void;
-    // (undocumented)
-    disconnected?(ctx: HookContext<A>): void;
-    // (undocumented)
-    mounted?(ctx: HookContext<A>): void;
-    // (undocumented)
-    reconnected?(ctx: HookContext<A>): void;
-    // (undocumented)
-    updated?(ctx: HookContext<A>): void;
-}
-
-// @public
-export interface HookContext<A = unknown> extends IslandContext {
-    // (undocumented)
-    args: A;
-    // (undocumented)
-    el: Element;
-}
-
 // @public (undocumented)
-export interface IslandContext {
+export interface ComponentContext {
     cell<T = unknown>(topic: string): Cell<T>;
     on<E extends keyof TcEvents>(event: E, fn: (detail: TcEvents[E]) => void): Unsubscribe;
     // (undocumented)
@@ -114,9 +68,6 @@ export function onReady(fn: () => void): () => void;
 export function onSessionEnd(fn: (reason: string) => void): Unsubscribe;
 
 // @public
-export function scan(root: ParentNode): Promise<void>;
-
-// @public
 export function send<R = unknown>(action: string, args?: unknown, opts?: SendOptions): Promise<R | null>;
 
 // @public
@@ -132,16 +83,6 @@ export function submitKey(): string;
 
 // @public
 export interface TcEvents {
-    // (undocumented)
-    "island:mount": {
-        tag: string;
-        host: Element;
-    };
-    // (undocumented)
-    "island:unmount": {
-        tag: string;
-        host: Element;
-    };
     // (undocumented)
     "swap:after": {
         topic: string;

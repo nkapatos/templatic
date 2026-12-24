@@ -13,7 +13,7 @@ Develop with `npm run dev`: it rebuilds on change, restarts the server on
 `.go` changes and reloads open pages. `npm run check` typechecks the client
 and vets the server.
 
-Go glue (`*_templ.go`, `*_tc.go`) is generated beside each `.templ` file and
+Go output (`*_templc.go`, `*_tc.go`) is generated beside each `.templc` file and
 committed. The client runtime and TypeScript live in `.templatic/`
 (gitignored, safe to delete with `go tool templatic clean`); import them as
-`"templatic"`, `"templatic/commands"` and `"templatic/islands/{tag}.base"`.
+`"templatic"` and `"templatic/commands"`.

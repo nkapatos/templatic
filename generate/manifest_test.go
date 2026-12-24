@@ -71,7 +71,7 @@ func TestManifestHasNoRemovedKeys(t *testing.T) {
 			t.Fatalf("removed key %q written to tc.json", k)
 		}
 	}
-	for _, k := range []string{"version", "mode", "base", "modules", "assets", "integrity", "binds", "meta"} {
+	for _, k := range []string{"version", "mode", "base", "modules", "assets", "integrity", "meta"} {
 		delete(m, k)
 	}
 	if len(m) != 0 {
@@ -79,30 +79,40 @@ func TestManifestHasNoRemovedKeys(t *testing.T) {
 	}
 }
 
+func TestServerOnlyAppHasNoClientEntries(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, dir := range []string{"widgets", "node_modules"} {
+		if err := os.RemoveAll(filepath.Join(opts.Root, dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(opts.Root, "main.go"), `package main
+import "github.com/nkapatos/templatic/templ"
+func main() { _ = templ.Handler(Page()) }
+`)
+	writeFile(t, filepath.Join(opts.Root, "page.templ"), "package main\ntempl Page() {<p>Server only</p>}\n")
+	summary, err := Run(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Bundle) != 0 || len(readModules(t, opts)) != 0 {
+		t.Fatalf("server-only app bundled client entries: %v", summary.Bundle)
+	}
+}
+
 func TestManifestModulesCoverEntries(t *testing.T) {
 	opts, _ := runApp(t)
 	mods := readModules(t, opts)
-	if mods["boot"].File == "" {
-		t.Fatalf("modules.boot has no file: %#v", mods["boot"])
+	if _, ok := mods["boot"]; ok {
+		t.Fatal("manifest must not contain a fallback boot entry")
 	}
-	for _, tag := range []string{"user-card", "big-chart"} {
-		mod := mods["islands/"+tag]
-		if mod.File == "" {
-			t.Fatalf("modules[islands/%s] missing: %#v", tag, mods)
-		}
-		if tag == "user-card" && len(mod.CSS) != 1 {
-			t.Fatalf("modules[islands/user-card].css = %v, want one stylesheet", mod.CSS)
-		}
-		if tag == "big-chart" && len(mod.CSS) != 0 {
-			t.Fatalf("island without styles has css %v", mod.CSS)
-		}
-		for _, f := range append([]string{mod.File}, mod.Imports...) {
-			if _, err := os.Stat(filepath.Join(distOf(opts), filepath.FromSlash(f))); err != nil {
-				t.Fatalf("module %s references %s: %v", tag, f, err)
-			}
-		}
-		if len(mod.Imports) == 0 {
-			t.Fatalf("islands/%s has no chunk imports; the fixture shares a chunk", tag)
+	mod := mods["pages/widgets/Page"]
+	if mod.File == "" || len(mod.CSS) != 1 {
+		t.Fatalf("modules[pages/widgets/Page] = %#v, want one JS and one CSS", mod)
+	}
+	for _, f := range append([]string{mod.File}, mod.Imports...) {
+		if _, err := os.Stat(filepath.Join(distOf(opts), filepath.FromSlash(f))); err != nil {
+			t.Fatalf("module page references %s: %v", f, err)
 		}
 	}
 }
@@ -111,13 +121,13 @@ func TestManifestAssetsMapSourceToHashedURL(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.Loader = map[string]api.Loader{".svg": api.LoaderFile}
 	svg := `<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>`
-	if err := os.MkdirAll(filepath.Join(opts.Root, "client", "assets"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(opts.Root, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(opts.Root, "client", "assets", "logo.svg"), []byte(svg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(opts.Root, "assets", "logo.svg"), []byte(svg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	setIslandScript(t, opts, `import logo from "../assets/logo.svg";
+	setCardScript(t, opts, `import logo from "../assets/logo.svg";
 onMount((el) => { el.dataset.logo = logo; })`)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
@@ -128,15 +138,15 @@ onMount((el) => { el.dataset.logo = logo; })`)
 	if err := json.Unmarshal([]byte(read(t, filepath.Join(distOf(opts), "tc.json"))), &m); err != nil {
 		t.Fatal(err)
 	}
-	url := m.Assets["client/assets/logo.svg"]
+	url := m.Assets["assets/logo.svg"]
 	if !regexp.MustCompile(`^assets/logo-[0-9A-Za-z]+\.svg$`).MatchString(url) {
 		t.Fatalf("assets map = %#v", m.Assets)
 	}
 	if got := read(t, filepath.Join(distOf(opts), filepath.FromSlash(url))); got != svg {
 		t.Fatalf("asset bytes changed: %q", got)
 	}
-	if !strings.Contains(mustIslandChunk(t, opts, "user-card"), url) {
-		t.Fatalf("island chunk does not reference the hashed asset %s", url)
+	if !strings.Contains(mustPageBundle(t, opts), url) {
+		t.Fatalf("page bundle does not reference the hashed asset %s", url)
 	}
 }
 

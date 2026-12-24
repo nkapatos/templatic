@@ -5,8 +5,8 @@ package items
 import (
 	"net/http"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic/live"
+	"github.com/nkapatos/templatic/templc"
 
 	"examples/app/internal/page"
 )
@@ -59,10 +59,10 @@ func Register(w *live.World) *Feature {
 		if err := like(in.ID); err != nil {
 			return nil, err
 		}
-		return live.Redirect("/items/" + in.ID), nil
+		return nil, nil
 	})
 	return &Feature{
-		List: templ.Handler(List(catalog, likesByID)),
+		List: templc.Handler(List(catalog, likesByID)),
 		Show: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			it, ok := find(id)
@@ -70,7 +70,7 @@ func Register(w *live.World) *Feature {
 				page.ServeNotFound(rw, r, "There is no item "+id+".")
 				return
 			}
-			templ.Handler(Detail(it, likesByID[id])).ServeHTTP(rw, r)
+			templc.Handler(Detail(it, likesByID[id])).ServeHTTP(rw, r)
 		}),
 		LikeForm: Like.Form(w, nil),
 	}

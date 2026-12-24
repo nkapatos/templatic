@@ -10,5 +10,5 @@
 		"skipLibCheck": true,
 		"useDefineForClassFields": false
 	},
-	"include": ["client/**/*.ts", ".templatic/**/*.ts"]
+	"include": [".templatic/pages/**/*.ts", ".templatic/runtime/css.d.ts"]
 }

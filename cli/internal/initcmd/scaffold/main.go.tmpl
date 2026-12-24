@@ -7,10 +7,9 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/a-h/templ"
 	"github.com/nkapatos/templatic"
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
+	"github.com/nkapatos/templatic/templc"
 
 	"{{.Module}}/components"
 )
@@ -44,7 +43,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
-		templ.Handler(components.Home(count, nil)).ServeHTTP(rw, r)
+		templc.Handler(components.Home(count, live.FormState{})).ServeHTTP(rw, r)
 	})
 	// One handler serves the runtime-enhanced form and its native fallback.
 	// The fields decode into AddIn and Validate runs; with JavaScript the
@@ -52,16 +51,22 @@ func main() {
 	// redirect. A refused input renders the page again with the errors.
 	components.Add.Handle(w, func(_ *live.Session, in components.AddIn) (any, error) {
 		count.Update(func(v int) int { return v + in.N })
-		return live.Redirect("/"), nil
+		return nil, nil
 	})
-	mux.Handle("POST /add", components.Add.Form(w, ui.Refused(func(_ *http.Request, failed ui.Option) templ.Component {
-		return components.Home(count, failed)
-	})))
+	mux.Handle("POST /", components.Add.Form(w, func(rw http.ResponseWriter, r *http.Request, err error) {
+		state := live.RejectedForm(r, err)
+		if !state.Rejected() {
+			status := live.HTTPStatus(err)
+			http.Error(rw, http.StatusText(status), status)
+			return
+		}
+		templc.Handler(components.Home(count, state), templc.WithStatus(http.StatusUnprocessableEntity)).ServeHTTP(rw, r)
+	}))
 	w.Mount(mux, "/live")
 	// The app's own static files, served by the app.
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("public"))))
 	// templatic's generated bundle: hashed files are cached for a year,
-	// boot.js and tc.json revalidate.
+	// tc.json revalidates.
 	//
 	// For a single binary, embed the bundle instead (`all:` is needed
 	// because embed skips dot directories):

@@ -1,0 +1,141 @@
+package monitor
+
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic/live"
+
+	"examples/app/internal/page"
+)
+
+const (
+	card    = "mt-6 rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800"
+	button  = "rounded-md border border-indigo-600 px-3 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-slate-700"
+	muted   = "text-sm text-slate-500 dark:text-slate-400"
+	actions = "mt-4 flex flex-wrap items-center gap-2"
+	latest  = "text-4xl font-semibold tabular-nums"
+)
+
+// livePage is the traffic chart and the log, each with the buttons that
+// change it for every page.
+templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Collection[Row], rate *live.Cell[int]) {
+	@page.Layout("Live") {
+		<h1 class="text-2xl font-bold">Live</h1>
+		<section class={ card }>
+			<h2 class="text-lg font-semibold">Requests per second</h2>
+			<p class={ muted }>
+				The server adds a point every second and keeps the last { strconv.Itoa(MaxPoints) }.
+				Every open page draws the same series.
+			</p>
+			@TrafficChart(series, window)
+			<form class={ actions } method="post" action={ SetWindow.Action("/live/window") }>
+				Show the last
+				for _, n := range Windows {
+					<button type="submit" class={ button } name="points" value={ strconv.Itoa(n) }>{ strconv.Itoa(n) }</button>
+				}
+				points
+			</form>
+		</section>
+		<section class={ card }>
+			<h2 class="text-lg font-semibold">Log</h2>
+			<p class={ muted }>
+				The server keeps the last { strconv.Itoa(LogSize) } rows and adds
+				<strong>@rate</strong> a second. Each new row is sent on
+				its own, to the pages that show the log.
+			</p>
+			<form class={ actions } method="post" action={ SetRate.Action("/live/rate") }>
+				Rows a second:
+				for _, n := range Rates {
+					<button type="submit" class={ button } name="perSecond" value={ strconv.Itoa(n) }>{ strconv.Itoa(n) }</button>
+				}
+			</form>
+			@LogList(rows)
+		</section>
+	}
+}
+
+// TrafficChart draws the live series with Chart.js; the table is the no-JS
+// fallback. Its script consumes the series and window cells.
+templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
+	{{ values := series.Get() }}
+	<div class="mt-4" client:cell:series={ series } client:cell:window={ window }>
+		<p class={ latest }><span bind:text="latest">{ strconv.Itoa(latestPoint(values)) }</span> <span class={ muted }>req/s now</span></p>
+		<div bind:this="chartHost" hidden class="relative mt-2 h-56"><canvas bind:this="canvas"></canvas></div>
+		<div bind:this="fallback">
+			if n := len(values); n > 0 {
+				<table class="mt-2 text-sm tabular-nums">
+					<caption class={ "text-left", muted }>Last { strconv.Itoa(min(n, 5)) } seconds, newest first</caption>
+					<tbody>
+						for i := n - 1; i >= max(n-5, 0); i-- {
+							<tr><th class="pr-4 text-right font-normal">{ strconv.Itoa(i-n+1) }s</th><td class="text-right">{ strconv.Itoa(values[i]) }</td></tr>
+						}
+					</tbody>
+				</table>
+			} else {
+				<p class="mt-2">No traffic yet.</p>
+			}
+		</div>
+	</div>
+	<script>
+		import { CategoryScale, Chart, LinearScale, LineController, LineElement, PointElement } from "chart.js";
+
+		Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale);
+		const latest = () => String(series.value.at(-1) ?? 0);
+		const { chartHost, fallback, canvas } = refs;
+		if (!chartHost || !fallback || !canvas) return;
+		chartHost.hidden = false;
+		const chart = new Chart<"line", number[], string>(canvas, {
+			type: "line",
+			data: { labels: [], datasets: [{ data: [], borderColor: "#4f46e5", borderWidth: 2, pointRadius: 0, tension: 0.3 }] },
+			options: { animation: false, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } },
+		});
+		const render = (): void => {
+			const data = series.value.slice(-window.value);
+			chart.data.labels = data.map((_, i) => `${i - data.length + 1}s`);
+			chart.data.datasets[0]!.data = data;
+			chart.update();
+		};
+		render();
+		fallback.hidden = true;
+		const stopSeries = series.subscribe(render);
+		const stopWindow = window.subscribe(render);
+		onUnmount(() => {
+			stopSeries();
+			stopWindow();
+			chart.destroy();
+		});
+	</script>
+}
+
+// LogList is the server-rendered live log collection.
+templc LogList(rows *live.Collection[Row]) {
+	<div class="mt-4">
+		@rows.With(templ.Attributes{"class": "mt-2 font-mono text-[13px] leading-7"})
+	</div>
+}
+
+// logRow renders one row inside the collection's item element.
+templc logRow(r Row) {
+	<span class="w-18 text-slate-500">#{ strconv.Itoa(r.ID) }</span>
+	<span>{ r.At }</span>
+	<span class={ "w-12", levelClass(r.Level) }>{ r.Level }</span>
+	<span>{ r.Text }</span>
+}
+
+func latestPoint(series []int) int {
+	if len(series) == 0 {
+		return 0
+	}
+	return series[len(series)-1]
+}
+
+// levelClass colors a log level.
+func levelClass(level string) string {
+	switch level {
+	case "warn":
+		return "text-amber-700 dark:text-amber-400"
+	case "error":
+		return "text-red-700 dark:text-red-400"
+	}
+	return ""
+}

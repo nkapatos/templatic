@@ -2,7 +2,7 @@
 //
 // For every JavaScript entry the bundle wrote, the report shows the gzip
 // size of the entry together with its static imports, and the raw size. An
-// entry is named as in the manifest: "boot", "app", "islands/user-card",
+// entry is named as in the manifest: "boot", "app", "pages/home",
 // "modules/x". A limit for a name the build does not have is an error, as is
 // a limit that is not positive.
 //
@@ -14,7 +14,7 @@
 //	os.Exit(cli.Main(os.Args[1:], os.Stdout, os.Stderr,
 //		cli.With(budget.New(
 //			budget.Limit("boot", 20),
-//			budget.Limit("islands/big-chart", 60),
+//			budget.Limit("pages/home", 60),
 //		)),
 //	))
 //

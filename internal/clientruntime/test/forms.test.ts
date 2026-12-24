@@ -57,6 +57,46 @@ describe("form body", () => {
 	});
 });
 
+test("a multipart POST sends files, repeated fields and only the clicked submitter", async () => {
+	tc.markReady();
+	const calls = stubFetch({ status: 204 });
+	const f = actionForm(`<input type="file" name="attachment"><input name="tag" value="a"><input name="tag" value="b">
+		<button name="intent" value="draft">Draft</button><button name="intent" value="publish">Publish</button>`);
+	f.setAttribute("method", "post");
+	f.setAttribute("enctype", "multipart/form-data");
+	f.setAttribute("data-tc-form", "note.save");
+	const files = new DataTransfer();
+	files.items.add(new File(["text"], "note.txt"));
+	(control(f, 'input[type="file"]') as HTMLInputElement).files = files.files;
+	const submitter = control(f, 'button[value="publish"]');
+	forms.wireForms();
+	const submit = () => f.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter }));
+	expect(submit()).toBe(false);
+	expect(submit()).toBe(false);
+	await settle();
+	expect(calls).toHaveLength(1);
+	expect(calls[0].url).toBe("/save");
+	const body = calls[0].init.body;
+	expect(body).toBeInstanceOf(FormData);
+	if (!(body instanceof FormData)) throw new Error("expected multipart FormData");
+	expect(body.getAll("tag")).toEqual(["a", "b"]);
+	expect(body.getAll("intent")).toEqual(["publish"]);
+	expect(body.get("attachment")).toMatchObject({ name: "note.txt", size: 4 });
+});
+
+test("a submitter with a native override is not intercepted", async () => {
+	tc.markReady();
+	const calls = stubFetch({ status: 204 });
+	const f = actionForm(`<button formaction="/draft" formtarget="_blank">Draft</button>`);
+	f.setAttribute("method", "post");
+	f.setAttribute("data-tc-form", "note.save");
+	forms.wireForms();
+	const ev = new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: control(f, "button") });
+	expect(f.dispatchEvent(ev)).toBe(true);
+	await settle();
+	expect(calls).toHaveLength(0);
+});
+
 test("a form without an action posts to the command endpoint with its action", async () => {
 	tc.markReady();
 	const calls = stubFetch({ status: 204 });
@@ -104,16 +144,53 @@ test("an actionless form shows a 5xx without a native submit", async () => {
 	expect(control(f, '[name="title"]').getAttribute("value")).toBe("x");
 });
 
+test("a same-document URL from a form never creates a POST replay entry", async () => {
+	tc.markReady();
+	const calls = stubFetch({ status: 200, body: { url: "/note/42" } });
+	const historyWire = await import("../ts/history");
+	const reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+	historyWire.wire();
+	const f = actionForm(`<input name="title" value="note">`);
+	f.setAttribute("method", "post");
+	f.setAttribute("data-tc-form", "note.add");
+	const success = vi.fn();
+	f.addEventListener("tc-form-success", success);
+	forms.wireForms();
+	f.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+	await settle();
+	expect(success).toHaveBeenCalledTimes(1);
+	expect(history.state).toEqual({ tcReload: true });
+	history.back();
+	await settle();
+	expect(reload).toHaveBeenCalledTimes(1);
+	expect(calls).toHaveLength(1);
+});
+
 describe("redirect header", () => {
 	test("a form post answered with X-TC-Redirect resolves with the target", async () => {
 		tc.markReady();
 		stubFetch({ status: 200, headers: { "X-TC-Redirect": "/room/1" } });
 		const posted = commands.postForm("a", "/room", "day=1");
 		await settle();
-		expect(await posted).toEqual({ url: "/room/1" });
+		expect(await posted).toEqual({ redirect: "/room/1" });
 	});
 
-	test("a bare redirect still rejects: the header is the only target the runtime follows", async () => {
+	test("a form redirect loads a document instead of adding a POST replay entry", async () => {
+		tc.markReady();
+		stubFetch({ status: 200, body: { redirect: "/note/42" } });
+		const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+		const push = vi.spyOn(history, "pushState");
+		const f = actionForm(`<input name="title" value="note">`);
+		f.setAttribute("method", "post");
+		f.setAttribute("data-tc-form", "note.add");
+		forms.wireForms();
+		f.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+		await settle();
+		expect(assign).toHaveBeenCalledWith(new URL("/note/42", location.href).href);
+		expect(push).not.toHaveBeenCalled();
+	});
+
+	test("a bare redirect does not follow an opaque target", async () => {
 		tc.markReady();
 		stubFetch({ status: 303, type: "opaqueredirect" });
 		const posted = commands.postForm("a", "/room", "day=1").then(() => null, (e: unknown) => e);
@@ -123,6 +200,30 @@ describe("redirect header", () => {
 });
 
 describe("failure handling", () => {
+	test("native field and form errors use the authored ARIA relationships", () => {
+		const f = form(`
+			<input name="amount" value="0" aria-describedby="hint" aria-errormessage="amount-error">
+			<p id="amount-error" aria-live="polite"></p>
+			<p id="form-error" aria-live="polite"></p>`);
+		f.setAttribute("aria-errormessage", "form-error");
+		const input = control(f, "input") as HTMLInputElement;
+		const slot = control(f, "#amount-error");
+		const summary = control(f, "#form-error");
+		const err = new commands.CommandError("add", 400, { fields: { amount: "out of range" }, formError: "not added" });
+		expect(forms.formFailure(f, err)).toBe("marked");
+		expect(input.value).toBe("0");
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+		expect(f.getAttribute("aria-invalid")).toBe("true");
+		expect(slot.textContent).toBe("out of range");
+		expect(summary.textContent).toBe("not added");
+		forms.formSuccess(f);
+		expect(input.hasAttribute("aria-invalid")).toBe(false);
+		expect(f.hasAttribute("aria-invalid")).toBe(false);
+		expect(input.getAttribute("aria-describedby")).toBe("hint");
+		expect(input.getAttribute("aria-errormessage")).toBe("amount-error");
+		expect(slot.textContent).toBe("");
+		expect(summary.textContent).toBe("");
+	});
 	test("form 400 marks every field, fills the slots and links them, without navigating", () => {
 		const f = form(`
 			<input name="title" aria-describedby="hint"><span data-tc-field-error="title"></span>

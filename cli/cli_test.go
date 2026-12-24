@@ -28,7 +28,7 @@ func tree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || strings.Contains(filepath.ToSlash(p), "node_modules") {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, p)

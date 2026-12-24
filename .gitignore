@@ -18,7 +18,11 @@ node_modules
 
 # Generated Go in the repository's examples (generated before building)
 /examples/**/*_templ.go
+/examples/**/*_templc.go
 /examples/**/*_tc.go
+
+# Built editor parser libraries
+/editors/**/parser/*.so
 
 # Local binaries
 /bin/
@@ -27,3 +31,7 @@ node_modules
 # Claude Code: machine-local settings and worktrees (the skills are shared)
 .claude/settings.local.json
 .claude/worktrees/
+
+# Vim swap files
+*.swp
+*.swo

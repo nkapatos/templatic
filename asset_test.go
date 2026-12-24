@@ -27,9 +27,9 @@ func buildAssetApp(t *testing.T, mode generate.Mode) string {
 			t.Fatal(err)
 		}
 	}
-	must(os.MkdirAll(filepath.Join(root, "client", "assets"), 0o755))
-	must(os.WriteFile(filepath.Join(root, "client", "assets", "logo.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644))
-	card := filepath.Join(root, "widgets", "card.templ")
+	must(os.MkdirAll(filepath.Join(root, "assets"), 0o755))
+	must(os.WriteFile(filepath.Join(root, "assets", "logo.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 0o644))
+	card := filepath.Join(root, "widgets", "card.templc")
 	b, err := os.ReadFile(card)
 	must(err)
 	patched := strings.Replace(string(b), "<script>", "<script>\n\t\timport logo from \"../assets/logo.svg\";\n\t\tonMount((el) => { el.dataset.logo = logo; });", 1)
@@ -49,21 +49,21 @@ func TestAssetResolvesHashedURLServedImmutable(t *testing.T) {
 	templatic.UseManifest(m)
 	t.Cleanup(func() { templatic.UseManifest(nil) })
 
-	url := templatic.Asset(context.Background(), "client/assets/logo.svg")
+	url := templatic.Asset(context.Background(), "assets/logo.svg")
 	if !regexp.MustCompile(`^/_templatic/assets/logo-[A-Z0-9]{8}\.svg$`).MatchString(url) {
 		t.Fatalf("Asset = %q, want a hashed URL under the mount base", url)
 	}
-	for _, spelling := range []string{"./client/assets/logo.svg", "/client/assets/logo.svg", "client/assets/../assets/logo.svg"} {
+	for _, spelling := range []string{"./assets/logo.svg", "/assets/logo.svg", "assets/../assets/logo.svg"} {
 		if got := templatic.Asset(context.Background(), spelling); got != url {
 			t.Fatalf("Asset(%q) = %q, want %q", spelling, got, url)
 		}
 	}
-	chunk, err := os.ReadFile(filepath.Join(dist, filepath.FromSlash(m.Modules["islands/user-card"].File)))
+	chunk, err := os.ReadFile(filepath.Join(dist, filepath.FromSlash(m.Modules["pages/widgets/Page"].File)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(chunk, []byte(url)) {
-		t.Fatalf("island chunk does not reference %s", url)
+		t.Fatalf("page bundle does not reference %s", url)
 	}
 
 	h := http.StripPrefix("/_templatic/", templatic.Assets(dist))

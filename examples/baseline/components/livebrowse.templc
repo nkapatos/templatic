@@ -1,0 +1,39 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+// BrowseView is the selection and time displayed by the live browse region.
+type BrowseView struct {
+	Query string
+	Updated string
+}
+
+// BrowseRegion redraws the selection for the address of each live session.
+var BrowseRegion = live.DeclareSessionRegion[BrowseView]("browse.results")
+
+func init() { BrowseRegion.Renders(browseResult) }
+
+// LiveBrowsePage shows live refreshes that follow ordinary GET navigation.
+templc LiveBrowsePage(view BrowseView) {
+	@Layout("Live browse", true) {
+		<h1>Live browse</h1>
+		<p>
+			<a href="/live-browse?q=forms" navigate:to="live-results">Forms</a>
+			<a href="/live-browse?q=collections" navigate:to="live-results">Collections</a>
+		</p>
+		<section id="live-results">
+			@BrowseRegion.Render(view)
+		</section>
+	}
+}
+
+templc browseResult(view BrowseView) {
+	<p id="selection">
+		if view.Query == "" {
+			All
+		} else {
+			{ view.Query }
+		}
+	</p>
+	<p>Last refresh: <time id="updated">{ view.Updated }</time></p>
+}

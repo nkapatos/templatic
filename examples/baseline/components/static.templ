@@ -1,0 +1,20 @@
+package components
+
+// StaticPage is a plain templ page served without templatic assets or runtime.
+templ StaticPage() {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Static · baseline</title>
+		</head>
+		<body>
+			<main>
+				<h1>Plain templ page</h1>
+				<p>This page is compiled by templ and served with the templ facade only.</p>
+				<p><a href="/">Back to the templatic site</a></p>
+			</main>
+		</body>
+	</html>
+}

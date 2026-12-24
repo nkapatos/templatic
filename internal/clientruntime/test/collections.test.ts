@@ -25,6 +25,18 @@ describe("applyOps", () => {
 		expect(tbody.getAttribute("data-tc-ver")).toBe("4");
 	});
 
+	test("upserts and resets refresh retained scripted items without defining a hook", () => {
+		document.body.innerHTML = `<div data-tc-collection="components" data-tc-ver="0"><div id="a" data-tc-item="a">first</div></div>`;
+		const item = document.getElementById("a")!;
+		const refresh = vi.fn(() => item.textContent);
+		Object.assign(item, { __tcAfterMorph: refresh });
+		const html = (label: string) => `<div id="a" data-tc-item="a">${label}</div>`;
+		col.applyOps("components", 1, [u("a", html("updated"))], noGap);
+		col.applyReset("components", 2, `<div data-tc-item="b">new</div>${html("reset")}`);
+		expect(document.getElementById("a")).toBe(item);
+		expect(refresh.mock.results.map((result) => result.value)).toEqual(["updated", "reset"]);
+	});
+
 	test("tail inserts at the bottom and the limit drops the oldest", () => {
 		document.body.innerHTML = `<div data-tc-collection="t" data-tc-ver="0" data-tc-dir="tail" data-tc-limit="3"></div>`;
 		col.applyOps("t", 5, [1, 2, 3, 4, 5].map((n) => u(`m${n}`, `<p data-tc-item="m${n}">${n}</p>`)), noGap);
