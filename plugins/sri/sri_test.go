@@ -45,7 +45,7 @@ func TestManifestCarriesIntegrityForEveryScriptAndStyle(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := m.Modules["pages/widgets/Page"]
-	want := append([]string{m.Modules["boot"].File, card.File}, card.CSS...)
+	want := append([]string{card.File}, card.CSS...)
 	for _, rel := range want {
 		got, ok := m.Integrity[rel]
 		if !ok {
@@ -63,9 +63,6 @@ func TestManifestCarriesIntegrityForEveryScriptAndStyle(t *testing.T) {
 		if !strings.HasSuffix(rel, ".js") && !strings.HasSuffix(rel, ".css") {
 			t.Fatalf("unexpected integrity key %s", rel)
 		}
-	}
-	if len(m.Integrity) < 3 {
-		t.Fatalf("too few entries: %v", m.Integrity)
 	}
 }
 

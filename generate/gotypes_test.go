@@ -12,7 +12,7 @@ import (
 const cardTempl = `package views
 
 templc Card(props %s) {
-	<div></div>
+	<div client:props={ props }></div>
 	<script>const x = state(0);</script>
 }
 `
@@ -53,7 +53,7 @@ type Label struct{ Text string ` + "`json:\"text\"`" + ` }
 	}
 	got := read(t, filepath.Join(opts.Root, ".templatic", "components", "views_Card.types.ts"))
 	for _, want := range []string{
-		"export interface Props {\n  name: string;\n  where: Point;\n  text: string;\n}",
+		"export interface ClientProps {\n  name: string;\n  where: Point;\n  text: string;\n}",
 		"export interface Point {\n  Lat: number;\n  Lng: number;\n}",
 	} {
 		if !strings.Contains(got, want) {

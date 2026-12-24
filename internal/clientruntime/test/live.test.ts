@@ -93,18 +93,28 @@ describe("cells", () => {
 
 describe("swap", () => {
 	test("swap morphs region content and keeps the region marker", async () => {
-		const { morphs } = recordMorphs();
 		mount(FIXTURE);
 		const region = regionOf("ws");
 		await frame({ kind: "swap", topic: "ws", html: `<p data-tc-text="preview">new text</p><p>fresh</p>` });
 		expect(document.querySelector('[data-tc-region="ws"]')).toBe(region);
 		expect(region.querySelector('[data-tc-text="preview"]')?.textContent).toBe("new text");
-		expect(morphs).toHaveLength(1);
-		expect(morphs[0].style).toBe("innerHTML");
-		expect(morphs[0].topic).toBe("ws");
 	});
 
-
+	test("reports a failed swap without blocking later swaps", async () => {
+		mount(FIXTURE);
+		live.onSwapped((root) => {
+			if (root === regionOf("ws")) throw new Error("observer failed");
+		});
+		await frame(
+			{ kind: "swap", topic: "ws", html: "<p>applied before failure</p>" },
+			{ kind: "swap", topic: "drops", html: "<p>later swap</p>" },
+		);
+		expect(regionOf("drops").textContent).toBe("later swap");
+		expect(tc.tcState()).toMatchObject({
+			phases: { live: "failed" },
+			lastErrors: { live: "observer failed" },
+		});
+	});
 });
 
 describe("collections", () => {

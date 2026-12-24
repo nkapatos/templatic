@@ -1,0 +1,54 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+// RedrawRows toggles which pair of rows the table renders.
+var RedrawRows = live.NewCommand[struct{}]("baseline.rows.redraw")
+
+// RowsPage demonstrates scripted rows in a server-rendered table.
+templc RowsPage(table *live.Region) {
+	@Layout("Table rows", true) {
+		<h1>Table rows</h1>
+		<p>Mark a row, then redraw. The retained row keeps its marks, and the added row starts at zero.</p>
+		<form method="post" action={ RedrawRows.Action("/rows") }>
+			<button type="submit">Redraw rows</button>
+		</form>
+		@table
+	}
+}
+
+// RowsTable renders keyed rows, retaining one and replacing the other.
+templc RowsTable(swapped bool) {
+	<table>
+		<thead><tr><th scope="col">Row</th><th scope="col">Marks</th></tr></thead>
+		<tbody>
+			if swapped {
+				@markRow(RowProps{ID: "row-new", Label: "Added"})
+				@markRow(RowProps{ID: "row-kept", Label: "Retained after redraw"})
+			} else {
+				@markRow(RowProps{ID: "row-kept", Label: "Retained"})
+				@markRow(RowProps{ID: "row-old", Label: "Removed on redraw"})
+			}
+		</tbody>
+	</table>
+}
+
+// RowProps identifies a row across redraws and supplies its current label.
+type RowProps struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+templc markRow(row RowProps) {
+	<tr id={ row.ID }>
+		<th scope="row">{ row.Label }</th>
+		<td>
+			<button type="button" on:click="mark">Mark</button>
+			<output bind:text="marks">0</output>
+		</td>
+	</tr>
+	<script>
+		const marks = state(0);
+		const mark = () => { marks.value++; };
+	</script>
+}

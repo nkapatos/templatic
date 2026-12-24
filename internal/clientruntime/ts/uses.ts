@@ -1,7 +1,7 @@
-import { holdsFrom, subscribeMissing } from "./subscribe";
+import { CELL_ATTR_MARKER, CELL_ATTR_PREFIX, CELL_MARKER, REGION_MARKER } from "./live-markers";
+import { subscribeMissing } from "./subscribe";
+import { holdsFrom } from "./topic-demand";
 import { onCellWanted, wantedCells } from "./tc";
-
-const CELL_ATTR = "data-tc-a-";
 
 /** usedIn maps each cell or region topic under root that the page uses to -1: markup that shows it. */
 export function usedIn(root: ParentNode = document): Map<string, number> {
@@ -13,11 +13,12 @@ export function usedIn(root: ParentNode = document): Map<string, number> {
 		for (const el of root.querySelectorAll(selector)) fn(el);
 		if (root instanceof Element && root.matches(selector)) fn(root);
 	};
-	each("[data-tc-cell]", (el) => add(el.getAttribute("data-tc-cell")));
-	each("[data-tc-region]", (el) => add(el.getAttribute("data-tc-region")));
-	each("[data-tc-a]", (el) => {
+	for (const marker of [CELL_MARKER, REGION_MARKER]) {
+		each(`[${marker}]`, (el) => add(el.getAttribute(marker)));
+	}
+	each(`[${CELL_ATTR_MARKER}]`, (el) => {
 		for (const name of el.getAttributeNames()) {
-			if (name.startsWith(CELL_ATTR)) add(el.getAttribute(name));
+			if (name.startsWith(CELL_ATTR_PREFIX)) add(el.getAttribute(name));
 		}
 	});
 	return out;

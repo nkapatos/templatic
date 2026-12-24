@@ -5,19 +5,19 @@ import (
 
 	"github.com/nkapatos/templatic/live"
 	"github.com/nkapatos/templatic/templc"
-	"github.com/nkapatos/templatic/ui"
 )
 
 // Refused returns a form's refusal handler: refused input goes to render
 // with the form's errors and 422; any other error answers its status alone.
-func Refused(render func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int)) func(http.ResponseWriter, *http.Request, error) {
+func Refused(render func(rw http.ResponseWriter, r *http.Request, state live.FormState, status int)) func(http.ResponseWriter, *http.Request, error) {
 	return func(rw http.ResponseWriter, r *http.Request, err error) {
-		if len(live.InputErrors(err)) == 0 {
+		state := live.RejectedForm(r, err)
+		if !state.Rejected() {
 			status := live.HTTPStatus(err)
 			http.Error(rw, http.StatusText(status), status)
 			return
 		}
-		render(rw, r, ui.Failed(r, err), http.StatusUnprocessableEntity)
+		render(rw, r, state, http.StatusUnprocessableEntity)
 	}
 }
 

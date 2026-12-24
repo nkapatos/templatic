@@ -2,9 +2,10 @@
 // The stream closes on pagehide: Chromium keeps a page it holds in the back/forward cache streaming, so each
 // navigation would pin one of the origin's HTTP/1.1 connections until the cache evicts the page (about 60s).
 
+import { wire as wireHistory } from "./history";
 import { heldParam } from "./subscribe";
 import { apply, type WireEvent } from "./live";
-import { markLiveOpen, pageToken, readConfig, recordLive, setLiveStopper } from "./tc";
+import { markLiveOpen, pageToken, readConfig, recordLive, setLiveStopper, tcPhase, tcState } from "./tc";
 
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 15000;
@@ -18,6 +19,20 @@ function streamURL(reconnect: boolean): string {
 	const held = heldParam();
 	if (held) parts.push(`c=${encodeURIComponent(held)}`);
 	return `${cfg.stream}?${parts.join("&")}`;
+}
+
+/** Start the live connection if the server provided a page token. */
+export function startLive(): void {
+	(globalThis as Record<string, unknown>).tcState = tcState;
+	if (!pageToken()) return;
+	wireHistory();
+	try {
+		connect();
+		tcPhase("live");
+	} catch (err) {
+		tcPhase("live", err);
+		console.error("tc: live phase failed", err);
+	}
 }
 
 /** connect opens the live stream, reconnects with backoff, closes it while the page is hidden in the back/forward cache and resumes on restore; it throws when the page has no token. */

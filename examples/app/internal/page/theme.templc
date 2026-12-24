@@ -11,19 +11,24 @@ type ThemeToggleProps struct {
 // ThemeToggle switches the theme in place with JS and posts the same form
 // without it.
 templc ThemeToggle(props ThemeToggleProps) {
-	<form class="ml-auto" method="post" action="/theme" on:submit="toggle">
+	{{ snapshot := struct {
+		Theme string `json:"theme"`
+		Cookie string `json:"cookie"`
+		MaxAge int `json:"maxAge"`
+	}{Theme: props.Theme, Cookie: props.Cookie, MaxAge: props.MaxAge} }}
+	<form class="ml-auto" method="post" action="/theme" client:props={ snapshot } on:submit="toggle">
 		<input type="hidden" name="theme" value={ other(props.Theme) }/>
 		<input type="hidden" name="back" value={ props.Back }/>
 		<button type="submit" class={ SummaryClass }><span bind:text="label">Switch to { other(props.Theme) }</span></button>
 	</form>
 	<script>
 		const current = state(props?.theme ?? "light");
-		const label = state(current.value === "dark" ? "Switch to light" : "Switch to dark");
+		const nextTheme = () => current.value === "dark" ? "light" : "dark";
+		const label = () => `Switch to ${nextTheme()}`;
 		const toggle = (ev: Event) => {
 			ev.preventDefault();
-			const next = current.value === "dark" ? "light" : "dark";
+			const next = nextTheme();
 			current.value = next;
-			label.value = `Switch to ${next === "dark" ? "light" : "dark"}`;
 			document.documentElement.dataset.theme = next;
 			document.cookie = `${props?.cookie ?? "theme"}=${next}; path=/; max-age=${props?.maxAge ?? 0}; samesite=lax`;
 		};

@@ -59,7 +59,7 @@ func Register(w *live.World) *Feature {
 		if err := like(in.ID); err != nil {
 			return nil, err
 		}
-		return live.Redirect("/items/" + in.ID), nil
+		return nil, nil
 	})
 	return &Feature{
 		List: templc.Handler(List(catalog, likesByID)),

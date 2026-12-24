@@ -5,7 +5,7 @@ templc UserCard(props CardProps) {
 		<p>{ props.Name }</p>
 	</div>
 	<script>
-		onMount((el, props) => {
+		onMount((el) => {
 			el.classList.add("mounted");
 		})
 	</script>

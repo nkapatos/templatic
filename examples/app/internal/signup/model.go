@@ -19,11 +19,6 @@ var Reserved = []string{"admin", "root", "support", "templatic"}
 
 var usernameRE = regexp.MustCompile(`^[a-z0-9-]{3,20}$`)
 
-// FormProps are the props of the signup form.
-type FormProps struct {
-	Plans []string `json:"plans"`
-}
-
 // In is SignUp's input, from the enhanced form or a plain form POST.
 type In struct {
 	Username string `json:"username"`

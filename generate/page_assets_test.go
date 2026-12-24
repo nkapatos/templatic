@@ -43,7 +43,7 @@ templc Page() {
 }
 
 templc Counter(props Props) {
-	<div class="counter">
+	<div class="counter" client:props={ props }>
 		<span>{ strconv.Itoa(props.Count) }</span>
 	</div>
 	<script>
@@ -85,7 +85,7 @@ func main() {
 	}
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
 	if !strings.Contains(comp, `customElements.define(`) || !strings.Contains(comp, `"tc-widgets-counter"`) ||
-		!strings.Contains(comp, "../runtime/components") || !strings.Contains(comp, "readProps<Props>(root)") ||
+		!strings.Contains(comp, "extends ComponentElement") || !strings.Contains(comp, "readProps<__ClientProps>(this)") ||
 		strings.Contains(comp, "defineComponent") || strings.Contains(comp, "scanComponents") {
 		t.Fatalf("component module wrong:\n%s", comp)
 	}
@@ -276,6 +276,43 @@ func main() {
 	}
 }
 
+func TestPageEntryUsesTemplHandlerBoundary(t *testing.T) {
+	opts := testAppOpts(t)
+	if err := os.WriteFile(filepath.Join(opts.Root, "main.go"), []byte(`package main
+
+import (
+	"net/http"
+
+	view "github.com/nkapatos/templatic/templc"
+	panel "testdata.example/templatic-app/widgets"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	mux.Handle("GET /", view.Handler(panel.Page()))
+	mux.HandleFunc("GET /card", func(w http.ResponseWriter, r *http.Request) {
+		_ = panel.UserCard(panel.CardProps{}).Render(r.Context(), w)
+	})
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Run(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Pages) != 1 || s.Pages[0].ID != "widgets/Page" {
+		t.Fatalf("pages = %#v, want only widgets/Page", s.Pages)
+	}
+	mods := entriesOf(t, opts.Root)
+	if mods["pages/widgets/Page"].File == "" {
+		t.Fatal("missing page bundle for the component passed to Handler")
+	}
+	if _, ok := mods["pages/widgets/UserCard"]; ok {
+		t.Fatal("direct Render must not create a page bundle")
+	}
+}
+
 func TestPageHandlerDeclaredInTemplGoBlock(t *testing.T) {
 	opts := testAppOpts(t)
 	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
@@ -330,7 +367,7 @@ templc Page() {
 }
 
 templc Counter(props Props) {
-	<div class="counter">
+	<div class="counter" client:props={ props }>
 		<span bind:text="count">{ "1" }</span>
 		<input bind:value="name"/>
 		<p bind:show="saved">saved</p>
@@ -371,11 +408,11 @@ func main() {
 	comp := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_Counter.ts"))
 	for _, want := range []string{
 		`state as createState`,
-		`__bind.text("widgets_Counter_r0", count);`,
-		`__bind.value("widgets_Counter_r1", name);`,
-		`__bind.show("widgets_Counter_r2", saved);`,
-		`__bind.on("widgets_Counter_r3", "click", increment);`,
-		`disconnectedCallback(): void`,
+		`__bind.text("widgets_Counter_r1", count);`,
+		`__bind.value("widgets_Counter_r2", name);`,
+		`__bind.show("widgets_Counter_r3", saved);`,
+		`__bind.on("widgets_Counter_r4", "click", increment);`,
+		`protected override setup(root: HTMLElement, __bind: __Bindings)`,
 	} {
 		if !strings.Contains(comp, want) {
 			t.Fatalf("generated component missing %q:\n%s", want, comp)
@@ -444,7 +481,7 @@ templc Counter() {
 	}
 }
 
-func TestStaticScriptedPageDoesNotBundleLiveRuntime(t *testing.T) {
+func TestSharedLayoutBundlesOnlyUsedClientRuntime(t *testing.T) {
 	opts := testAppOpts(t)
 	for _, f := range []string{"card.templc", "chart.templc", "regions.templc", "cells.go"} {
 		_ = os.Remove(filepath.Join(opts.Root, "widgets", f))
@@ -461,19 +498,69 @@ func TestStaticScriptedPageDoesNotBundleLiveRuntime(t *testing.T) {
 	}
 	write("widgets/page.templc", `package widgets
 
-import "github.com/nkapatos/templatic"
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic"
+	"github.com/nkapatos/templatic/live"
+)
+
+var count *live.Cell[int]
 
 templc Page() {
-	<!DOCTYPE html><html><head>@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})</head>
-	<body>@Counter()@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})</body></html>
+	@Layout(false) {
+		<p>Live: { strconv.Itoa(count.Get()) }</p>
+	}
+}
+
+templc LivePage() {
+	@Layout(true) {
+		<p>Live: @count</p>
+	}
+}
+
+templc HookPage() {
+	@Layout(true) {
+		<p>Live: @count</p>
+		@HookExample("server")
+		@HookRegistration()
+	}
+}
+
+templc HookExample(label string) {
+	<span hook:example={ label } hook:hint></span>
+}
+
+templc HookRegistration() {
+	<script>
+		import { defineHook } from "templatic/hooks";
+		defineHook("example", { mounted: ({ el }) => el.setAttribute("data-mounted", "yes") });
+	</script>
+}
+
+templc Layout(enabled bool) {
+	<!DOCTYPE html>
+	<html>
+		<head>
+			@templatic.Head(templatic.HeadOptions{Assets: "/_templatic"})
+			if enabled {
+				@templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/_templatic"})
+			} else {
+				@templatic.Boot(templatic.BootOptions{Assets: "/_templatic"})
+			}
+		</head>
+		<body>@Counter(){ children... }</body>
+	</html>
 }
 
 templc Counter() {
 	<span bind:text="count">0</span>
 	<button on:click="inc">+</button>
 	<script>
+		import { on } from "templatic";
 		const count = state(0);
 		const inc = () => { count.value += 1; };
+		onUnmount(on("resume", inc));
 	</script>
 }
 `)
@@ -488,23 +575,45 @@ import (
 func main() {
 	mux := http.NewServeMux()
 	mux.Handle("GET /{$}", templ.Handler(widgets.Page()))
-	_ = mux
+	mux.Handle("GET /live", templ.Handler(widgets.LivePage()))
+	mux.Handle("GET /hooks", templ.Handler(widgets.HookPage()))
 }
 `)
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	mod := entriesOf(t, opts.Root)["pages/widgets/Page"]
-	if mod.File == "" {
-		t.Fatalf("page module = %#v, want one JS entry", mod)
+	output := read(t, filepath.Join(opts.Root, "widgets", "page_templc.go"))
+	for _, want := range []string{"data-tc-hook-args", "data-tc-hook", "example hint", `"example": (label)`} {
+		if !strings.Contains(output, want) {
+			t.Errorf("Go output is missing %q", want)
+		}
 	}
-	files := append([]string{mod.File}, mod.Imports...)
-	for _, file := range files {
-		src := read(t, filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(file)))
-		for _, unwanted := range []string{"application/tc-config", "EventSource", "data-tc-island", "data-tc-cell"} {
-			if strings.Contains(src, unwanted) {
-				t.Fatalf("static page asset %s loads unrelated live runtime (%s):\n%s", file, unwanted, src)
-			}
+	if strings.Contains(output, "hook:example") {
+		t.Error("Go output contains an unlowered directive")
+	}
+	mods := entriesOf(t, opts.Root)
+	for _, tc := range []struct {
+		page  string
+		live  bool
+		hooks bool
+	}{
+		{"Page", false, false},
+		{"LivePage", true, false},
+		{"HookPage", true, true},
+	} {
+		mod := mods["pages/widgets/"+tc.page]
+		if mod.File == "" {
+			t.Fatalf("page %s module = %#v, want one JS entry", tc.page, mod)
+		}
+		var hasCounter, hasLive, hasHooks bool
+		for _, file := range append([]string{mod.File}, mod.Imports...) {
+			src := read(t, filepath.Join(opts.Root, GenDir, "dist", filepath.FromSlash(file)))
+			hasCounter = hasCounter || strings.Contains(src, "tc-widgets-counter")
+			hasLive = hasLive || strings.Contains(src, "EventSource")
+			hasHooks = hasHooks || strings.Contains(src, "data-tc-hook-args")
+		}
+		if !hasCounter || hasLive != tc.live || hasHooks != tc.hooks {
+			t.Errorf("page %s: shared counter = %t, live runtime = %t, hook scanner = %t; want counter, live runtime = %t, hook scanner = %t", tc.page, hasCounter, hasLive, hasHooks, tc.live, tc.hooks)
 		}
 	}
 }

@@ -1,3 +1,4 @@
+import { pushEntry } from "./nav";
 import { emit, isReady, onReady, readConfig, sessionID } from "./tc";
 
 /** Payload is what a command carries: its JSON args. */
@@ -11,11 +12,12 @@ interface CommandBody extends Payload {
 	submit?: string;
 }
 
-/** ResultEnvelope is what a command answers with: a result, or the url it moved the page to (replace: over the current entry). */
+/** ResultEnvelope carries a result, an in-place URL change or a new document URL. */
 export interface ResultEnvelope {
 	result?: unknown;
 	url?: string;
 	replace?: boolean;
+	redirect?: string;
 }
 
 /** ReplayPair is the receipt stored on a pushed history entry; tc is the pair format version. */
@@ -23,9 +25,6 @@ export interface ReplayPair {
 	tc: number;
 	action: string;
 	args?: unknown;
-	form?: string;
-	/** post is the form's action URL: replays POST there instead of the commands endpoint. */
-	post?: string;
 }
 
 const HISTORY_VERSION = 1;
@@ -71,9 +70,7 @@ export function pairOf(state: unknown): ReplayPair | null {
 	if (typeof state !== "object" || state === null) return null;
 	const candidate = state as { tc?: unknown; action?: unknown; form?: unknown; post?: unknown };
 	if (candidate.tc !== HISTORY_VERSION || typeof candidate.action !== "string") return null;
-	if (candidate.form !== undefined && typeof candidate.form !== "string") return null;
-	if (candidate.post !== undefined && typeof candidate.post !== "string") return null;
-	if (candidate.form !== undefined && candidate.post === undefined) return null; // old shape: popstate reloads
+	if (candidate.form !== undefined || candidate.post !== undefined) return null;
 	return state as ReplayPair;
 }
 
@@ -97,6 +94,12 @@ export function lastNavRecord(): NavRecord {
 
 function emitError(action: string, err: CommandError): void {
 	emit("command", { action, phase: "error", status: err.status, formError: err.formError, fields: err.fields });
+}
+
+function reportSuccess(action: string, res: Response, opts?: FormPostOptions): void {
+	emit("command", { action, phase: "ok", status: res.status });
+	const next = res.headers?.get("X-TC-Submit");
+	if (next) opts?.onSubmit?.(next);
 }
 
 /** SendOptions tunes a dispatch for the runtime's internal replays. */
@@ -169,9 +172,7 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 					reject(err);
 					return;
 				}
-				emit("command", { action, phase: "ok", status: res.status });
-				const next = res.headers?.get("X-TC-Submit");
-				if (next) opts?.onSubmit?.(next);
+				reportSuccess(action, res, opts);
 				if (res.status === 204) {
 					resolve(opts?.navHandled ? { result: null } : null);
 					return;
@@ -183,8 +184,9 @@ function raise(action: string, payload: Payload, opts?: SendOptions): Promise<un
 					resolve(opts?.navHandled ? { result: null } : null);
 					return;
 				}
-				if (typeof envelope.url === "string" && !opts?.navHandled) {
-					applyPush(action, payload, envelope.url, undefined, envelope.replace);
+				if (!opts?.navHandled) {
+					if (typeof envelope.redirect === "string") followRedirect(envelope.redirect);
+					else if (typeof envelope.url === "string") applyPush(action, payload, envelope.url, envelope.replace);
 				}
 				resolve(opts?.navHandled ? envelope : (envelope.result ?? null));
 			}, () => {
@@ -224,14 +226,12 @@ export function postForm(action: string, url: string, body: FormData | string, o
 					reject(err);
 					return;
 				}
-				emit("command", { action, phase: "ok", status: res.status });
+				reportSuccess(action, res, opts);
 				const target = res.headers?.get("X-TC-Redirect");
 				if (target) {
-					resolve({ url: target });
+					resolve({ redirect: target });
 					return;
 				}
-				const next = res.headers?.get("X-TC-Submit");
-				if (next) opts?.onSubmit?.(next);
 				if (res.status === 204) {
 					resolve({});
 					return;
@@ -251,11 +251,28 @@ export function postForm(action: string, url: string, body: FormData | string, o
 	});
 }
 
+/** followRedirect loads a document without creating a command replay entry. */
+export function followRedirect(url: string, replace = false): void {
+	try {
+		const target = new URL(url, location.href);
+		if (target.origin !== location.origin) {
+			recordNav("ignored", url);
+			return;
+		}
+		recordNav("reload", target.href);
+		if (replace) location.replace(target.href);
+		else location.assign(target.href);
+	} catch (err) {
+		recordNav("ignored", url);
+		console.warn(`tc: redirect failed for ${url}`, err);
+	}
+}
+
 /**
  * applyPush pushes a server-declared same-origin URL with its receipt; other origins are refused and recorded.
  * It replaces the current entry instead when replace is set or the URL is the current one.
  */
-export function applyPush(action: string, payload: Pick<ReplayPair, "args" | "form">, url: string, post?: string, replace?: boolean): void {
+export function applyPush(action: string, payload: Payload, url: string, replace?: boolean): void {
 	try {
 		const target = new URL(url, location.href);
 		if (target.origin !== location.origin) {
@@ -264,12 +281,11 @@ export function applyPush(action: string, payload: Pick<ReplayPair, "args" | "fo
 			return;
 		}
 		const pair: ReplayPair = { tc: HISTORY_VERSION, action, ...payload };
-		if (post !== undefined) pair.post = post;
 		if (replace || target.href === location.href) {
 			history.replaceState(pair, "", target.href);
 			recordNav("replace", target.href);
 		} else {
-			history.pushState(pair, "", target.href);
+			pushEntry(pair, target.href);
 			recordNav("push", target.href);
 		}
 	} catch (err) {

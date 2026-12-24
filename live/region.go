@@ -66,7 +66,8 @@ func (w *World) swap(s *Session, topic string, comp templ.Component, gen uint64)
 	}
 	body, err := json.Marshal(struct {
 		HTML string `json:"html"`
-	}{HTML: html})
+		View uint64 `json:"viewVersion"`
+	}{HTML: html, View: gen})
 	if err != nil {
 		return err
 	}

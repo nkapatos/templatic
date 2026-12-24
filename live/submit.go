@@ -217,10 +217,9 @@ func (s *submission) replayJS(w http.ResponseWriter) {
 	_, _ = w.Write(s.body)
 }
 
-// replayForm answers a repeated native POST: the first POST's redirect, or the
-// submitting page when the first run came from the runtime.
+// replayForm answers a repeated native POST with the first outcome's destination.
 func (s *submission) replayForm(w http.ResponseWriter, r *http.Request) {
-	if !s.js && s.redirect != "" {
+	if s.redirect != "" {
 		http.Redirect(w, r, s.redirect, http.StatusSeeOther)
 		return
 	}

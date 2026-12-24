@@ -1,0 +1,52 @@
+package components
+
+import (
+	"strconv"
+
+	"github.com/nkapatos/templatic/live"
+)
+
+var RedrawProps = live.NewCommand[struct{}]("baseline.props.redraw")
+var AdvancePulse = live.NewCommand[struct{}]("baseline.props.pulse")
+var TogglePanel = live.NewCommand[struct{}]("baseline.props.toggle")
+
+type PanelProps struct {
+	Revision int `json:"revision"`
+}
+
+templc PropsPage(panel *live.Region) {
+	@Layout("Client props", true) {
+		<h1>Client props</h1>
+		<p>Mark the panel, then change its revision or pulse independently. Redraws keep the panel's local marks.</p>
+		<form method="post" action={ RedrawProps.Action("/props") }>
+			<button type="submit">Redraw panel</button>
+		</form>
+		<form method="post" action={ AdvancePulse.Action("/props/pulse") }>
+			<button type="submit">Advance pulse</button>
+		</form>
+		<form method="post" action={ TogglePanel.Action("/props/toggle") }>
+			<button type="submit">Toggle panel</button>
+		</form>
+		@panel
+	}
+}
+
+templc ProjectedPanel(detail *live.Region, revision int, pulse *live.Cell[int]) {
+	{{ snapshot := PanelProps{Revision: revision} }}
+	<section id="props-panel" client:props={ snapshot } client:cell:pulse={ pulse }>
+		@detail
+		<button type="button" on:click="mark">Mark panel</button>
+		<output bind:text="status">Revision { strconv.Itoa(revision) }; marks 0; pulse { strconv.Itoa(pulse.Get()) }</output>
+	</section>
+	<script>
+		const marks = state(0);
+		const current = state(props?.revision ?? 0);
+		const mark = () => { marks.value++; };
+		const status = () => `Revision ${current.value}; marks ${marks.value}; pulse ${pulse.value}`;
+		onUpdate((_root, next) => { if (next) current.value = next.revision; });
+	</script>
+}
+
+templc PropsDetail() {
+	<p>This detail is rendered by a server-only region.</p>
+}

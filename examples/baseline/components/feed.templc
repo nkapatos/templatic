@@ -25,4 +25,10 @@ templc LiveFeed(feed *live.Collection[FeedItem]) {
 // FeedRow renders one live feed item; the collection wraps it in its item element.
 templc FeedRow(item FeedItem) {
 	<span>{ item.Text }</span>
+	<button type="button" on:click="mark">Mark</button>
+	<output bind:text="marks">0</output>
+	<script>
+		const marks = state(0);
+		const mark = () => { marks.value++; };
+	</script>
 }

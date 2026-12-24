@@ -1,5 +1,0 @@
-/* Bootstrap keys its invalid look on .is-invalid and .was-validated;
-   templatic marks a refused field with aria-invalid (the runtime, or
-   ui.FieldAttrs without JavaScript) and fills its .invalid-feedback slot. */
-.form-control[aria-invalid="true"], .form-select[aria-invalid="true"] { border-color: var(--bs-form-invalid-border-color); }
-.invalid-feedback:not(:empty) { display: block; }

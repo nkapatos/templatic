@@ -26,6 +26,18 @@ beforeEach(async () => {
 	document.body.innerHTML = configScript() + PAGE;
 });
 
+test("starting live reports a connection failure without throwing", () => {
+	vi.stubGlobal("EventSource", class {
+		constructor() { throw new Error("connection failed"); }
+	});
+	connect.startLive();
+	expect(tc.tcState()).toMatchObject({
+		phases: { live: "failed" },
+		lastErrors: { live: "connection failed" },
+		ready: false,
+	});
+});
+
 function connected(): FakeEventSource {
 	return connect.connect() as unknown as FakeEventSource;
 }

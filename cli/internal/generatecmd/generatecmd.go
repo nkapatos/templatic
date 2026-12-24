@@ -46,7 +46,7 @@ func Command(cfg Config) *cli.Command {
 // Flags returns the flags of generate and dev; mode is the default of --mode. Root is the root command's flag.
 func Flags(mode string) []cli.Flag {
 	return []cli.Flag{
-		&cli.StringFlag{Name: "client", Value: "client", Usage: "the app's client code: app.ts, modules/"},
+		&cli.StringFlag{Name: "client", Value: "client", Usage: "the app's client code and optional app.ts entry"},
 		&cli.StringFlag{Name: "dist", Value: generate.DefaultDistDir, Usage: "bundle output directory"},
 		&cli.BoolFlag{Name: "skip-bundle", Usage: "skip the esbuild step"},
 		&cli.StringFlag{Name: "mode", Value: mode, Usage: "build mode: prod (minified) or dev (unminified, linked sourcemaps, __TC_DEV__)"},

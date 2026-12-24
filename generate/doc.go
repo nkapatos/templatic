@@ -18,8 +18,8 @@
 //     x_tc.go files whose x.templ is gone; a hand-written file with the
 //     same name is left alone.
 //  3. For each template file, take out the <script> and <style> of component
-//     markup, write the Go output beside its source and write the generated
-//     props helpers. Check that every package qualifier the glue uses is
+//     markup and write the Go output with its declared client input renderers.
+//     Check that every package qualifier the glue uses is
 //     imported or declared.
 //  4. Type-check the module's packages with golang.org/x/tools/go/packages.
 //  5. Write .templatic/commands.ts from the live.NewCommand calls found in
@@ -32,8 +32,8 @@
 //  8. Run the [Builder.OnScan] hooks. With [Options.SkipBundle] the run ends
 //     here.
 //  9. Bundle with esbuild into the dist directory. The entries are the
-//     runtime boot module, each page entry, client/app.ts if present, and each
-//     client/modules/*.ts. [Builder.OnEntries] hooks may add more. Outputs get
+//     generated page entries and client/app.ts if present.
+//     [Builder.OnEntries] hooks may add more. Outputs get
 //     content hashes in their names.
 //  10. Write the manifest tc.json into the dist directory, after the
 //     [Builder.OnManifest] hooks, then run the [Builder.OnDone] hooks.

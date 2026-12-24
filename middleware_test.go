@@ -12,7 +12,7 @@ import (
 	"github.com/nkapatos/templatic"
 	"github.com/nkapatos/templatic/internal/pagestate"
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
+	"github.com/nkapatos/templatic/templc/runtime"
 )
 
 func renderString(t *testing.T, ctx context.Context, c templ.Component) string {
@@ -30,7 +30,8 @@ func TestWithPageTokensSeedsAndBoots(t *testing.T) {
 	var page string
 	h := templatic.WithPageTokens(w)(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		templatic.SeedPage(r, open.Seed("open"))
-		page = renderString(t, r.Context(), templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/a"}))
+		ctx := templatic.UsePage(r.Context(), "home")
+		page = renderString(t, ctx, templatic.Boot(templatic.BootOptions{Live: "/live", Assets: "/a", Manifest: pageManifest()}))
 		if templatic.PageToken(r.Context()) == "" {
 			t.Fatal("token must be memoized, not empty")
 		}
@@ -50,14 +51,12 @@ func TestWithPageTokensSeedsAndBoots(t *testing.T) {
 	}
 }
 
-func TestFormForCarriesASubmissionIDPerRender(t *testing.T) {
-	w := live.NewWorld(live.WithKey([]byte("0123456789abcdef0123456789abcdef")))
-	cmd := live.NewCommand[struct {
-		Title string `json:"title"`
-	}]("note.add")
+func TestGeneratedFormCarriesASubmissionIDPerRender(t *testing.T) {
+	w := live.NewWorld()
+	token := runtime.FormSubmitToken()
 	var ids []string
 	h := templatic.WithPageTokens(w)(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		page := renderString(t, r.Context(), ui.FormFor(cmd, ui.PostTo("/notes")))
+		page := renderString(t, r.Context(), token)
 		_, rest, ok := strings.Cut(page, `<input type="hidden" name="_tc_submit" value="`)
 		id, _, _ := strings.Cut(rest, `"`)
 		if !ok || id == "" {
@@ -70,7 +69,7 @@ func TestFormForCarriesASubmissionIDPerRender(t *testing.T) {
 	if ids[0] == ids[1] {
 		t.Fatal("each render mints its own id")
 	}
-	if page := renderString(t, context.Background(), ui.FormFor(cmd, ui.PostTo("/notes"))); strings.Contains(page, "_tc_submit") {
+	if page := renderString(t, context.Background(), token); strings.Contains(page, "_tc_submit") {
 		t.Fatalf("outside WithPageTokens there is no id: %s", page)
 	}
 }

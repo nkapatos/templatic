@@ -38,9 +38,8 @@ func Copy(t testing.TB, dst string) {
 	WriteModule(t, dst, "testdata.example/templatic-app")
 }
 
-// linkTypeScript makes the checkout's TypeScript installation resolvable from
-// the temp module so generate can type-check generated client modules.
-func linkTypeScript(t testing.TB, repo, dst string) {
+// linkClientDeps lets fixtures bundle Lit and type-check with the checkout's dependencies.
+func linkClientDeps(t testing.TB, repo, dst string) {
 	t.Helper()
 	srcMod := filepath.Join(repo, "internal", "clientruntime", "node_modules")
 	dstMod := filepath.Join(dst, "node_modules")
@@ -50,11 +49,10 @@ func linkTypeScript(t testing.TB, repo, dst string) {
 	if err := os.MkdirAll(dstMod, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(srcMod, "typescript"), filepath.Join(dstMod, "typescript")); err != nil && !os.IsExist(err) {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(srcMod, "@typescript"), filepath.Join(dstMod, "@typescript")); err != nil && !os.IsExist(err) {
-		t.Fatal(err)
+	for _, dep := range []string{"typescript", "@typescript", "lit"} {
+		if err := os.Symlink(filepath.Join(srcMod, dep), filepath.Join(dstMod, dep)); err != nil && !os.IsExist(err) {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -87,5 +85,5 @@ func WriteModule(t testing.TB, dir, module string) {
 	if err := os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	linkTypeScript(t, repo, dir)
+	linkClientDeps(t, repo, dir)
 }

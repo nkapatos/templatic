@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	goparser "go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -35,6 +36,7 @@ type compInfo struct {
 	ownStyles  []string
 	refs       []*compInfo
 	hasMarkup  bool
+	navigation bool
 }
 
 func modulePathAt(root string) (string, error) {
@@ -45,7 +47,7 @@ func modulePathAt(root string) (string, error) {
 	return modfile.ModulePath(data), nil
 }
 
-func templImports(tf *parser.TemplateFile) map[string]string {
+func templImports(tf *parser.TemplateFile, root, module string) map[string]string {
 	imports := map[string]string{}
 	for _, node := range tf.Nodes {
 		expr, ok := node.(*parser.TemplateFileGoExpression)
@@ -56,19 +58,45 @@ func templImports(tf *parser.TemplateFile) map[string]string {
 		if err != nil {
 			continue
 		}
-		for _, imp := range f.Imports {
-			p, err := strconv.Unquote(imp.Path.Value)
-			if err != nil {
-				continue
+		maps.Copy(imports, goImports(f, root, module))
+	}
+	return imports
+}
+
+func packageNameIn(dir string) string {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := goparser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, goparser.PackageClauseOnly)
+		if err == nil {
+			return f.Name.Name
+		}
+	}
+	return ""
+}
+
+func goImports(f *ast.File, root, module string) map[string]string {
+	imports := map[string]string{}
+	for _, imp := range f.Imports {
+		ip, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		name := path.Base(ip)
+		if imp.Name != nil {
+			name = imp.Name.Name
+		} else if dir, ok := resolveImportDir(root, module, ip); ok {
+			if declared := packageNameIn(dir); declared != "" {
+				name = declared
 			}
-			alias := path.Base(p)
-			if imp.Name != nil {
-				alias = imp.Name.Name
-			}
-			if alias == "_" || alias == "." {
-				continue
-			}
-			imports[alias] = p
+		}
+		if name != "_" && name != "." {
+			imports[name] = ip
 		}
 	}
 	return imports

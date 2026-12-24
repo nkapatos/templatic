@@ -2,7 +2,6 @@ package items
 
 import (
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
 )
@@ -28,9 +27,9 @@ templc Detail(it Item, likes *live.Cell[int]) {
 		<h1 class="text-2xl font-bold">{ it.Name }</h1>
 		<p class="mt-2">{ it.Note }</p>
 		<p class="mt-4 text-2xl tabular-nums text-slate-500">@likes likes</p>
-		@ui.FormFor(Like, ui.PostTo("/items/"+it.ID+"/like"), ui.Class("mt-4")) {
+		<form class="mt-4" method="post" action={ Like.Action("/items/" + it.ID + "/like") }>
 			<button type="submit" class="rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500">Like</button>
-		}
+		</form>
 		<p class="mt-6"><a class="text-indigo-700 underline dark:text-indigo-300" href="/items">Back to the list</a></p>
 	}
 }

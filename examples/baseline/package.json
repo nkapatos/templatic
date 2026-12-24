@@ -9,7 +9,8 @@
 		"check": "go tool templatic check-ts && go vet ./..."
 	},
 	"dependencies": {
-		"idiomorph": "0.8.0"
+		"idiomorph": "0.8.0",
+		"lit": "3.3.3"
 	},
 	"devDependencies": {
 		"typescript": "7.0.2"

@@ -13,7 +13,6 @@ import (
 	"github.com/nkapatos/templatic"
 	"github.com/nkapatos/templatic/live"
 	"github.com/nkapatos/templatic/templc"
-	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
 )
@@ -101,7 +100,7 @@ func Register(w *live.World, l *Logins) *Feature {
 
 	// room renders the room the URL names, or 404; postFailed and
 	// noticeFailed re-render the form that was refused.
-	room := func(rw http.ResponseWriter, r *http.Request, postFailed, noticeFailed ui.Option, status int) {
+	room := func(rw http.ResponseWriter, r *http.Request, postFailed, noticeFailed live.FormState, status int) {
 		name := r.PathValue("room")
 		if !slices.Contains(Rooms, name) {
 			page.ServeNotFound(rw, r, "There is no room "+name+".")
@@ -114,11 +113,11 @@ func Register(w *live.World, l *Logins) *Feature {
 	}
 	// Refused input renders the room again with 422 and the errors on the
 	// form that posted; anything else is its status alone.
-	postRefused := page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
-		room(rw, r, failed, nil, status)
+	postRefused := page.Refused(func(rw http.ResponseWriter, r *http.Request, failed live.FormState, status int) {
+		room(rw, r, failed, live.FormState{}, status)
 	})
-	noticeRefused := page.Refused(func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
-		room(rw, r, nil, failed, status)
+	noticeRefused := page.Refused(func(rw http.ResponseWriter, r *http.Request, failed live.FormState, status int) {
+		room(rw, r, live.FormState{}, failed, status)
 	})
 	// gone answers a refused like or delete: the message is gone, or the
 	// user may not delete it.
@@ -130,15 +129,15 @@ func Register(w *live.World, l *Logins) *Feature {
 		page.ServeNotFound(rw, r, "That message is gone.")
 	}
 
-	Post.Handle(w, f.back(func(in PostIn) string { return in.Room }, f.post))
-	Like.Handle(w, f.back(func(in MessageIn) string { return in.Room }, f.like))
-	Delete.Handle(w, f.back(func(in MessageIn) string { return in.Room }, func(u User, in MessageIn) error {
+	Post.HandleRequest(w, f.action(f.post))
+	Like.HandleRequest(w, f.action(f.like))
+	Delete.HandleRequest(w, f.action(func(u User, in MessageIn) error {
 		if err := requireAdmin(u); err != nil {
 			return err
 		}
 		return f.remove(in)
 	}))
-	PostNotice.Handle(w, f.back(func(in NoticeIn) string { return in.Room }, func(u User, in NoticeIn) error {
+	PostNotice.HandleRequest(w, f.action(func(u User, in NoticeIn) error {
 		if err := requireAdmin(u); err != nil {
 			return err
 		}
@@ -147,7 +146,7 @@ func Register(w *live.World, l *Logins) *Feature {
 		f.add(Entry{Who: u.Name, What: "posted “" + text + "”"})
 		return nil
 	}))
-	Wave.Handle(w, f.back(func(in WaveIn) string { return in.Room }, func(u User, _ WaveIn) error {
+	Wave.HandleRequest(w, f.action(func(u User, _ WaveIn) error {
 		f.add(Entry{Who: u.Name, What: "waved"})
 		return nil
 	}))
@@ -174,7 +173,7 @@ func Register(w *live.World, l *Logins) *Feature {
 		}),
 		Index: http.RedirectHandler(roomURL(Rooms[0]), http.StatusSeeOther),
 		Room: l.signedIn(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			room(rw, r, nil, nil, http.StatusOK)
+			room(rw, r, live.FormState{}, live.FormState{}, http.StatusOK)
 		})),
 		// The runtime enhances the forms; without JavaScript they post
 		// natively to the same action. The user is the cookie's and the page's.
@@ -259,16 +258,13 @@ func (f *feature) tick(d time.Duration) {
 	}
 }
 
-// back runs do as the form's user and sends the browser back to the room.
-func (f *feature) back[In any](room func(In) string, do func(User, In) error) func(*live.Session, In) (any, error) {
-	return func(s *live.Session, in In) (any, error) {
-		u, err := f.logins.sessionUser(s)
-		if err != nil {
-			return nil, err
+// action checks the submitting request and any live session before mutating the room.
+func (f *feature) action[In any](do func(User, In) error) func(*http.Request, *live.Session, In) (any, error) {
+	return func(r *http.Request, s *live.Session, in In) (any, error) {
+		u, ok := f.logins.fromRequest(r)
+		if !ok || (s != nil && s.Params()[userParam] != u.Name) {
+			return nil, live.Status(http.StatusUnauthorized, "log in again")
 		}
-		if err := do(u, in); err != nil {
-			return nil, err
-		}
-		return live.Redirect(roomURL(room(in))), nil
+		return nil, do(u, in)
 	}
 }

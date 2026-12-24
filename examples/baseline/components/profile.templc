@@ -8,7 +8,8 @@ type ProfileProps struct {
 
 // Profile is the settings page's interactive component.
 templc Profile(props ProfileProps) {
-	<section class="profile">
+	{{ snapshot := struct{ Name string `json:"name"` }{Name: props.Name} }}
+	<section class="profile" client:props={ snapshot }>
 		<h1>Settings</h1>
 		<p>Signed in as <span bind:text="name">{ props.Name }</span> ({ props.Email })</p>
 		<label>

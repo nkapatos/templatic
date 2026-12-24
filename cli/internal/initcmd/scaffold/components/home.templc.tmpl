@@ -1,27 +1,21 @@
 package components
 
-import (
-	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
-)
+import "github.com/nkapatos/templatic/live"
 
-// failed is nil on a plain render, ui.Failed(r, err) after a refused
-// native POST: the form then shows what was typed and why it was refused.
-templc Home(count *live.Cell[int], failed ui.Option) {
+templc Home(count *live.Cell[int], form live.FormState) {
 	@Layout("{{.Name}}") {
 		<h1>{{.Name}}</h1>
-		// A cell binding: every open page updates in place when it changes.
 		<p>Count: <strong>@count</strong></p>
-		// The runtime enhances this form; without JavaScript it posts natively
-		// to /add through Add.Form and the same handler.
-		@ui.FormFor(Add, ui.PostTo("/add"), failed) {
-			<label>
-				Step
-				<input name="n" type="number" value={ ui.FieldValue(ctx, "n", "1") } { ui.Hook("autofocus", nil)... }/>
-			</label>
-			@ui.FieldError("n")
-			@ui.FormError()
+		<form method="post" action={ Add.Action("/") }>
+			<label for="step">Step</label>
+			<input id="step" name="n" type="number" required autofocus value={ form.Value("n", "1") }
+				aria-errormessage="step-error"
+				if form.FieldError("n") != "" {
+					aria-invalid="true"
+				}
+			/>
+			<p id="step-error" aria-live="polite">{ form.FieldError("n") }</p>
 			<button type="submit">Add</button>
-		}
+		</form>
 	}
 }

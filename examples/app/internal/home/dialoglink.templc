@@ -7,7 +7,7 @@ type DialogLinkProps struct {
 
 // DialogLink opens a modal dialog with JS and falls back to its href.
 templc DialogLink(props DialogLinkProps) {
-	<a class={ linkText } href="/help" on:click="open">Open help</a>
+	<a class={ linkText } href="/help" client:props={ props } on:click="open">Open help</a>
 	<script>
 		const id = props?.id ?? "";
 		const dialog = document.getElementById(id);

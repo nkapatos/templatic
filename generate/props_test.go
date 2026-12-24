@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"go/types"
 	"strings"
 	"testing"
 
@@ -21,7 +22,9 @@ func writePkg(t *testing.T, src string) string {
 
 func convertProps(t *testing.T, dir, name string) (*propsTypes, error) {
 	t.Helper()
-	return convertPropsTypes(mustLoad(t, dir), ".", name)
+	pkg := mustLoad(t, dir).pkgInDir(dir)
+	named := pkg.Types.Scope().Lookup(name).Type().(*types.Named)
+	return convertStruct(named, named.Underlying().(*types.Struct), name)
 }
 
 func TestPropsHandlesSelfReferentialStructs(t *testing.T) {

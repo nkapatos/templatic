@@ -2,29 +2,8 @@
 export interface Config {
 	stream: string;
 	commands: string;
-	assets: string;
-	/** manifest, when present, replaces the tc.json fetch. */
-	manifest?: Manifest;
 	/** token is the server-minted session identity; without it the live channel does not connect. */
 	token?: string;
-	modules?: string[];
-}
-
-/** Manifest is the bundle manifest (tc.json). */
-export interface Manifest {
-	version?: number;
-	mode?: string;
-	base?: string;
-	modules?: Record<string, ManifestModule>;
-	assets?: Record<string, string>;
-	integrity?: Record<string, string>;
-}
-
-/** ManifestModule is one entry's output, css and static chunk imports; paths are dist-relative. */
-export interface ManifestModule {
-	file?: string;
-	css?: string[];
-	imports?: string[];
 }
 
 let config: Config | null = null;
@@ -33,7 +12,7 @@ let ready = false;
 const readyListeners: Array<() => void> = [];
 
 /** Phase names a boot phase. */
-export type Phase = "config" | "live" | "manifest" | "app" | "client" | "modules" | "hooks" | "actions" | "forms";
+export type Phase = "live";
 type PhaseStatus = "ok" | "failed";
 const phases = new Map<Phase, PhaseStatus>();
 const phaseErrors = new Map<Phase, string>();
@@ -145,8 +124,8 @@ export function readConfig(): Config {
 	const el = document.querySelector("script[type='application/tc-config']");
 	if (!el?.textContent) throw new Error("tc: missing tc-config script");
 	const parsed = JSON.parse(el.textContent) as Config;
-	if (!parsed.stream || !parsed.commands || !parsed.assets) {
-		throw new Error("tc: incomplete tc-config (stream, commands, assets required)");
+	if (!parsed.stream || !parsed.commands) {
+		throw new Error("tc: incomplete tc-config (stream and commands required)");
 	}
 	config = parsed;
 	return config;
@@ -302,11 +281,11 @@ export function cell<T = unknown>(topic: string): Cell<T> {
 		for (const fn of wantedListeners) fn(topic);
 	}
 	return {
-		get: () => lastCells.get(topic) as T | undefined,
+		get: () => lastCells.get(topic)?.value as T | undefined,
 		subscribe(fn) {
 			if (lastCells.has(topic)) {
 				try {
-					fn(lastCells.get(topic) as T);
+					fn(lastCells.get(topic)?.value as T);
 				} catch (err) {
 					listenerError = `cell: ${err instanceof Error ? err.message : String(err)}`;
 					console.error("tc: cell subscriber failed", err);
@@ -333,14 +312,16 @@ export function onCellWanted(fn: (topic: string) => void): void {
 	wantedListeners.push(fn);
 }
 
-const lastCells = new Map<string, unknown>();
+const lastCells = new Map<string, { value: unknown; version: number | undefined }>();
 
-
-
+/** latestCell returns the last applied value and version of a topic, without retaining demand. */
+export function latestCell(topic: string): { value: unknown; version: number | undefined } | undefined {
+	return lastCells.get(topic);
+}
 
 /** setLatestCell latches a cell topic's last applied value. */
-export function setLatestCell(topic: string, v: unknown): void {
-	lastCells.set(topic, v);
+export function setLatestCell(topic: string, value: unknown, version?: number): void {
+	lastCells.set(topic, { value, version });
 }
 
 

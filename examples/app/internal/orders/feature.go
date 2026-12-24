@@ -8,7 +8,6 @@ import (
 
 	"github.com/nkapatos/templatic/live"
 	"github.com/nkapatos/templatic/templc"
-	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
 )
@@ -21,9 +20,6 @@ const FreshPath = "/orders/fresh"
 var TableRegion = live.DeclareSessionRegion[Result](TableTopic)
 
 func init() { TableRegion.Renders(Table) }
-
-// viewOf is the View each session's table last showed.
-var viewOf = live.DeclareSessionValue("orders.view", func() View { return View{}.Clean() })
 
 // onTable reports whether a page at path shows the server table.
 func onTable(path string) bool { return path == "/orders" || path == FreshPath }
@@ -55,23 +51,14 @@ func Register(w *live.World) *Feature {
 		rows: live.NewCell(w, "orders.rows", st.len()),
 		last: live.NewCell(w, "orders.last", "none yet"),
 	}
-	// A session on the table starts at the view its page was loaded with;
-	// on FreshPath its table also catches up with changes made since.
 	w.OnConnect(func(s *live.Session) {
 		u := s.URL()
-		if !onTable(u.Path) {
-			return
-		}
-		res := st.query(ParseView(u.Query()))
-		viewOf.Set(s, res.View)
-		if u.Path != FreshPath {
-			return
-		}
-		if err := TableRegion.Swap(s, res); err != nil {
-			log.Printf("orders: fresh connect: %v", err)
+		if u.Path == FreshPath {
+			if err := TableRegion.Swap(s, st.query(ParseView(u.Query()))); err != nil {
+				log.Printf("orders: fresh connect: %v", err)
+			}
 		}
 	})
-	Navigate.Handle(w, f.navigate)
 	go func() {
 		for now := range time.Tick(3 * time.Second) {
 			f.changed(st.tick(now), now)
@@ -87,10 +74,10 @@ func Register(w *live.World) *Feature {
 		f.changed([]Order{o}, now)
 		return live.Redirect(View{}.Clean().WithOpen(strconv.Itoa(o.ID)).URL()), nil
 	})
-	edit := func(rw http.ResponseWriter, r *http.Request, failed ui.Option, status int) {
+	edit := func(rw http.ResponseWriter, r *http.Request, state live.FormState, status int) {
 		id := r.PathValue("id")
 		if id == "" {
-			templc.Handler(newPage(failed), templc.WithStatus(status)).ServeHTTP(rw, r)
+			templc.Handler(newPage(state), templc.WithStatus(status)).ServeHTTP(rw, r)
 			return
 		}
 		o, ok := st.get(id)
@@ -98,9 +85,9 @@ func Register(w *live.World) *Feature {
 			page.ServeNotFound(rw, r, "There is no order "+id+".")
 			return
 		}
-		templc.Handler(editPage(o, failed), templc.WithStatus(status)).ServeHTTP(rw, r)
+		templc.Handler(editPage(o, state), templc.WithStatus(status)).ServeHTTP(rw, r)
 	}
-	form := func(rw http.ResponseWriter, r *http.Request) { edit(rw, r, nil, http.StatusOK) }
+	form := func(rw http.ResponseWriter, r *http.Request) { edit(rw, r, live.FormState{}, http.StatusOK) }
 	return &Feature{
 		Table: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			templc.Handler(tablePage(f.rows, f.last, st.query(ParseView(r.URL.Query())))).ServeHTTP(rw, r)
@@ -113,27 +100,17 @@ func Register(w *live.World) *Feature {
 	}
 }
 
-// navigate swaps the table for this session only, remembers the view for
-// later refreshes and declares the URL the session is now at.
-func (f *feature) navigate(s *live.Session, in View) (any, error) {
-	res := f.st.query(in.Clean())
-	viewOf.Set(s, res.View)
-	if err := TableRegion.Swap(s, res); err != nil {
-		return nil, err
-	}
-	return live.At(res.View.URL()), nil
-}
-
 // changed pushes changed orders everywhere they show: the summary cells
 // and every table session's own view.
 func (f *feature) changed(orders []Order, now time.Time) {
 	f.rows.Set(f.st.len())
 	f.last.Set(now.Format("15:04:05"))
 	err := TableRegion.Refresh(f.w, func(s *live.Session) (Result, bool) {
-		if !onTable(s.URL().Path) {
+		u := s.URL()
+		if !onTable(u.Path) {
 			return Result{}, false
 		}
-		return f.st.query(viewOf.Get(s)), true
+		return f.st.query(ParseView(u.Query())), true
 	})
 	if err != nil {
 		log.Printf("orders: refresh: %v", err)

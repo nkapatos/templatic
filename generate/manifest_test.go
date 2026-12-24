@@ -79,11 +79,32 @@ func TestManifestHasNoRemovedKeys(t *testing.T) {
 	}
 }
 
+func TestServerOnlyAppHasNoClientEntries(t *testing.T) {
+	opts := testAppOpts(t)
+	for _, dir := range []string{"widgets", "node_modules"} {
+		if err := os.RemoveAll(filepath.Join(opts.Root, dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(opts.Root, "main.go"), `package main
+import "github.com/nkapatos/templatic/templ"
+func main() { _ = templ.Handler(Page()) }
+`)
+	writeFile(t, filepath.Join(opts.Root, "page.templ"), "package main\ntempl Page() {<p>Server only</p>}\n")
+	summary, err := Run(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Bundle) != 0 || len(readModules(t, opts)) != 0 {
+		t.Fatalf("server-only app bundled client entries: %v", summary.Bundle)
+	}
+}
+
 func TestManifestModulesCoverEntries(t *testing.T) {
 	opts, _ := runApp(t)
 	mods := readModules(t, opts)
-	if mods["boot"].File == "" {
-		t.Fatalf("modules.boot has no file: %#v", mods["boot"])
+	if _, ok := mods["boot"]; ok {
+		t.Fatal("manifest must not contain a fallback boot entry")
 	}
 	mod := mods["pages/widgets/Page"]
 	if mod.File == "" || len(mod.CSS) != 1 {

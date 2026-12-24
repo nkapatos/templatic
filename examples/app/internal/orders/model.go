@@ -52,14 +52,14 @@ var Columns = []struct{ Key, Label string }{
 }
 
 // View is one viewer's place in the table: status tab, search, sort,
-// page and the open order. It is Navigate's input and the URL's query.
+// page and the open order, as represented in the URL.
 type View struct {
-	Status string `json:"status"`
-	Q      string `json:"q"`
-	Sort   string `json:"sort"`
-	Dir    string `json:"dir"`
-	Page   int    `json:"page"`
-	Open   string `json:"open"`
+	Status string
+	Q      string
+	Sort   string
+	Dir    string
+	Page   int
+	Open   string
 }
 
 // Result is a View with what it selects: the table region's view model.
@@ -71,10 +71,6 @@ type Result struct {
 	Fresh time.Time // rows updated at this time changed in the latest tick
 	Open  *Order    // the open order, nil when none
 }
-
-// Navigate moves a viewer to a View; its handler swaps the table region
-// and declares the View's URL.
-var Navigate = live.NewCommand[View]("orders.view").Swaps(TableTopic)
 
 // ParseView reads a View from a URL query; unknown or missing values fall
 // back to the defaults.
@@ -177,7 +173,7 @@ type OrderIn struct {
 }
 
 // Validate reports every refused field at once; the priority rule names
-// no field, so it shows in the form's ui.FormError slot.
+// no field, so it shows in the form's error summary.
 func (in OrderIn) Validate() error {
 	var errs []error
 	switch c := strings.TrimSpace(in.Customer); {

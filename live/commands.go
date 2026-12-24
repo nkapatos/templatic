@@ -40,6 +40,10 @@ func (h *commandsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "live: bad command payload", http.StatusBadRequest)
 		return
 	}
+	if req.SID != "" && req.Action == "" && req.Page != "" {
+		h.reportPage(w, req)
+		return
+	}
 	if req.SID != "" && req.Action == "" && (len(req.Subscribe) > 0 || len(req.Unsubscribe) > 0) {
 		h.subscribe(w, req)
 		return
@@ -147,13 +151,15 @@ func writeCommandResult(w http.ResponseWriter, s *Session, result any) {
 		writePush(w, s, push)
 		return
 	}
-	if next, ok := result.(Next); ok {
-		writePush(w, s, Push{url: next.nextURL()})
-		return
-	}
-	payload, err := json.Marshal(struct {
+	var envelope any = struct {
 		Result any `json:"result"`
-	}{Result: result})
+	}{Result: result}
+	if next, ok := result.(redirect); ok {
+		envelope = struct {
+			Redirect string `json:"redirect"`
+		}{Redirect: next.url}
+	}
+	payload, err := json.Marshal(envelope)
 	if err != nil {
 		http.Error(w, "live: command result is not encodable", http.StatusInternalServerError)
 		return
@@ -184,6 +190,25 @@ func writePush(w http.ResponseWriter, s *Session, push Push) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(append(payload, '\n'))
+}
+
+func (h *commandsHandler) reportPage(w http.ResponseWriter, req commandRequest) {
+	h.world.mu.RLock()
+	s := h.world.sessions[req.SID]
+	h.world.mu.RUnlock()
+	if s == nil || s.isRetired() {
+		http.Error(w, "live: unknown session", http.StatusConflict)
+		return
+	}
+	floor, ok := s.setReportedURL(req.Page)
+	if !ok {
+		http.Error(w, "live: bad page address", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, struct {
+		SwapFloor uint64 `json:"swapFloor"`
+	}{SwapFloor: floor})
 }
 
 // subscribe answers 204 at once; what the page lacks arrives on its stream, after the frames already queued.

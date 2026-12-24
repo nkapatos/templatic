@@ -9,7 +9,7 @@ import (
 	"github.com/nkapatos/templatic/internal/clientruntime"
 )
 
-func copyRuntime(opts Options, s *Summary) error {
+func copyRuntime(opts Options, s *Summary, scripted bool) error {
 	files, err := clientruntime.Files()
 	if err != nil {
 		return err
@@ -22,6 +22,9 @@ func copyRuntime(opts Options, s *Summary) error {
 		return err
 	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if name == "component-element.ts" && !scripted {
+			continue
+		}
 		content := files[name]
 		target := filepath.Join(dir, name)
 		if err := writeAtomic(target, content); err != nil {
@@ -37,7 +40,8 @@ const tsconfigBody = `{
 	"compilerOptions": {
 		"paths": {
 			"templatic": ["./runtime/index.ts"],
-			"templatic/commands": ["./commands.ts"]
+			"templatic/commands": ["./commands.ts"],
+			"templatic/hooks": ["./runtime/hooks-api.ts"]
 		}
 	}
 }

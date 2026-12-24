@@ -1,11 +1,12 @@
 package widgets
 
 templc UserCard(props CardProps) {
-	<div class="card">
+	<div class="card" client:props={ props }>
 		<p>{ props.Name }</p>
 	</div>
 	<script>
 		onMount((el, props) => {
+			el.dataset.name = props?.name ?? "";
 			el.classList.add("mounted");
 		})
 	</script>

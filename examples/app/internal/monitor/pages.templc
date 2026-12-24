@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
 )
@@ -29,15 +28,13 @@ templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Col
 				Every open page draws the same series.
 			</p>
 			@TrafficChart(series, window)
-			<div class={ actions }>
+			<form class={ actions } method="post" action={ SetWindow.Action("/live/window") }>
 				Show the last
 				for _, n := range Windows {
-					@ui.Button(SetWindow, WindowIn{Points: n}, ui.PostTo("/live/window"), ui.Class(button)) {
-						{ strconv.Itoa(n) }
-					}
+					<button type="submit" class={ button } name="points" value={ strconv.Itoa(n) }>{ strconv.Itoa(n) }</button>
 				}
 				points
-			</div>
+			</form>
 		</section>
 		<section class={ card }>
 			<h2 class="text-lg font-semibold">Log</h2>
@@ -46,29 +43,26 @@ templc livePage(series *live.Cell[[]int], window *live.Cell[int], rows *live.Col
 				<strong>@rate</strong> a second. Each new row is sent on
 				its own, to the pages that show the log.
 			</p>
-			<div class={ actions }>
+			<form class={ actions } method="post" action={ SetRate.Action("/live/rate") }>
 				Rows a second:
 				for _, n := range Rates {
-					@ui.Button(SetRate, RateIn{PerSecond: n}, ui.PostTo("/live/rate"), ui.Class(button)) {
-						{ strconv.Itoa(n) }
-					}
+					<button type="submit" class={ button } name="perSecond" value={ strconv.Itoa(n) }>{ strconv.Itoa(n) }</button>
 				}
-			</div>
+			</form>
 			@LogList(rows)
 		</section>
 	}
 }
 
 // TrafficChart draws the live series with Chart.js; the table is the no-JS
-// fallback. Its series and window are live cell props bound by the generator.
+// fallback. Its script consumes the series and window cells.
 templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 	{{ values := series.Get() }}
-	<div class="mt-4">
+	<div class="mt-4" client:cell:series={ series } client:cell:window={ window }>
 		<p class={ latest }><span bind:text="latest">{ strconv.Itoa(latestPoint(values)) }</span> <span class={ muted }>req/s now</span></p>
 		<div bind:this="chartHost" hidden class="relative mt-2 h-56"><canvas bind:this="canvas"></canvas></div>
 		<div bind:this="fallback">
 			if n := len(values); n > 0 {
-				<p class={ latest }>{ strconv.Itoa(values[n-1]) } <span class={ muted }>req/s now</span></p>
 				<table class="mt-2 text-sm tabular-nums">
 					<caption class={ "text-left", muted }>Last { strconv.Itoa(min(n, 5)) } seconds, newest first</caption>
 					<tbody>
@@ -86,10 +80,9 @@ templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 		import { CategoryScale, Chart, LinearScale, LineController, LineElement, PointElement } from "chart.js";
 
 		Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale);
-		const latest = state("–");
+		const latest = () => String(series.value.at(-1) ?? 0);
 		const { chartHost, fallback, canvas } = refs;
 		if (!chartHost || !fallback || !canvas) return;
-		fallback.hidden = true;
 		chartHost.hidden = false;
 		const chart = new Chart<"line", number[], string>(canvas, {
 			type: "line",
@@ -101,9 +94,9 @@ templc TrafficChart(series *live.Cell[[]int], window *live.Cell[int]) {
 			chart.data.labels = data.map((_, i) => `${i - data.length + 1}s`);
 			chart.data.datasets[0]!.data = data;
 			chart.update();
-			latest.value = String(data.at(-1) ?? "–");
 		};
 		render();
+		fallback.hidden = true;
 		const stopSeries = series.subscribe(render);
 		const stopWindow = window.subscribe(render);
 		onUnmount(() => {

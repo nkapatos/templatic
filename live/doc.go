@@ -3,10 +3,9 @@
 // A [World] is the state a set of pages shares. Pages render the current
 // state on the server; each browser then opens a Server-Sent Events (SSE)
 // connection and receives updates as the state changes. Browsers send user
-// actions back as commands, ordinary POST requests. The templ components that
-// bind markup to this state are in [github.com/nkapatos/templatic/ui]; the
-// root package [github.com/nkapatos/templatic] serves the client bundle and
-// wires a world into an app.
+// actions back as commands, ordinary POST requests. Generated templates bind
+// markup to this state. The root package [github.com/nkapatos/templatic]
+// serves the client bundle and wires a world into an app.
 //
 // # World
 //
@@ -121,8 +120,8 @@
 // JavaScript the runtime posts to it and gets the command result; without
 // JavaScript the same form posts natively, success answers [At], [Replace] or
 // [Redirect] with 303 (or returns to the submitting page), and errors go to a
-// callback that usually renders the page again, where ui.Failed shows input
-// errors; [HTTPStatus] gives its status. A runtime form with no action URL
+// callback that can render the page again with [RejectedForm]; [HTTPStatus]
+// gives its status. A runtime form with no action URL
 // posts to the command endpoint with [FormHeader] and [FormActionHeader]
 // instead. A repeat of a successful submission with the same submission id
 // ([World.SubmitID]) is answered with the first outcome and does not run

@@ -3,7 +3,6 @@ package generate
 import (
 	"fmt"
 	"go/types"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -21,30 +20,13 @@ type propsTypes struct {
 	Names      []string
 }
 
-// convertPropsTypes renders the struct type typeName, declared in the package at fileDir, and every struct it reaches as TS interfaces.
-func convertPropsTypes(prog *program, fileDir, typeName string) (*propsTypes, error) {
-	pkg := prog.pkgInDir(filepath.Join(prog.root, filepath.FromSlash(fileDir)))
-	var st *types.Struct
-	var root *types.Named
-	if pkg != nil && pkg.Types != nil {
-		if tn, ok := pkg.Types.Scope().Lookup(typeName).(*types.TypeName); ok {
-			t := types.Unalias(tn.Type())
-			root, _ = t.(*types.Named)
-			st, _ = t.Underlying().(*types.Struct)
-		}
-	}
-	if st == nil {
-		return nil, fmt.Errorf("generate: props type %s not found in %s (exported struct required)", typeName, fileDir)
-	}
-	if err := pkgErr(pkg); err != nil {
-		return nil, err
-	}
-	return convertStruct(root, st, typeName)
-}
-
 // convertStruct renders st, named typeName in TS and declared as root (nil when anonymous), with the structs it reaches; a type json/v2 cannot marshal is an error.
 func convertStruct(root *types.Named, st *types.Struct, typeName string) (*propsTypes, error) {
-	c := &tsConv{out: &propsTypes{Interfaces: map[string]string{}, Fields: map[string][]string{}}, names: map[string]string{}, used: map[string]bool{typeName: true}}
+	return convertStructShape(root, st, typeName, false)
+}
+
+func convertStructShape(root *types.Named, st *types.Struct, typeName string, strict bool) (*propsTypes, error) {
+	c := &tsConv{out: &propsTypes{Interfaces: map[string]string{}, Fields: map[string][]string{}}, names: map[string]string{}, used: map[string]bool{typeName: true}, strict: strict}
 	if root != nil {
 		c.names[root.String()] = typeName
 	}
@@ -66,11 +48,12 @@ func convertStruct(root *types.Named, st *types.Struct, typeName string) (*props
 }
 
 type tsConv struct {
-	out   *propsTypes
-	names map[string]string
-	used  map[string]bool
-	field string // the field being converted, for errors
-	errs  []string
+	out    *propsTypes
+	names  map[string]string
+	used   map[string]bool
+	field  string // the field being converted, for errors
+	errs   []string
+	strict bool
 }
 
 type jsonField struct {
@@ -222,6 +205,15 @@ func (c *tsConv) fieldsBody(st *types.Struct, indent string, names *[]string) st
 	var sb strings.Builder
 	fields, bad := jsonFields(st)
 	c.errs = append(c.errs, bad...)
+	if c.strict && len(fields) == 0 && st.NumFields() > 0 {
+		exported := false
+		for f := range st.Fields() {
+			exported = exported || f.Exported()
+		}
+		if !exported {
+			c.errs = append(c.errs, "struct has no exported JSON fields")
+		}
+	}
 	for _, f := range fields {
 		c.field = f.name
 		tsType := c.fieldType(f)

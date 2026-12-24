@@ -1,7 +1,5 @@
-// Package queue is the /queue page: a shared task queue that
-// SortableJS drags through a hook, with arrow forms that work without
-// JavaScript, and stats the Intl hook formats in the browser's locale.
-// Both are world regions.
+// Package queue shows a shared task queue and server stats in live regions.
+// The queue supports drag and arrow controls; its stats script formats a snapshot.
 package queue
 
 import (

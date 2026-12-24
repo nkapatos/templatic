@@ -1,13 +1,10 @@
 import { send as rawSend } from "./commands";
-import { scanHooks } from "./hooks";
 import { tcState, type TcState } from "./tc";
 
 export { cell, on, onReady, onSessionEnd } from "./tc";
 export type { Cell, LiveEvent, LiveRecord, TcEvents, TcState, Unsubscribe } from "./tc";
 export { CommandError, submitKey } from "./commands";
 export type { ComponentContext } from "./context";
-export { defineHook } from "./hooks";
-export type { HookCallbacks, HookContext } from "./hooks";
 
 /** SendOptions tunes send. */
 export interface SendOptions {
@@ -23,10 +20,4 @@ export function send<R = unknown>(action: string, args?: unknown, opts?: SendOpt
 /** State returns the runtime's window.tcState() snapshot. */
 export function state(): TcState {
 	return tcState();
-}
-
-/** Scan mounts hooks under root. */
-export function scan(root: ParentNode): Promise<void> {
-	scanHooks(root);
-	return Promise.resolve();
 }

@@ -10,7 +10,7 @@ type CounterProps struct {
 // Counter is interactive through generated directives; the script declares
 // state and handlers, never DOM queries.
 templc Counter(props CounterProps) {
-	<section class="counter">
+	<section class="counter" client:props={ props }>
 		<h1>Counter</h1>
 		<p>Count: <strong bind:text="count">{ strconv.Itoa(props.Start) }</strong></p>
 		<div class="actions">

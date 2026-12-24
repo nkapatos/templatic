@@ -127,6 +127,12 @@ func Run(opts Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
+	scripted := slices.ContainsFunc(prep.client, func(c *clientComponent) bool { return c.HasScript })
+	if scripted {
+		if err := checkClientDeps(prep.root, opts, "lit"); err != nil {
+			return nil, err
+		}
+	}
 	if err := renderPrepared(opts, prep, s, &unresolved); err != nil {
 		return nil, err
 	}
@@ -140,8 +146,15 @@ func Run(opts Options) (*Summary, error) {
 		return nil, err
 	}
 	prep.resolvePageAssets(prog)
+	needsMorph := false
 	for _, ps := range prep.pages {
 		s.Pages = append(s.Pages, ps.spec)
+		needsMorph = needsMorph || ps.runtime.live || ps.runtime.forms || ps.runtime.navigation
+	}
+	if needsMorph && !opts.SkipBundle {
+		if err := checkClientDeps(prep.root, opts, "idiomorph"); err != nil {
+			return nil, err
+		}
 	}
 	if err := writeCommandsTS(opts, prog); err != nil {
 		return nil, err
@@ -153,7 +166,7 @@ func Run(opts Options) (*Summary, error) {
 		return nil, err
 	}
 
-	if err := copyRuntime(opts, s); err != nil {
+	if err := copyRuntime(opts, s, scripted); err != nil {
 		return nil, err
 	}
 	if err := validateGeneratedClient(opts, prep); err != nil {

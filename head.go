@@ -41,25 +41,15 @@ func Head(o HeadOptions) templ.Component {
 			writeLinks(ctx, &sb, m, base, "modulepreload", append([]string{mod.File}, mod.Imports...)...)
 		}
 
-		styles, modules := o.Styles, o.Modules
-		pageMod, hasPage := m.Modules["pages/"+pagestate.Page(ctx)]
-		if _, ok := m.Modules["app"]; ok && !hasPage {
-			styles = append([]string{"app"}, styles...)
-			modules = append([]string{"app"}, modules...)
-		}
-		for _, name := range styles {
+		for _, name := range o.Styles {
 			writeLinks(ctx, &sb, m, base, "stylesheet", m.Modules[name].CSS...)
 		}
-		if !hasPage {
-			preload(m.Modules["boot"])
-		}
-		for _, name := range modules {
+		page := pageModule(ctx, m)
+		writeLinks(ctx, &sb, m, base, "stylesheet", page.CSS...)
+		for _, name := range o.Modules {
 			preload(m.Modules[name])
 		}
-		if hasPage {
-			writeLinks(ctx, &sb, m, base, "stylesheet", pageMod.CSS...)
-			writeLinks(ctx, &sb, m, base, "modulepreload", append([]string{pageMod.File}, pageMod.Imports...)...)
-		}
+		preload(page)
 		_, err := io.WriteString(w, sb.String())
 		return err
 	})

@@ -99,7 +99,13 @@ describe("pop", () => {
 		expect(commands.lastNavRecord().decision).toBe("replay");
 	});
 
-	test("an entry without a pair reloads: the URL routes to truth", async () => {
+	test("an unowned fragment entry keeps native behavior", () => {
+		historyMod.wire();
+		window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	test("the entry before a pushed command reloads rather than replaying", async () => {
 		const calls = stubFetch({ status: 200, body: { url: "/x" } });
 		commands.applyPush("daily.open", { args: { day: "2026-01-05" } }, "/daily/2026-01-05");
 		historyMod.wire();

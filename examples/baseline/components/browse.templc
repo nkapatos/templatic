@@ -1,0 +1,29 @@
+package components
+
+// BrowsePage enhances ordinary GETs without opening a live connection.
+templc BrowsePage(query string) {
+	@Layout("Browse", false) {
+		<h1>Browse</h1>
+		<details>
+			<summary>About this search</summary>
+			<p>This disclosure is outside the results and stays open when they change.</p>
+		</details>
+		<section id="results">
+			<nav aria-label="Suggested searches">
+				<a href="/browse?q=forms" navigate:to="results">Forms</a>
+				<a href="/browse?q=collections" navigate:to="results">Collections</a>
+			</nav>
+			<form method="get" action="/browse" navigate:to="results">
+				<label>Search <input name="q" type="search" value={ query } required/></label>
+				<button type="submit">Search</button>
+			</form>
+			<p aria-live="polite">
+				if query == "" {
+					Choose a search.
+				} else {
+					Results for { query }
+				}
+			</p>
+		</section>
+	}
+}

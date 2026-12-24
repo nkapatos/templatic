@@ -7,7 +7,7 @@ templc BigChart(props ChartProps) {
 	<script>
 		import { usedHelper } from "./chart-util";
 
-		onMount((el, props) => {
+		onMount((el) => {
 			usedHelper(el);
 		})
 	</script>

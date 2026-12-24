@@ -38,32 +38,6 @@ export interface ComponentContext {
 }
 
 // @public
-export function defineHook<A = unknown>(name: string, callbacks: HookCallbacks<A>): void;
-
-// @public
-export interface HookCallbacks<A = unknown> {
-    beforeUpdate?(ctx: HookContext<A>): void;
-    // (undocumented)
-    destroyed?(ctx: HookContext<A>): void;
-    // (undocumented)
-    disconnected?(ctx: HookContext<A>): void;
-    // (undocumented)
-    mounted?(ctx: HookContext<A>): void;
-    // (undocumented)
-    reconnected?(ctx: HookContext<A>): void;
-    // (undocumented)
-    updated?(ctx: HookContext<A>): void;
-}
-
-// @public
-export interface HookContext<A = unknown> extends ComponentContext {
-    // (undocumented)
-    args: A;
-    // (undocumented)
-    el: Element;
-}
-
-// @public
 export interface LiveEvent {
     at: number;
     reason?: string;
@@ -92,9 +66,6 @@ export function onReady(fn: () => void): () => void;
 
 // @public
 export function onSessionEnd(fn: (reason: string) => void): Unsubscribe;
-
-// @public
-export function scan(root: ParentNode): Promise<void>;
 
 // @public
 export function send<R = unknown>(action: string, args?: unknown, opts?: SendOptions): Promise<R | null>;

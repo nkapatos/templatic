@@ -3,9 +3,6 @@
   "mode": "prod",
   "base": "/_templatic/",
   "modules": {
-    "boot": {
-      "file": "boot-HASH.js"
-    },
     "pages/widgets/Page": {
       "file": "pages/widgets/Page-HASH.js",
       "css": [

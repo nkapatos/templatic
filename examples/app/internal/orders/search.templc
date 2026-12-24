@@ -1,66 +1,22 @@
 package orders
 
-// SearchProps are the server-rendered fields of the orders search form.
-type SearchProps struct {
-	Action string `json:"action"`
-	Status string `json:"status"`
-	Sort   string `json:"sort"`
-	Dir    string `json:"dir"`
-	Query  string `json:"query"`
-}
-
-// SearchForm searches the orders in place with JS and GETs the page without it.
-templc SearchForm(props SearchProps) {
-	<form class="mt-4 flex gap-2" method="get" action="/orders" bind:this="form" on:submit="submit">
-		<input type="hidden" name="status" value={ props.Status } bind:value="status"/>
-		<input type="hidden" name="sort" value={ props.Sort } bind:value="sort"/>
-		<input type="hidden" name="dir" value={ props.Dir } bind:value="dir"/>
-		<input class={ field } type="search" name="q" value={ props.Query } placeholder="Customer or order number" aria-label="Search orders" on:input="input" bind:value="query"/>
+// SearchForm submits the table's ordinary GET after a pause in typing.
+templc SearchForm(view View) {
+	<form class="mt-4 flex gap-2" method="get" action="/orders" navigate:to="order-results" bind:this="form" on:submit="cancel">
+		<input type="hidden" name="status" value={ view.Status }/>
+		<input type="hidden" name="sort" value={ view.Sort }/>
+		<input type="hidden" name="dir" value={ view.Dir }/>
+		<input class={ field } type="search" name="q" value={ view.Q } placeholder="Customer or order number" aria-label="Search orders" on:input="schedule"/>
 		<button class={ button } type="submit">Search</button>
 	</form>
 	<script>
-		import { send, on } from "templatic";
-
-		const action = props?.action ?? "";
-		const query = state(props?.query ?? "");
-		const status = state(props?.status ?? "");
-		const sort = state(props?.sort ?? "");
-		const dir = state(props?.dir ?? "");
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		let inflight = 0;
-
-		const search = (): void => {
-			const form = refs.form;
-			if (!form) return;
-			clearTimeout(timer);
-			inflight++;
-			send(action, Object.fromEntries(new FormData(form)))
-				.catch((err: unknown) => console.warn(`search: ${action} failed`, err))
-				.finally(() => inflight--);
+		const cancel = () => clearTimeout(timer);
+		const schedule = () => {
+			cancel();
+			timer = setTimeout(() => refs.form?.requestSubmit(), 300);
 		};
-		const submit = (ev: Event): void => {
-			ev.preventDefault();
-			search();
-		};
-		const input = (): void => {
-			clearTimeout(timer);
-			timer = setTimeout(() => {
-				const here = new URL(location.href).searchParams.get("q") ?? "";
-				if (query.value.trim() !== here) search();
-			}, 300);
-		};
-		const stop = on("nav", ({ url }) => {
-			const params = new URL(url, location.href).searchParams;
-			status.value = params.get("status") ?? "";
-			sort.value = params.get("sort") ?? "";
-			dir.value = params.get("dir") ?? "";
-			if (inflight > 0) return;
-			const next = params.get("q") ?? "";
-			if (query.value.trim() !== next) query.value = next;
-		});
-		onUnmount(() => {
-			clearTimeout(timer);
-			stop();
-		});
+		onUpdate(cancel);
+		onUnmount(cancel);
 	</script>
 }

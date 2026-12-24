@@ -123,9 +123,9 @@ func runHooks[A any](hooks []hook[A], arg A) error {
 type EntryKind string
 
 const (
-	// EntryBoot is the runtime bootstrap.
-	EntryBoot EntryKind = "boot"
-	// EntryExtra is an entry a plugin added.
+	// EntryPage is a generated page entry.
+	EntryPage EntryKind = "page"
+	// EntryExtra is an app or plugin entry.
 	EntryExtra EntryKind = "extra"
 )
 
@@ -142,7 +142,7 @@ type Entry struct {
 type Entries struct {
 	// Root is the absolute module root.
 	Root string
-	// List is every entry, boot first.
+	// List is every entry.
 	List []Entry
 }
 
@@ -165,7 +165,7 @@ func (e *Entries) validate() error {
 			return fmt.Errorf("generate: duplicate entry name %q", n)
 		}
 		seen[n] = true
-		if en.Kind == EntryExtra && (n == "boot" || n == "tc" || strings.HasPrefix(n, "chunks/") || strings.HasPrefix(n, "assets/")) {
+		if en.Kind == EntryExtra && (n == "tc" || strings.HasPrefix(n, "chunks/") || strings.HasPrefix(n, "assets/")) {
 			return fmt.Errorf("generate: entry name %q is reserved", n)
 		}
 	}

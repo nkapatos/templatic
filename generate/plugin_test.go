@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -147,8 +148,8 @@ func TestOnEntriesAddsHashedWorkerEntry(t *testing.T) {
 	}
 	opts.Plugins = []Plugin{fnPlugin{"worker", func(b *Builder) error {
 		b.OnEntries(func(e *Entries) error {
-			if e.List[0].Kind != EntryBoot {
-				t.Errorf("boot entry must come first: %+v", e.List[0])
+			if !slices.ContainsFunc(e.List, func(en Entry) bool { return en.Kind == EntryPage && en.Name == "pages/widgets/Page" }) {
+				t.Errorf("page entry missing: %+v", e.List)
 			}
 			e.Add("workers/sync", "client/workers/sync.ts")
 			return nil
@@ -208,13 +209,13 @@ func TestOnEntriesWithCSSHashesJSAndCSS(t *testing.T) {
 }
 
 func TestEntriesValidated(t *testing.T) {
-	for _, name := range []string{"boot", "../evil", "dup"} {
+	for _, name := range []string{"tc", "../evil", "dup"} {
 		opts := testAppOpts(t)
 		opts.Plugins = []Plugin{fnPlugin{"bad", func(b *Builder) error {
 			b.OnEntries(func(e *Entries) error {
-				e.Add(name, ".templatic/runtime/boot.ts")
+				e.Add(name, ".templatic/runtime/index.ts")
 				if name == "dup" {
-					e.Add(name, ".templatic/runtime/boot.ts")
+					e.Add(name, ".templatic/runtime/index.ts")
 				}
 				return nil
 			})
@@ -232,7 +233,7 @@ func TestOnManifestEditsPersistIntoTCJSON(t *testing.T) {
 	opts.Plugins = []Plugin{fnPlugin{"meta", func(b *Builder) error {
 		b.OnManifest(func(m *Manifest) error {
 			sawOutputs = len(m.Outputs)
-			if m.Dist == "" || m.Modules["boot"].File == "" || len(m.Modules) < 2 {
+			if m.Dist == "" || m.Modules["pages/widgets/Page"].File == "" {
 				t.Errorf("manifest incomplete at OnManifest: %+v", m)
 			}
 			m.Meta = map[string]any{"meta": map[string]any{"stamp": "persisted"}}
@@ -258,17 +259,17 @@ func TestOnDoneSeesFinalOutputsAndSurvivesInDist(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(r.Dist, "tc.json")); err != nil {
 				t.Errorf("tc.json must be written before OnDone: %v", err)
 			}
-			boot := ""
+			page := ""
 			for _, o := range r.Outputs {
 				if _, err := os.Stat(filepath.Join(r.Root, filepath.FromSlash(o.Path))); err != nil {
 					t.Errorf("Result output %s is not a file on disk (hashed path expected): %v", o.Path, err)
 				}
-				if o.Entry == filepath.ToSlash(filepath.Join(".templatic", "runtime", "boot.ts")) {
-					boot = o.Path
+				if o.Entry == ".templatic/pages/widgets/Page.ts" {
+					page = o.Path
 				}
 			}
-			if boot == "" || !strings.Contains(boot, "boot-") {
-				t.Errorf("boot output missing or unhashed: %q", boot)
+			if page == "" || !strings.Contains(page, "Page-") {
+				t.Errorf("page output missing or unhashed: %q", page)
 			}
 			return os.WriteFile(filepath.Join(r.Dist, "report.txt"), []byte("ok"), 0o644)
 		})
@@ -311,14 +312,17 @@ func TestBuildOptionsHookRunsBeforeBuildMutator(t *testing.T) {
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	boot := read(t, filepath.Join(opts.Root, ".templatic", "dist", mustBootName(t, opts)))
-	if !strings.Contains(boot, "from-mutator") || strings.Contains(boot, "from-plugin") {
+	page := read(t, filepath.Join(distOf(opts), pageBundleName(t, opts)))
+	if !strings.Contains(page, "from-mutator") || strings.Contains(page, "from-plugin") {
 		t.Fatal("Options.Build must run after OnBuildOptions and win")
 	}
 }
 
 func TestOnEntriesPlainCSSEntry(t *testing.T) {
 	opts := testAppOpts(t)
+	if err := os.MkdirAll(filepath.Join(opts.Root, "client"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(opts.Root, "client", "app.css"), []byte(".site{color:teal}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

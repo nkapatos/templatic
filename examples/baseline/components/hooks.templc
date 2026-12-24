@@ -1,0 +1,34 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+var RedrawHook = live.NewCommand[struct{}]("baseline.hook.redraw")
+
+templc HooksPage(note *live.Region) {
+	@Layout("Optional hooks", true) {
+		@notesPanel() {
+			@note
+		}
+	}
+}
+
+templc notesPanel() {
+	<section>
+		<h1>Optional hooks</h1>
+		<p>Hover over the note for its current title. Redrawing updates the title without replacing the note.</p>
+		<form method="post" action={ RedrawHook.Action("/hooks") }>
+			<button type="submit">Redraw note</button>
+		</form>
+		{ children... }
+	</section>
+	<script>
+		import { defineHook } from "templatic/hooks";
+
+		const title = ({ el, args }: { el: Element; args: string }) => el.setAttribute("title", args);
+		defineHook<string>("note-title", { mounted: title, updated: title });
+	</script>
+}
+
+templc HookNote(label string) {
+	<p id="hook-note" hook:note-title={ label }>Server note</p>
+}

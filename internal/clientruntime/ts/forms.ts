@@ -1,16 +1,11 @@
-import { swapTargetMissing } from "./actions";
-import { applyPush, CommandError, postForm, recordNav, submitKey } from "./commands";
+import { swapTargetMissing } from "./swap-target";
+import { CommandError, followRedirect, postForm, recordNav, submitKey } from "./commands";
+import { pushEntry, reloadEntry } from "./nav";
 import { isReady, readConfig, recordListenerError } from "./tc";
 
-/** formBody encodes entries as a native submit would: CRLF line breaks, file fields as their name. */
-export function formBody(entries: Iterable<[string, FormDataEntryValue]>): string {
-	const crlf = (v: string): string => v.replace(/\r\n|\r|\n/g, "\r\n");
-	const out = new URLSearchParams();
-	for (const [name, value] of entries) {
-		out.append(crlf(name), crlf(value instanceof File ? value.name : value));
-	}
-	return out.toString();
-}
+import { formBody, submitField } from "./form-data";
+
+export { formBody } from "./form-data";
 
 interface FailElement {
 	id: string;
@@ -50,6 +45,26 @@ function each(list: ArrayLike<FailElement>, fn: (el: FailElement) => void): void
 	for (let i = 0; i < list.length; i++) fn(list[i]);
 }
 
+function namedError(form: FailForm, owner: Pick<FailElement, "getAttribute">): FailElement | undefined {
+	for (const id of (owner.getAttribute("aria-errormessage") ?? "").split(/\s+/).filter(Boolean)) {
+		const slot = form.querySelectorAll(`[id="${attrValue(id)}"]`)[0];
+		if (slot) return slot;
+	}
+	return undefined;
+}
+
+function formErrorSlots(form: FailForm): FailElement[] {
+	const slots = Array.from(form.querySelectorAll("[data-tc-form-error]"));
+	const native = namedError(form, form);
+	if (native && !slots.includes(native)) slots.push(native);
+	return slots;
+}
+
+function showFormError(form: FailForm, slots: FailElement[], message: string): void {
+	for (const slot of slots) slot.textContent = message;
+	if (message && namedError(form, form)) form.setAttribute("aria-invalid", "true");
+}
+
 function focusError(form: FailForm): void {
 	const field = form.querySelectorAll('[aria-invalid="true"]')[0];
 	if (field) {
@@ -57,7 +72,7 @@ function focusError(form: FailForm): void {
 		field.scrollIntoView?.({ block: "nearest" });
 		return;
 	}
-	const slot = form.querySelectorAll("[data-tc-form-error]")[0];
+	const slot = formErrorSlots(form)[0];
 	if (!slot || (slot.textContent ?? "").trim() === "") return;
 	if (slot.getAttribute("tabindex") === null) slot.setAttribute("tabindex", "-1");
 	slot.focus?.();
@@ -67,7 +82,12 @@ function focusError(form: FailForm): void {
 /** clearFormErrors clears the marks and slot messages of a previous failed submit. */
 export function clearFormErrors(form: FailForm): void {
 	form.removeAttribute("data-tc-error");
-	each(form.querySelectorAll('[aria-invalid="true"]'), (el) => el.removeAttribute("aria-invalid"));
+	if (namedError(form, form)) form.removeAttribute("aria-invalid");
+	each(form.querySelectorAll('[aria-invalid="true"]'), (el) => {
+		const slot = namedError(form, el);
+		if (slot) slot.textContent = "";
+		el.removeAttribute("aria-invalid");
+	});
 	each(form.querySelectorAll(`[${DESCRIBED}]`), (el) => {
 		const id = el.getAttribute(DESCRIBED) ?? "";
 		const rest = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((t) => t && t !== id);
@@ -75,9 +95,8 @@ export function clearFormErrors(form: FailForm): void {
 		else el.removeAttribute("aria-describedby");
 		el.removeAttribute(DESCRIBED);
 	});
-	each(form.querySelectorAll("[data-tc-field-error], [data-tc-form-error]"), (el) => {
-		el.textContent = "";
-	});
+	each(form.querySelectorAll("[data-tc-field-error]"), (el) => { el.textContent = ""; });
+	showFormError(form, formErrorSlots(form), "");
 }
 
 function clearNames(form: FailForm): string[] {
@@ -126,7 +145,8 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 	if (err instanceof CommandError && err.status === 400) {
 		clearFormErrors(form);
 		form.setAttribute("data-tc-error", err.message);
-		let marked = form.querySelectorAll("[data-tc-form-error]").length > 0 || Object.keys(err.fields).length > 0;
+		const slots = formErrorSlots(form);
+		const marked = slots.length > 0 || Object.keys(err.fields).length > 0;
 		for (const [name, message] of Object.entries(err.fields)) {
 			const slot = form.querySelectorAll(`[data-tc-field-error="${attrValue(name)}"]`)[0];
 			if (slot) {
@@ -135,26 +155,29 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 			}
 			each(form.querySelectorAll(`[name="${attrValue(name)}"]`), (el) => {
 				el.setAttribute("aria-invalid", "true");
+				const native = namedError(form, el);
+				if (native) {
+					native.textContent = message;
+					return;
+				}
 				if (!slot) return;
 				const tokens = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
-				if (!tokens.includes(slot.id)) tokens.push(slot.id);
-				el.setAttribute("aria-describedby", tokens.join(" "));
-				el.setAttribute(DESCRIBED, slot.id);
+				if (!tokens.includes(slot.id)) {
+					tokens.push(slot.id);
+					el.setAttribute("aria-describedby", tokens.join(" "));
+					el.setAttribute(DESCRIBED, slot.id);
+				}
 			});
 		}
-		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
-			el.textContent = err.formError;
-		});
+		showFormError(form, slots, err.formError);
 		if (marked) focusError(form);
 		return marked ? "marked" : "ignored";
 	}
-	const formSlots = form.querySelectorAll("[data-tc-form-error]").length;
-	if (err instanceof CommandError && err.status > 400 && err.status < 500 && err.status !== 409 && err.formError && formSlots > 0) {
+	const formSlots = formErrorSlots(form);
+	if (err instanceof CommandError && err.status > 400 && err.status < 500 && err.status !== 409 && err.formError && formSlots.length > 0) {
 		clearFormErrors(form);
 		form.setAttribute("data-tc-error", err.formError);
-		each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
-			el.textContent = err.formError;
-		});
+		showFormError(form, formSlots, err.formError);
 		focusError(form);
 		return "marked";
 	}
@@ -164,10 +187,8 @@ export function formFailure(form: FailForm, err: unknown, submitter: HTMLElement
 			const message = err instanceof CommandError && err.formError ? err.formError : "could not reach the server";
 			clearFormErrors(form);
 			form.setAttribute("data-tc-error", message);
-			each(form.querySelectorAll("[data-tc-form-error]"), (el) => {
-				el.textContent = message;
-			});
-			if (formSlots > 0) {
+			showFormError(form, formSlots, message);
+			if (formSlots.length > 0) {
 				focusError(form);
 				return "marked";
 			}
@@ -194,10 +215,10 @@ function pushWithoutReplay(url: string, replace?: boolean): void {
 			return;
 		}
 		if (replace || target.href === location.href) {
-			history.replaceState(null, "", target.href);
+			history.replaceState(reloadEntry, "", target.href);
 			recordNav("replace", target.href);
 		} else {
-			history.pushState(null, "", target.href);
+			pushEntry(reloadEntry, target.href);
 			recordNav("push", target.href);
 		}
 	} catch (err) {
@@ -209,6 +230,16 @@ function pushWithoutReplay(url: string, replace?: boolean): void {
 // forms with a command in flight; a repeat submit is swallowed until it settles
 const inflight = new WeakSet<object>();
 
+function submissionField(form: HTMLFormElement): HTMLInputElement {
+	const existing = form.querySelector<HTMLInputElement>(submitField);
+	if (existing) return existing;
+	const field = document.createElement("input");
+	field.type = "hidden";
+	field.name = SUBMIT;
+	form.prepend(field);
+	return field;
+}
+
 /** wireForms posts data-tc-form forms to their action URL, or to the command endpoint when it is absent, or leaves the post native. */
 export function wireForms(): void {
 	document.addEventListener("submit", (ev) => {
@@ -218,6 +249,9 @@ export function wireForms(): void {
 		// formFailure's resubmit: the browser posts it natively
 		if (form.hasAttribute(FALLBACK)) return;
 		const actionless = !form.hasAttribute("action");
+		const submitter = ev.submitter;
+		if (!actionless && (form.method !== "post" || (form.target && form.target !== "_self")
+			|| form.enctype === "text/plain" || ["formaction", "formmethod", "formenctype", "formtarget"].some((attr) => submitter?.hasAttribute(attr)))) return;
 		// the page has no region for the form's swap: a form with an action posts natively;
 		// an actionless form has no fallback
 		if (swapTargetMissing(form, document)) {
@@ -236,41 +270,38 @@ export function wireForms(): void {
 		inflight.add(form);
 		const action = form.dataset.tcForm;
 		// a form rendered without an id (it came in a swap) gets a key in its field, so a native fallback carries it too
-		let field = form.querySelector<HTMLInputElement>(`input[name="${SUBMIT}"]`);
-		if (!field) {
-			field = document.createElement("input");
-			field.type = "hidden";
-			field.name = SUBMIT;
-			form.prepend(field);
-		}
-		if (!field.value) field.value = submitKey();
-		const data = new FormData(form, ev.submitter);
+		const submission = submissionField(form);
+		if (!submission.value) submission.value = submitKey();
+		const id = submission.value;
+		const data = new FormData(form, submitter);
 		// a morph may have replaced the button, and requestSubmit refuses one outside the form
-		const submitter = ev.submitter;
 		const fallbackSubmitter = (): HTMLElement | null =>
 			submitter && submitter.isConnected && (submitter as HTMLButtonElement).form === form ? submitter : null;
 		const actionURL = form.getAttribute("action") ?? "";
 		const target = actionURL || readConfig().commands;
-		const multipart = form.hasAttribute("data-tc-multipart");
+		const multipart = form.enctype === "multipart/form-data";
 		const urlencoded = (): string => formBody([...data.entries()]);
 		const sent = postForm(action, target, multipart ? data : urlencoded(), {
 			onSubmit: (id) => {
-				const field = form.querySelector<HTMLInputElement>(`input[name="${SUBMIT}"]`);
+				const field = form.querySelector<HTMLInputElement>(submitField);
 				if (field) field.value = id;
 			},
 		}).then((envelope) => {
 			formSuccess(form);
-			if (typeof envelope.url !== "string") return;
-			if (multipart) {
-				// no replay state for a file body: Back reloads the URL
-				pushWithoutReplay(envelope.url, envelope.replace);
+			form.dispatchEvent(new CustomEvent("tc-form-success"));
+			if (typeof envelope.redirect === "string") {
+				followRedirect(envelope.redirect);
 				return;
 			}
-			const replay = formBody([...data.entries()].filter(([name]) => name !== SUBMIT));
-			applyPush(action, { form: replay }, envelope.url, target, envelope.replace);
+			if (typeof envelope.url !== "string") return;
+			// History restores the address, never the mutation that led there.
+			pushWithoutReplay(envelope.url, envelope.replace);
 		});
 		void sent
 			.catch((err) => {
+				// Don't retry a mutation using another form that replaced this one during the POST.
+				if (!form.isConnected || form.dataset.tcForm !== action || (form.getAttribute("action") ?? "") !== actionURL) return;
+				submissionField(form).value = id;
 				if (formFailure(form, err, fallbackSubmitter()) === "ignored") {
 					console.warn(`tc: form command ${action} failed`, err);
 				}

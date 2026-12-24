@@ -1,7 +1,6 @@
 package generate
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,9 +13,7 @@ import (
 
 func runApp(t *testing.T) (Options, *Summary) {
 	t.Helper()
-	root := t.TempDir()
-	testapp.Copy(t, root)
-	opts := Options{Root: root}
+	opts := testAppOpts(t)
 	s, err := Run(opts)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +90,7 @@ func TestPropsTypesGeneratedFromGoStructs(t *testing.T) {
 	opts, _ := runApp(t)
 	types := read(t, filepath.Join(opts.Root, ".templatic", "components", "widgets_UserCard.types.ts"))
 	for _, want := range []string{
-		"export interface CardProps {",
+		"export interface ClientProps {",
 		"name: string;",
 		"count: number;",
 		"ratio: number;",
@@ -113,86 +110,6 @@ func TestPropsTypesGeneratedFromGoStructs(t *testing.T) {
 	}
 	if strings.Contains(types, "anon") {
 		t.Fatal("unexported field not skipped")
-	}
-}
-
-func TestRuntimeCopiedToClientTree(t *testing.T) {
-	opts, s := runApp(t)
-	for _, name := range []string{"boot.ts", "live.ts", "actions.ts", "props.ts", "tc.ts", "liveprops.ts"} {
-		if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "runtime", name)); err != nil {
-			t.Fatalf("runtime %s not copied: %v", name, err)
-		}
-	}
-	if len(s.RuntimeFiles) == 0 {
-		t.Fatal("summary missing runtime files")
-	}
-}
-
-func TestRegionMorphPreservesMarker(t *testing.T) {
-	opts, _ := runApp(t)
-
-	// Swap payloads carry the region's inner content; morphing outerHTML would replace the marker.
-	live := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "live.ts"))
-	if !strings.Contains(live, `morphStyle: "innerHTML"`) {
-		t.Fatal("runtime live.ts must morph region children (innerHTML) to preserve the region marker")
-	}
-}
-
-func TestBootPhasesAreRecorded(t *testing.T) {
-	opts, _ := runApp(t)
-	boot := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "boot.ts"))
-	if !strings.Contains(boot, "tcPhase(") {
-		t.Fatal("runtime boot.ts must run boot phases through tcPhase records so degradations are visible in tcState()")
-	}
-	if !strings.Contains(boot, "console.error") {
-		t.Fatal("runtime boot.ts must console.error phase failures — swallowed degradations are the vacuous-stuck class")
-	}
-}
-
-func TestSwapMorphChainContainsFailures(t *testing.T) {
-	opts, _ := runApp(t)
-	live := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "live.ts"))
-	if !strings.Contains(live, "} catch (err) {") {
-		t.Fatal("runtime live.ts must contain each event's failure (one failed morph must not poison every later swap)")
-	}
-	if !strings.Contains(live, "tcPhase(\"live\"") {
-		t.Fatal("runtime live.ts must record a failed morph in the state record (tcPhase) so it is visible")
-	}
-	// The morph runtime is boot-tier: every live page can receive a swap.
-	if strings.Contains(live, `import("idiomorph")`) {
-		t.Fatal("runtime live.ts must import the morph runtime statically (boot-tier), not lazily on first swap")
-	}
-	if !strings.Contains(live, `from "idiomorph"`) {
-		t.Fatal("runtime live.ts must import the morph runtime (`from \"idiomorph\"`)")
-	}
-}
-
-func TestCommandResultsResolvableByClient(t *testing.T) {
-	opts, _ := runApp(t)
-	commands := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "commands.ts"))
-	if !strings.Contains(commands, `envelope.result ?? null`) {
-		t.Fatal("runtime commands.ts must resolve the {result} envelope from the dispatch response")
-	}
-	if !strings.Contains(commands, `send(action: string, args?: unknown, opts?: SendOptions): Promise<unknown>`) {
-		t.Fatal("runtime commands.ts send must expose the result payload return type (navHandled opts for the URL layer)")
-	}
-	if !strings.Contains(commands, `typeof envelope.url === "string"`) {
-		t.Fatal("runtime commands.ts must read the {url} declaration off the dispatch envelope")
-	}
-	if !strings.Contains(commands, `history.pushState(pair, "", target.href)`) {
-		t.Fatal("runtime commands.ts must push the server-declared URL with its replay pair")
-	}
-}
-
-func TestRuntimeCopyAppliesCollectionOps(t *testing.T) {
-	opts, _ := runApp(t)
-	live := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "live.ts"))
-	if !strings.Contains(live, `case "ops":`) || !strings.Contains(live, `case "reset":`) {
-		t.Fatal("runtime live.ts must handle the ops and reset event kinds")
-	}
-	collections := read(t, filepath.Join(opts.Root, ".templatic", "runtime", "collections.ts"))
-	if !strings.Contains(collections, "export function applyOps(") {
-		t.Fatal("the runtime copy must carry collections.ts")
 	}
 }
 
@@ -223,8 +140,8 @@ func TestBundleSplitsAndManifests(t *testing.T) {
 
 func TestEntryLayoutPinned(t *testing.T) {
 	opts, _ := runApp(t)
-	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", "boot.js")); err != nil {
-		t.Fatalf("boot.js not at the dist root: %v", err)
+	if _, err := os.Stat(filepath.Join(distOf(opts), "boot.js")); !os.IsNotExist(err) {
+		t.Fatalf("fallback boot shim must not be generated: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", "tc")); err == nil {
 		t.Fatal("dist/tc leaked — entry outputs must not mirror the client tree")
@@ -236,22 +153,6 @@ func TestEntryLayoutPinned(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(opts.Root, ".templatic", "dist", filepath.FromSlash(url))); err != nil {
 		t.Fatalf("page entry not on disk at %s: %v", url, err)
-	}
-}
-
-func TestBootIsContentAddressedWithStableShim(t *testing.T) {
-	opts, _ := runApp(t)
-	dist := filepath.Join(opts.Root, ".templatic", "dist")
-	boot := readModules(t, opts)["boot"].File
-	if !regexp.MustCompile(`^boot-[0-9a-f]{10}\.js$`).MatchString(boot) {
-		t.Fatalf("manifest boot name %q is not content-addressed", boot)
-	}
-	if _, err := os.Stat(filepath.Join(dist, filepath.FromSlash(boot))); err != nil {
-		t.Fatalf("hashed boot bundle missing: %v", err)
-	}
-	shim := read(t, filepath.Join(dist, "boot.js"))
-	if !strings.Contains(shim, boot) || len(shim) > 200 {
-		t.Fatalf("boot.js must be a small shim importing the hashed bundle, got %q", shim)
 	}
 }
 
@@ -346,8 +247,8 @@ func TestBuildMutatorRunsLast(t *testing.T) {
 	if _, err := Run(opts); err != nil {
 		t.Fatal(err)
 	}
-	boot := read(t, filepath.Join(opts.Root, ".templatic", "dist", mustBootName(t, opts)))
-	if !strings.Contains(boot, "tc-banner") {
+	page := read(t, filepath.Join(distOf(opts), pageBundleName(t, opts)))
+	if !strings.Contains(page, "tc-banner") {
 		t.Fatal("Build mutator did not reach the build (banner missing)")
 	}
 }
@@ -368,33 +269,13 @@ func mustPageBundle(t *testing.T, opts Options) string {
 	return sb.String()
 }
 
-func mustBootName(t *testing.T, opts Options) string {
+func pageBundleName(t *testing.T, opts Options) string {
 	t.Helper()
-	boot := readModules(t, opts)["boot"].File
-	if boot == "" {
-		t.Fatal("manifest has no boot entry")
+	name := readModules(t, opts)["pages/widgets/Page"].File
+	if name == "" {
+		t.Fatal("manifest is missing the page script")
 	}
-	return boot
-}
-
-func TestRebuildsKeepChunkFromTwoGenerationsBack(t *testing.T) {
-	opts := testAppOpts(t)
-	if _, err := Run(opts); err != nil {
-		t.Fatal(err)
-	}
-	first := readModules(t, opts)["pages/widgets/Page"].File
-	if first == "" {
-		t.Fatal("manifest missing page entry")
-	}
-	for i := 0; i < 2; i++ {
-		setCardScript(t, opts, fmt.Sprintf(`onMount((el) => { el.dataset.rev = "%d"; })`, i))
-		if _, err := Run(opts); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(distOf(opts), filepath.FromSlash(first))); err != nil {
-		t.Fatalf("chunk from two rebuilds ago was pruned: %v", err)
-	}
+	return name
 }
 
 func TestGenGoPrunesImportsAndRemovesStale(t *testing.T) {
@@ -417,6 +298,13 @@ func TestGenGoPrunesImportsAndRemovesStale(t *testing.T) {
 }
 
 func TestClientDepsChecked(t *testing.T) {
+	withNavigation := func(t *testing.T) Options {
+		t.Helper()
+		opts := testAppOpts(t)
+		p := filepath.Join(opts.Root, "widgets", "page.templc")
+		writeFile(t, p, strings.Replace(read(t, p), "<body>", `<body><a href="/" navigate:to="main">Home</a><main id="main"></main>`, 1))
+		return opts
+	}
 	setVersion := func(t *testing.T, opts Options, pkg, version string) {
 		t.Helper()
 		p := filepath.Join(opts.Root, "node_modules", pkg, "package.json")
@@ -428,14 +316,14 @@ func TestClientDepsChecked(t *testing.T) {
 		}
 	}
 	t.Run("in range but not tested", func(t *testing.T) {
-		opts := testAppOpts(t)
+		opts := withNavigation(t)
 		setVersion(t, opts, "idiomorph", "0.8.5")
 		if _, err := Run(opts); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("out of range", func(t *testing.T) {
-		opts := testAppOpts(t)
+		opts := withNavigation(t)
 		setVersion(t, opts, "idiomorph", "0.9.0")
 		_, err := Run(opts)
 		for _, want := range []string{
@@ -449,7 +337,7 @@ func TestClientDepsChecked(t *testing.T) {
 		}
 	})
 	t.Run("unparseable version", func(t *testing.T) {
-		opts := testAppOpts(t)
+		opts := withNavigation(t)
 		setVersion(t, opts, "idiomorph", "latest")
 		_, err := Run(opts)
 		if err == nil || !strings.Contains(err.Error(), "idiomorph latest is installed") {
@@ -457,7 +345,7 @@ func TestClientDepsChecked(t *testing.T) {
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
-		opts := testAppOpts(t)
+		opts := withNavigation(t)
 		if err := os.RemoveAll(filepath.Join(opts.Root, "node_modules", "idiomorph")); err != nil {
 			t.Fatal(err)
 		}

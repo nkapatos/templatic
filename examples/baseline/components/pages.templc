@@ -31,14 +31,14 @@ templc SettingsPage() {
 	}
 }
 
-// LivePage is /live: a server cell bound into a scripted component and a
-// server-rendered live collection.
-templc LivePage(count *live.Cell[int], feed *live.Collection[FeedItem]) {
+// LivePage shows server bindings, a native command form and a live collection.
+templc LivePage(count *live.Cell[int], feed *live.Collection[FeedItem], total *live.Cell[int], form live.FormState) {
 	@Layout("Live", true) {
 		@LiveCounter(count)
 		<label>
 			Count toward 60: <meter min="0" max="60" value={ count }></meter>
 		</label>
+		@AddForm(total, form)
 		@LiveFeed(feed)
 	}
 }

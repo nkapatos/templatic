@@ -30,9 +30,9 @@ func TestGeneratedOutputsLiveInGenDir(t *testing.T) {
 	opts, s := runApp(t)
 	gen := filepath.Join(opts.Root, GenDir)
 	for _, rel := range []string{
-		".templatic", "runtime/boot.ts", "runtime/index.ts", "tsconfig.json",
+		".templatic", "runtime/index.ts", "tsconfig.json",
 		"components/widgets_UserCard.ts", "components/widgets_UserCard.types.ts",
-		"components/widgets_UserCard.css", "dist/tc.json", "dist/boot.js", "dist/.generations.json",
+		"components/widgets_UserCard.css", "dist/tc.json", "dist/.generations.json",
 	} {
 		if !exists(filepath.Join(gen, filepath.FromSlash(rel))) {
 			t.Errorf("%s/%s not written", GenDir, rel)
@@ -42,6 +42,9 @@ func TestGeneratedOutputsLiveInGenDir(t *testing.T) {
 		if exists(filepath.Join(opts.Root, rel)) {
 			t.Errorf("%s written outside %s", rel, GenDir)
 		}
+	}
+	if len(s.RuntimeFiles) == 0 {
+		t.Error("summary did not report copied runtime sources")
 	}
 	if s.Manifest != ".templatic/dist/tc.json" {
 		t.Errorf("Manifest = %q", s.Manifest)
@@ -260,34 +263,29 @@ func TestPruneIgnoresPathsEscapingDist(t *testing.T) {
 
 func TestBuildPrunesOnlyOlderGenerations(t *testing.T) {
 	opts, _ := runApp(t)
-	dist := filepath.Join(opts.Root, GenDir, "dist")
+	dist := distOf(opts)
 	user := filepath.Join(dist, "robots.txt")
 	writeFile(t, user, "keep")
-	var recorded [][]string
-	for i := 0; i < keepGenerations-1; i++ {
-		name := fmt.Sprintf("chunks/chunk-OLD-%d.js", i)
-		writeFile(t, filepath.Join(dist, filepath.FromSlash(name)), "old")
-		recorded = append(recorded, []string{name})
+	first := filepath.Join(dist, filepath.FromSlash(pageBundleName(t, opts)))
+	var previous string
+	for i := 1; i <= keepGenerations; i++ {
+		previous = filepath.Join(dist, filepath.FromSlash(pageBundleName(t, opts)))
+		setCardScript(t, opts, fmt.Sprintf(`onMount((el) => { el.dataset.rev = "%d"; })`, i))
+		if _, err := Run(opts); err != nil {
+			t.Fatal(err)
+		}
+		if i < keepGenerations && !exists(first) {
+			t.Fatalf("first page bundle pruned after only %d rebuilds", i)
+		}
 	}
-	writeFile(t, filepath.Join(dist, "chunks", "chunk-PREV.js"), "prev")
-	recorded = append(recorded, []string{"chunks/chunk-PREV.js"})
-	if err := writeGenerations(dist, generations{recorded}); err != nil {
-		t.Fatal(err)
+	if exists(first) {
+		t.Error("page bundle older than the retention window survived")
 	}
-	if _, err := Run(Options{Root: opts.Root}); err != nil {
-		t.Fatal(err)
-	}
-	if exists(filepath.Join(dist, "chunks", "chunk-OLD-0.js")) {
-		t.Error("chunk from an older generation survived")
-	}
-	if !exists(filepath.Join(dist, "chunks", "chunk-PREV.js")) {
-		t.Error("recent generation's chunk was pruned")
+	if !exists(previous) {
+		t.Error("previous page bundle was pruned")
 	}
 	if !exists(user) {
 		t.Error("unrecorded file was pruned")
-	}
-	if !exists(filepath.Join(dist, "tc.json")) || !exists(filepath.Join(dist, "boot.js")) {
-		t.Error("declared output pruned")
 	}
 }
 

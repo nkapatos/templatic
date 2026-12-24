@@ -24,7 +24,12 @@ templc Layout(title string, live bool) {
 					<a href="/">Home</a>
 					<a href="/about">About</a>
 					<a href="/settings">Settings</a>
+					<a href="/browse">Browse</a>
+					<a href="/live-browse">Live browse</a>
 					<a href="/live">Live</a>
+					<a href="/rows">Rows</a>
+					<a href="/hooks">Hooks</a>
+					<a href="/props">Props</a>
 					<a href="/static">Static</a>
 				</nav>
 				@Brand()

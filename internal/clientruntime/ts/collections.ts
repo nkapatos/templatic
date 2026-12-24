@@ -1,7 +1,10 @@
 import { Idiomorph } from "idiomorph";
 
-import { destroyUnder, morphCallbacks, scanHooks } from "./hooks";
-import { holdsFrom, subscribeMissing } from "./subscribe";
+import { COLLECTION_MARKER } from "./live-markers";
+
+import { markupInserted, markupRemoving, morphCallbacks } from "./markup";
+import { subscribeMissing } from "./subscribe";
+import { holdsFrom } from "./topic-demand";
 import { emit } from "./tc";
 
 /** Op is one change to a collection: an upsert of key k ("u") or its removal ("d"); html or v carries the item. */
@@ -27,12 +30,12 @@ const morphOptions = { callbacks: morphCallbacks, morphStyle: "outerHTML" as con
 /** forget drops the item indexes of containers under root (root included), after a morph rewrote them. */
 export function forget(root: Element): void {
 	indexes.delete(root);
-	for (const c of root.querySelectorAll("[data-tc-collection]")) indexes.delete(c);
+	for (const c of root.querySelectorAll(`[${COLLECTION_MARKER}]`)) indexes.delete(c);
 }
 
 /** containers returns every container of topic on the page. */
 export function containers(topic: string): Element[] {
-	return [...document.querySelectorAll(`[data-tc-collection="${topic}"]`)];
+	return [...document.querySelectorAll(`[${COLLECTION_MARKER}="${topic}"]`)];
 }
 
 /** version returns the version a container holds, -1 when it has none. */
@@ -70,7 +73,7 @@ function parse(html: string): Element | null {
 
 
 function remove(topic: string, container: Element, el: Element, key: string): void {
-	destroyUnder(el);
+	markupRemoving(el);
 	el.remove();
 	indexes.get(container)?.delete(key);
 	emit("item", { topic, key, el, change: "remove" });
@@ -98,7 +101,7 @@ function upsert(topic: string, container: Element, op: Op): void {
 		Idiomorph.morph(old, fresh, morphOptions);
 		const el = lookup(container, op.k);
 		if (!el) return;
-		scanHooks(el);
+		markupInserted(el);
 		emit("item", { topic, key: op.k, el, change: "update" });
 		return;
 	}
@@ -106,7 +109,7 @@ function upsert(topic: string, container: Element, op: Op): void {
 	if (container.getAttribute("data-tc-dir") === "tail") container.append(el);
 	else container.prepend(el);
 	indexes.get(container)?.set(op.k, el);
-	scanHooks(el);
+	markupInserted(el);
 	emit("item", { topic, key: op.k, el, change: "insert" });
 }
 
@@ -181,7 +184,7 @@ export function applyReset(topic: string, ver: number, html: string): Element[] 
 		rebuild(container);
 		container.setAttribute(VER, String(ver));
 		trim(topic, container);
-		scanHooks(container);
+		markupInserted(container);
 		emit("item", { topic, key: "", el: container, change: "reset" });
 	}
 	return changed;
@@ -190,10 +193,10 @@ export function applyReset(topic: string, ver: number, html: string): Element[] 
 /** shown maps each collection topic under root to the version its container holds (the lowest, when it has several). */
 export function shown(root: ParentNode = document): Map<string, number> {
 	const out = new Map<string, number>();
-	const list = [...root.querySelectorAll("[data-tc-collection]")];
-	if (root instanceof Element && root.hasAttribute("data-tc-collection")) list.push(root);
+	const list = [...root.querySelectorAll(`[${COLLECTION_MARKER}]`)];
+	if (root instanceof Element && root.hasAttribute(COLLECTION_MARKER)) list.push(root);
 	for (const c of list) {
-		const topic = c.getAttribute("data-tc-collection")!;
+		const topic = c.getAttribute(COLLECTION_MARKER)!;
 		const v = version(c);
 		const prev = out.get(topic);
 		out.set(topic, prev === undefined ? v : Math.min(prev, v));

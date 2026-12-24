@@ -96,11 +96,11 @@ test("hooks: a throwing hook is contained and recorded", () => {
 	expect(tc.tcState().lastErrors.listener ?? "").toContain("hook boom");
 });
 
-test("hooks: disconnect and resume reach mounted hooks", () => {
+test("hooks: defining a hook opts it into disconnect and resume", async () => {
 	document.body.innerHTML = `<div>${tip("a")}</div>`;
-	hooks.wireHooks();
 	const log: string[] = [];
-	hooks.defineHook("tip", recorder(log));
+	const { defineHook } = await import("../ts/hooks-api");
+	defineHook("tip", recorder(log));
 	tc.recordLive("disconnect");
 	tc.recordLive("resume");
 	expect(log).toEqual(["mounted:a", "disconnected:a", "reconnected:a"]);

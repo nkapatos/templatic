@@ -1,7 +1,6 @@
 // Package home is the home page: a shared tank the server drains (live
-// cells), a count with a region and a validated form, and client hooks
-// with a swapped tip card. It also holds the pages served with no live
-// state.
+// cells), a count with a live region and a validated form, and an
+// enhanced tip link. It also holds the pages served without live state.
 package home
 
 import (
@@ -62,38 +61,19 @@ type Tip struct {
 var tips = []Tip{
 	{"Escape closes", "Open the More menu, then press Escape: it closes and focus returns to its button."},
 	{"Click outside", "An open menu closes when you click anywhere else on the page."},
-	{"Swapped in", "This card came from the server. Its menu is a new element, and the menu hook mounted on it."},
+	{"Swapped in", "This card came from the server. Its menu works even though it first appeared after navigation."},
 }
-
-// TipIn is the input of ShowTip: the index of the tip to show.
-type TipIn struct {
-	N int `json:"n"`
-}
-
-// Validate refuses an index with no tip.
-func (in TipIn) Validate() error {
-	if in.N < 0 || in.N >= len(tips) {
-		return live.Invalid("n", fmt.Sprintf("pick a tip between 0 and %d", len(tips)-1))
-	}
-	return nil
-}
-
-// tipTopic is the topic of the tip card session region (TipCardRegion).
-const tipTopic = "tip"
-
-// ShowTip swaps the tip card to another tip, for this page only.
-var ShowTip = live.NewCommand[TipIn]("tip.show").Swaps(tipTopic)
 
 // tipIndex parses a ?tip= value, falling back to the first tip.
 func tipIndex(s string) int {
 	var n int
-	if _, err := fmt.Sscan(s, &n); err != nil || (TipIn{n}).Validate() != nil {
+	if _, err := fmt.Sscan(s, &n); err != nil || n < 0 || n >= len(tips) {
 		return 0
 	}
 	return n
 }
 
-// tipURL is the page that shows tip n, the no-JS target of ShowTip.
+// tipURL is the page address for tip n.
 func tipURL(n int) string { return fmt.Sprintf("/?tip=%d", n) }
 
 func next(n int) int { return (n + 1) % len(tips) }

@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/nkapatos/templatic/live"
-	"github.com/nkapatos/templatic/ui"
 
 	"examples/app/internal/page"
 )
@@ -39,7 +38,7 @@ templc loginPage(failed string) {
 		<p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
 			Demo accounts: <code>alice</code> / <code>alice</code> (admin), <code>bob</code> / <code>bob</code> (viewer).
 		</p>
-		<form method="post" action="/login" data-tc-form="auth.login" class="mt-4 grid max-w-sm gap-3">
+		<form method="post" action="/login" class="mt-4 grid max-w-sm gap-3">
 			if failed != "" {
 				<p class="text-sm text-red-700" role="alert">{ failed }</p>
 			}
@@ -50,10 +49,8 @@ templc loginPage(failed string) {
 	}
 }
 
-// roomPage is a room: its chat and post form, the notice with the admin
-// form, the wave button, the board log and the activity log. postFailed and
-// noticeFailed are ui.Failed after a refused native post or notice, else nil.
-templc roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postFailed, noticeFailed ui.Option) {
+// roomPage is the room's live message list, notice, board and activity.
+templc roomPage(u User, room string, chat *live.Collection[Message], activity *live.Collection[Event], notice *live.Cell[string], board *live.Region, postState, noticeState live.FormState) {
 	@page.Layout("#" + room) {
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<nav class="flex gap-1" aria-label="Rooms">
@@ -72,15 +69,7 @@ templc roomPage(u User, room string, chat *live.Collection[Message], activity *l
 			<section>
 				<h1 class="text-2xl font-bold">#{ room }</h1>
 				@chat.With(templ.Attributes{"class": listClass})
-				@ui.FormFor(Post, ui.PostTo(roomURL(room)+"/messages"), postFailed, ui.Class("mt-4 grid gap-2"), ui.ClearOnSuccess("text"), ui.FocusOnSuccess("text")) {
-					@ui.FormError(ui.Class(errText))
-					<label>
-						Message
-						<input class={ field } name="text" autocomplete="off" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
-					</label>
-					@ui.FieldError("text", ui.Class(errText))
-					<p><button class={ button } type="submit">Send</button></p>
-				}
+				@postMessage(room, postState.Value("text", ""), postState.FieldError("text"), postState.Message())
 			</section>
 			<aside>
 				<h2 class="text-lg font-semibold">Notice</h2>
@@ -88,20 +77,25 @@ templc roomPage(u User, room string, chat *live.Collection[Message], activity *l
 					@notice
 				</p>
 				if u.Admin {
-					@ui.FormFor(PostNotice, ui.PostTo(roomURL(room)+"/notice"), noticeFailed, ui.Class("mt-2 grid gap-2")) {
-						<label class="text-sm">
+					<form method="post" action={ PostNotice.Action(roomURL(room)+"/notice") } class="mt-2 grid gap-2" aria-errormessage="notice-error"
+						if noticeState.Message() != "" { aria-invalid="true" }
+					>
+						<p id="notice-error" class={ errText + " empty:m-0" } aria-live="polite">{ noticeState.Message() }</p>
+						<label for="notice-text" class="text-sm">
 							New notice
-							<input class={ field } name="text" value={ ui.FieldValue(ctx, "text", "") } { ui.FieldAttrs(ctx, "text")... }/>
+							<input id="notice-text" class={ field } name="text" value={ noticeState.Value("text", "") } aria-errormessage="notice-text-error"
+								if noticeState.FieldError("text") != "" { aria-invalid="true" }
+							/>
 						</label>
-						@ui.FieldError("text", ui.Class(errText))
+						<p id="notice-text-error" class={ errText + " empty:m-0" } aria-live="polite">{ noticeState.FieldError("text") }</p>
 						<p><button class={ plainButton } type="submit">Post notice</button></p>
-					}
+					</form>
 				} else {
 					<p class="mt-2 text-sm text-slate-500">Only admins can post a notice or delete a message.</p>
 				}
-				@ui.FormFor(Wave, ui.PostTo(roomURL(room)+"/wave"), ui.Class("mt-4")) {
+				<form method="post" action={ Wave.Action(roomURL(room)+"/wave") } class="mt-4">
 					<button class={ plainButton } type="submit">Wave</button>
-				}
+				</form>
 				<h2 class="mt-6 text-lg font-semibold">Board</h2>
 				@board
 				<h2 class="mt-6 text-lg font-semibold">Activity</h2>
@@ -111,18 +105,41 @@ templc roomPage(u User, room string, chat *live.Collection[Message], activity *l
 	}
 }
 
-// messageView is one chat line, inside the <li> its collection renders,
-// with a like and a delete form, enhanced by the runtime with native fallback.
+templc postMessage(room, text, textError, formError string) {
+	<form method="post" action={ Post.Action(roomURL(room)+"/messages") } class="mt-4 grid gap-2" aria-errormessage="message-error" on:tc-form-success="clear"
+		if formError != "" { aria-invalid="true" }
+	>
+		<p id="message-error" class={ errText + " empty:m-0" } aria-live="polite">{ formError }</p>
+		<label for="message-text">
+			Message
+			<input id="message-text" class={ field } name="text" autocomplete="off" value={ text } bind:this="message" aria-errormessage="message-text-error"
+				if textError != "" { aria-invalid="true" }
+			/>
+		</label>
+		<p id="message-text-error" class={ errText + " empty:m-0" } aria-live="polite">{ textError }</p>
+		<p><button class={ button } type="submit">Send</button></p>
+	</form>
+	<script>
+		const clear = () => {
+			const message = refs.message;
+			if (!message) return;
+			message.value = "";
+			message.focus();
+		};
+	</script>
+}
+
+// messageView is one chat line with its like and delete controls.
 templc messageView(m Message) {
 	<time class={ timeClass }>{ m.At.Format("15:04:05") }</time>
 	<strong>{ m.Author }</strong>
 	<span>{ m.Text }</span>
-	@ui.FormFor(Like, ui.PostTo(messageURL(m)+"/like"), ui.Class("ml-auto")) {
+	<form method="post" action={ Like.Action(messageURL(m)+"/like") } class="ml-auto">
 		<button class={ actClass } type="submit" aria-label="Like">♥ { strconv.Itoa(m.Likes) }</button>
-	}
-	@ui.FormFor(Delete, ui.PostTo(messageURL(m)+"/delete")) {
+	</form>
+	<form method="post" action={ Delete.Action(messageURL(m)+"/delete") }>
 		<button class={ actClass } type="submit" aria-label="Delete">✕</button>
-	}
+	</form>
 }
 
 // eventView is one activity line, inside the <li> its collection renders.

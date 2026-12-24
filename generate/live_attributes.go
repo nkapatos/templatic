@@ -22,27 +22,29 @@ func attributeProbePrefix(src []byte) string {
 	return string(prefix)
 }
 
-type liveAttrCandidate struct {
-	slot     *parser.Attribute
-	original *parser.ExpressionAttribute
-	expr     string
+type typedAttrCandidate struct {
+	slot        *parser.Attribute
+	original    *parser.ExpressionAttribute
+	expr        string
+	element     *parser.Element
+	conditional bool
 }
 
-func liveAttrCandidates(tf *parser.TemplateFile) []liveAttrCandidate {
-	var candidates []liveAttrCandidate
-	var attrs func([]parser.Attribute)
-	attrs = func(list []parser.Attribute) {
+func typedAttrCandidates(tf *parser.TemplateFile) []typedAttrCandidate {
+	var candidates []typedAttrCandidate
+	var attrs func(el *parser.Element, list []parser.Attribute, conditional bool)
+	attrs = func(el *parser.Element, list []parser.Attribute, conditional bool) {
 		for i, attr := range list {
 			switch a := attr.(type) {
 			case *parser.ConditionalAttribute:
-				attrs(a.Then)
-				attrs(a.Else)
+				attrs(el, a.Then, true)
+				attrs(el, a.Else, true)
 			case *parser.ExpressionAttribute:
 				if _, ok := a.Key.(parser.ConstantAttributeKey); !ok {
 					continue
 				}
 				if expr, ok := singleAttrArg(a.Expression.Value); ok {
-					candidates = append(candidates, liveAttrCandidate{&list[i], a, expr})
+					candidates = append(candidates, typedAttrCandidate{&list[i], a, expr, el, conditional})
 				}
 			}
 		}
@@ -52,9 +54,9 @@ func liveAttrCandidates(tf *parser.TemplateFile) []liveAttrCandidate {
 		for _, n := range nodes {
 			switch el := n.(type) {
 			case *parser.Element:
-				attrs(el.Attributes)
+				attrs(el, el.Attributes, false)
 			case *parser.RawElement:
-				attrs(el.Attributes)
+				attrs(nil, el.Attributes, false)
 			}
 			if c, ok := n.(parser.CompositeNode); ok {
 				walk(c.ChildNodes())
@@ -87,7 +89,7 @@ func singleAttrArg(src string) (string, bool) {
 	return src[int(arg.Pos())-1-len(prefix) : int(arg.End())-1-len(prefix)], true
 }
 
-func (c liveAttrCandidate) spread(value string) *parser.SpreadAttributes {
+func (c typedAttrCandidate) spread(value string) *parser.SpreadAttributes {
 	expr := c.original.Expression
 	expr.Value = value
 	return &parser.SpreadAttributes{Expression: expr, Range: c.original.Range}
@@ -95,7 +97,7 @@ func (c liveAttrCandidate) spread(value string) *parser.SpreadAttributes {
 
 // Probe in templ's actual Go scope without imposing its ordinary attribute value
 // type. The probes exist only in the go/packages overlay, never in the output.
-func emitAttrProbes(tf *parser.TemplateFile, rel, prefix string, candidates []liveAttrCandidate) ([]byte, error) {
+func emitAttrProbes(tf *parser.TemplateFile, rel, prefix string, candidates []typedAttrCandidate) ([]byte, error) {
 	for i, c := range candidates {
 		*c.slot = c.spread(fmt.Sprintf("func(%s%d ...interface{}) templ.Attributes { return nil }(%s)", prefix, i, c.expr))
 	}
@@ -107,7 +109,7 @@ func emitAttrProbes(tf *parser.TemplateFile, rel, prefix string, candidates []li
 	return renderTemplateGo(tf, rel, true)
 }
 
-func (c liveAttrCandidate) lower(rel string) error {
+func (c typedAttrCandidate) lowerCell(rel string) error {
 	key := c.original.Key.String()
 	if !markup.ValidCellAttribute(key) {
 		pos := c.original.Range.From
@@ -147,12 +149,12 @@ func isLiveCellPointer(t types.Type) bool {
 	return obj.Pkg() != nil && obj.Pkg().Path() == liveImport && obj.Name() == "Cell"
 }
 
-type liveAttrFile struct {
+type typedAttrFile struct {
 	unit       *sourceUnit
-	candidates []liveAttrCandidate
+	candidates []typedAttrCandidate
 }
 
-func lowerLiveAttributes(root string, files map[string]liveAttrFile, overlay map[string][]byte) error {
+func lowerTypedAttributes(root string, files map[string]typedAttrFile, overlay map[string][]byte) error {
 	if len(files) == 0 {
 		return nil
 	}
@@ -178,8 +180,16 @@ func lowerLiveAttributes(root string, files map[string]liveAttrFile, overlay map
 				if !ok {
 					return true
 				}
-				if i, ok := probeIndex(call, f.unit.attrProbePrefix); ok && i < len(f.candidates) && isLiveCellPointer(pkg.TypesInfo.TypeOf(call.Args[0])) {
-					diagnostic = f.candidates[i].lower(f.unit.pf.rel)
+				i, ok := probeIndex(call, f.unit.attrProbePrefix)
+				if !ok || i >= len(f.candidates) {
+					return true
+				}
+				t := pkg.TypesInfo.TypeOf(call.Args[0])
+				switch {
+				case isLiveCellPointer(t):
+					diagnostic = f.candidates[i].lowerCell(f.unit.pf.rel)
+				case isFormAction(t):
+					diagnostic = f.candidates[i].lowerFormAction(f.unit.pf.rel)
 				}
 				return diagnostic == nil
 			})

@@ -18,17 +18,6 @@ beforeEach(async () => {
 `;
 });
 
-test("tcState records boot phases and their failures visibly", () => {
-	tc.tcPhase("live");
-	tc.tcPhase("forms", new Error("boom"));
-	const s = tc.tcState();
-	expect(s.phases["live"]).toBe("ok");
-	expect(s.phases["forms"]).toBe("failed");
-	expect(s.lastErrors["forms"]).toBe("boom");
-	expect(s.sid).toBe(tc.sessionID());
-	expect(s.ready).toBe(false);
-});
-
 test("bus: cell fires after the holder is written", async () => {
 	const seen: string[] = [];
 	tc.on("cell", (d) => seen.push(`${d.topic}=${d.value}|${document.querySelector('[data-tc-cell="n"]')?.textContent}`));

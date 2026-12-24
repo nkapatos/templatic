@@ -1,0 +1,34 @@
+package components
+
+import "github.com/nkapatos/templatic/live"
+
+type AddInput struct {
+	Amount int `json:"amount"`
+}
+
+func (in AddInput) Validate() error {
+	if in.Amount < 1 || in.Amount > 10 {
+		return live.Invalid("amount", "Enter a number from 1 to 10.")
+	}
+	return nil
+}
+
+var Add = live.NewCommand[AddInput]("baseline.add")
+
+templc AddForm(total *live.Cell[int], form live.FormState) {
+	<section>
+		<h2>Add to the shared total</h2>
+		<p>Shared total: <output>@total</output></p>
+		<form method="post" action={ Add.Action("/live") }>
+			<label for="add-amount">Amount</label>
+			<input id="add-amount" name="amount" type="number" required value={ form.Value("amount", "1") }
+				aria-errormessage="add-amount-error"
+				if form.FieldError("amount") != "" {
+					aria-invalid="true"
+				}
+			/>
+			<p id="add-amount-error" aria-live="polite">{ form.FieldError("amount") }</p>
+			<button type="submit">Add</button>
+		</form>
+	</section>
+}

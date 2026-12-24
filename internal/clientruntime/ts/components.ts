@@ -55,7 +55,7 @@ export interface Bindings {
 }
 
 /** bindings attaches generated bindings to a component's root element. */
-export function bindings(root: HTMLElement): Bindings {
+export function bindings(root: HTMLElement, scope = root.localName): Bindings {
 	const cleanups: Array<() => void> = [];
 	let disposed = false;
 	const add = (fn: () => void): void => {
@@ -68,10 +68,12 @@ export function bindings(root: HTMLElement): Bindings {
 		updates: (() => void)[];
 	}>();
 	// Recursive instances have the same compile-time target identifiers.
-	const find = (id: string): HTMLElement[] =>
-		Array.from(root.querySelectorAll<HTMLElement>(`[data-tc-ref="${id}"]`)).filter(
-			(el) => el.closest(root.localName) === root,
-		);
+	const find = (id: string): HTMLElement[] => {
+		const selector = `[data-tc-ref="${id}"]`;
+		const nodes = Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(el => el.closest(scope) === root);
+		if (root.matches(selector)) nodes.unshift(root);
+		return nodes;
+	};
 	const target = (id: string) => {
 		let entry = targets.get(id);
 		if (!entry) {

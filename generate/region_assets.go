@@ -39,14 +39,20 @@ type regionGraph struct {
 	bodies     map[*types.Func]*ast.BlockStmt
 	infos      map[*types.Package]*types.Info
 	values     map[regionSlot][]regionSource
+	renders    map[regionSlot][]regionSource
 }
 
-// liveAssets identifies components that render live state and follows page regions
-// to their callbacks. Reading a Go snapshot alone needs no browser runtime.
-func (p *prepared) liveAssets(prog *program) map[*compInfo][]*compInfo {
+type runtimeAssets struct {
+	live, forms, navigation bool
+	refs                    []*compInfo
+}
+
+// runtimeAssets identifies browser behavior and follows live renderers to their callbacks.
+func (p *prepared) runtimeAssets(prog *program) map[*compInfo]*runtimeAssets {
 	g := regionGraph{
 		components: map[*types.Func]*compInfo{}, bodies: map[*types.Func]*ast.BlockStmt{},
 		infos: map[*types.Package]*types.Info{}, values: map[regionSlot][]regionSource{},
+		renders: map[regionSlot][]regionSource{},
 	}
 	for _, ci := range p.comps {
 		if pkg := prog.pkgInDir(ci.dir); pkg != nil && pkg.Types != nil {
@@ -54,10 +60,6 @@ func (p *prepared) liveAssets(prog *program) map[*compInfo][]*compInfo {
 				g.components[fn] = ci
 			}
 		}
-	}
-	pages := map[*compInfo]bool{}
-	for _, ps := range p.pages {
-		pages[ps.ci] = true
 	}
 	for _, pkg := range prog.pkgs {
 		if pkg.TypesInfo == nil {
@@ -74,32 +76,43 @@ func (p *prepared) liveAssets(prog *program) map[*compInfo][]*compInfo {
 			}
 		}
 	}
-	out := map[*compInfo][]*compInfo{}
-	uses := map[*compInfo][]regionSlot{}
+	out := map[*compInfo]*runtimeAssets{}
+	uses := map[*compInfo][]regionSource{}
 	for fn, ci := range g.components {
 		if g.bodies[fn] == nil {
 			continue
 		}
 		info := g.infos[fn.Pkg()]
+		var usesRuntime runtimeAssets
 		ast.Inspect(g.bodies[fn], func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
+				return true
+			}
+			callee := typeutil.StaticCallee(info, call)
+			if callee == nil || callee.Pkg() == nil {
+				return true
+			}
+			if callee.Pkg().Path() == templaticImport+"/templc/runtime" && callee.Name() == "FormActionAttrs" {
+				usesRuntime.forms = true
+				return true
+			}
+			if callee.Pkg().Path() != liveImport || callee.Signature().Recv() == nil {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok || (sel.Sel.Name != "Render" && sel.Sel.Name != "With" && sel.Sel.Name != "Attr") {
 				return true
 			}
-			method := typeutil.StaticCallee(info, call)
-			if method == nil || method.Pkg() == nil || method.Pkg().Path() != liveImport || method.Signature().Recv() == nil {
-				return true
-			}
-			out[ci] = nil
-			if pages[ci] && isRegion(info.TypeOf(sel.X)) {
-				uses[ci] = append(uses[ci], regionLocation(info, sel.X))
+			usesRuntime.live = true
+			if isRenderSource(info.TypeOf(sel.X)) {
+				uses[ci] = append(uses[ci], regionSource{info, sel.X})
 			}
 			return true
 		})
+		if usesRuntime.live || usesRuntime.forms {
+			out[ci] = &usesRuntime
+		}
 	}
 	if len(uses) == 0 {
 		return out
@@ -107,22 +120,22 @@ func (p *prepared) liveAssets(prog *program) map[*compInfo][]*compInfo {
 	for _, pkg := range prog.pkgs {
 		if pkg.TypesInfo != nil {
 			for _, file := range pkg.Syntax {
-				g.indexValues(pkg.TypesInfo, file, uses)
+				g.indexValues(pkg.TypesInfo, file)
 			}
 		}
 	}
-	for page, slots := range uses {
+	for comp, sources := range uses {
 		seen := map[regionSlot]bool{}
-		for _, slot := range slots {
-			out[page] = append(out[page], g.resolve(slot, seen)...)
+		for _, src := range sources {
+			out[comp].refs = append(out[comp].refs, g.resolveSource(src, seen)...)
 		}
 	}
 	return out
 }
 
-func (g *regionGraph) indexValues(info *types.Info, file *ast.File, uses map[*compInfo][]regionSlot) {
+func (g *regionGraph) indexValues(info *types.Info, file *ast.File) {
 	assign := func(lhs, rhs ast.Expr) {
-		if isRegion(info.TypeOf(rhs)) {
+		if isRenderSource(info.TypeOf(lhs)) {
 			slot := regionLocation(info, lhs)
 			g.values[slot] = append(g.values[slot], regionSource{info, rhs})
 		}
@@ -142,8 +155,14 @@ func (g *regionGraph) indexValues(info *types.Info, file *ast.File, uses map[*co
 				}
 			}
 		case *ast.CallExpr:
+			if sel, fn := liveMethod(info, x); fn != nil && fn.Name() == "Renders" && len(x.Args) == 1 {
+				slot := regionLocation(info, sel.X)
+				if slot.base != nil && isRenderSource(info.TypeOf(sel.X)) {
+					g.renders[slot] = append(g.renders[slot], regionSource{info, x.Args[0]})
+				}
+			}
 			fn := typeutil.StaticCallee(info, x)
-			if len(uses[g.components[fn]]) == 0 {
+			if g.components[fn] == nil {
 				return true
 			}
 			params := fn.Signature().Params()
@@ -169,18 +188,44 @@ func (g *regionGraph) resolve(slot regionSlot, seen map[regionSlot]bool) (refs [
 			refs = append(refs, g.resolve(regionSlot{base: base.base, field: slot.field}, seen)...)
 		}
 	}
+	for _, src := range g.renders[slot] {
+		refs = append(refs, g.renderer(src.info, ast.Unparen(src.expr))...)
+	}
 	for _, src := range g.values[slot] {
-		call, ok := ast.Unparen(src.expr).(*ast.CallExpr)
-		if !ok {
-			refs = append(refs, g.resolve(regionLocation(src.info, src.expr), seen)...)
-			continue
-		}
-		fn := typeutil.StaticCallee(src.info, call)
-		if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == liveImport && fn.Name() == "Region" && len(call.Args) == 2 {
-			refs = append(refs, g.renderer(src.info, ast.Unparen(call.Args[1]))...)
-		}
+		refs = append(refs, g.resolveSource(src, seen)...)
 	}
 	return refs
+}
+
+func (g *regionGraph) resolveSource(src regionSource, seen map[regionSlot]bool) (refs []*compInfo) {
+	call, ok := ast.Unparen(src.expr).(*ast.CallExpr)
+	if !ok {
+		return g.resolve(regionLocation(src.info, src.expr), seen)
+	}
+	if sel, fn := liveMethod(src.info, call); fn != nil && isRenderSource(src.info.TypeOf(sel.X)) &&
+		types.Identical(src.info.TypeOf(sel.X), src.info.TypeOf(call)) {
+		if fn.Name() == "Renders" && len(call.Args) == 1 {
+			refs = append(refs, g.renderer(src.info, ast.Unparen(call.Args[0]))...)
+		}
+		return append(refs, g.resolveSource(regionSource{src.info, sel.X}, seen)...)
+	}
+	fn := typeutil.StaticCallee(src.info, call)
+	if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == liveImport && fn.Name() == "Region" && len(call.Args) == 2 {
+		return g.renderer(src.info, ast.Unparen(call.Args[1]))
+	}
+	return nil
+}
+
+func liveMethod(info *types.Info, expr ast.Expr) (*ast.SelectorExpr, *types.Func) {
+	if call, ok := ast.Unparen(expr).(*ast.CallExpr); ok {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			fn := typeutil.StaticCallee(info, call)
+			if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == liveImport && fn.Signature().Recv() != nil {
+				return sel, fn
+			}
+		}
+	}
+	return nil, nil
 }
 
 func (g *regionGraph) renderer(info *types.Info, callback ast.Expr) (refs []*compInfo) {
@@ -207,7 +252,7 @@ func (g *regionGraph) renderer(info *types.Info, callback ast.Expr) (refs []*com
 	return refs
 }
 
-func isRegion(t types.Type) bool {
+func isRenderSource(t types.Type) bool {
 	if t == nil {
 		return false
 	}
@@ -216,5 +261,12 @@ func isRegion(t types.Type) bool {
 		return false
 	}
 	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
-	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == liveImport && named.Obj().Name() == "Region"
+	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != liveImport {
+		return false
+	}
+	switch named.Obj().Name() {
+	case "Region", "SessionRegion", "Collection":
+		return true
+	}
+	return false
 }

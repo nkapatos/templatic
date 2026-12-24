@@ -208,13 +208,17 @@ func (w *World) serveRuntimeForm(rw http.ResponseWriter, r *http.Request, s *Ses
 	if guarded && claims.SID != s.sid {
 		guarded = false
 	}
-	run := func(out http.ResponseWriter) {
+	run := func(out http.ResponseWriter) string {
 		res, err := fn(s, r, args)
 		if err != nil {
 			writeFailure(out, err)
-			return
+			return ""
 		}
 		writeCommandResult(out, s, res)
+		if next, ok := res.(Next); ok {
+			return next.nextURL()
+		}
+		return ""
 	}
 	if !guarded {
 		run(rw)
@@ -232,7 +236,7 @@ func (w *World) serveRuntimeForm(rw http.ResponseWriter, r *http.Request, s *Ses
 		}
 	}()
 	tee := &responseTee{ResponseWriter: rw}
-	run(tee)
+	sub.redirect = run(tee)
 	sub.js, sub.status, sub.ctype, sub.body = true, tee.status, tee.Header().Get("Content-Type"), tee.body.Bytes()
 	sub.truncated = tee.truncated
 	settled = true
