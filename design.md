@@ -30,9 +30,9 @@ pages that stay live.
 - **State lives on the server.** Values, server-rendered fragments and keyed
   lists are pushed to every open page that shows them; user actions come back
   as commands with typed, validated input.
-- **Go declarations are the contract.** Props and command input get their
-  client-side types generated from the Go types, so the two sides always
-  agree.
+- **Go declarations are the contract.** Client snapshots, script-bound cells,
+  and command input get client types from their Go types. Plain component
+  parameters stay on the server unless explicitly projected or bound.
 
 ## The building blocks
 
@@ -110,7 +110,18 @@ contracts apps rely on:
   keyed list, not a value.
 - **Reach is explicit.** Session state reaches one session; world state
   reaches every session. Either reaches only a page that uses it: its
-  markup shows it, an island binds it, or client code reads it.
+  markup shows it, a mounted component binds it, or app code deliberately
+  reads it for the page. A generated binding holds its topic only for the
+  lifetime of its script instance. Demand survives one consumer's removal
+  only if another still holds it. Reconnect starts from current demand.
+- **Snapshots and signals are independent.** A projected Go struct is plain
+  JSON, refreshed by SSR. A script-bound cell has its own versioned seed and
+  latest-wins updates. Redrawing props cannot rewind the cell or remount the
+  script; changing the bound topic starts a new script instance.
+- **Topic demand is independent of transport.** The current SSE/HTTP adapter
+  sends held topics on connect and changes as subscribe/unsubscribe commands.
+  A future WebSocket adapter can use the same demand and ordered cell values;
+  it does not change authoring, component lifecycle, or reach.
 - **Islands are units.** A server fragment that contains an island never
   morphs into the island's live DOM; the island remounts.
 - **Forms are enhanced first and run once on success.** The runtime
@@ -132,10 +143,9 @@ contracts apps rely on:
   templatic declares the range it supports, `init` writes the version it was
   tested with, and the build stops with the install command when an
   installed version is out of range.
-- **A button is primary; a posting fallback is optional.** `Button` raises a
-  command through the runtime. `PostTo` gives it a native fallback form posting
-  the same input to an action URL when one is available, so the page does not
-  need a second button component or handler.
+- **Navigation uses the ordinary GET.** Links and GET forms keep their URL.
+  Declared in-place navigation fetches that URL and updates the named region
+  without an app-owned navigation command or alternate rendering path.
 - **No helpers that templ or the app already have.** Pages render with
   templ's own handler. There is no compression or cache-header middleware:
   that is the app's HTTP policy (rule 3). The live stream flushes every batch
@@ -189,7 +199,6 @@ contracts apps rely on:
 | Package | Role |
 |---|---|
 | `templatic` | handlers and middleware, asset manifest, `Head`, `Boot` |
-| `ui` | components used in templ markup (`ui.Button`, `ui.FormFor`, `ui.Hook`, …) |
 | `live` | server state: cells, regions, collections, commands, sessions |
 | `live/livetest` | test helpers |
 | `generate` | the build step and the plugin API |
