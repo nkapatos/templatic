@@ -20,9 +20,15 @@ type Cell[T any] struct {
 
 // Get returns the current value.
 func (c *Cell[T]) Get() T {
+	v, _ := c.ValueVersion()
+	return v
+}
+
+// ValueVersion returns the value and its version from the same observation.
+func (c *Cell[T]) ValueVersion() (T, uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.value
+	return c.value, c.version
 }
 
 // Version returns how many times the cell has been set.
@@ -58,9 +64,7 @@ func (c *Cell[T]) Name() string { return c.name }
 
 // The caller passes the pair captured under the write lock; reading the value here would race a later Set.
 func (c *Cell[T]) publishValue(v T, version uint64) {
-	body, err := json.Marshal(struct {
-		V T `json:"v"`
-	}{V: v})
+	body, err := marshalCellValue(v, version)
 	if err != nil {
 		return
 	}
@@ -73,12 +77,8 @@ func (c *Cell[T]) publishValue(v T, version uint64) {
 }
 
 func (c *Cell[T]) snapshot() (body jsontext.Value, version uint64) {
-	c.mu.Lock()
-	v, version := c.value, c.version
-	c.mu.Unlock()
-	b, err := json.Marshal(struct {
-		V T `json:"v"`
-	}{V: v})
+	v, version := c.ValueVersion()
+	b, err := marshalCellValue(v, version)
 	if err != nil {
 		return nil, 0
 	}
@@ -110,6 +110,13 @@ func SessionCell[T any](w *World, s *Session, topic string, initial T) *Cell[T] 
 	}
 	s.cells[topic] = c
 	return c
+}
+
+func marshalCellValue[T any](v T, version uint64) ([]byte, error) {
+	return json.Marshal(struct {
+		V       T      `json:"v"`
+		Version uint64 `json:"ver"`
+	}{v, version})
 }
 
 func (s *Session) snapshot() []event {
