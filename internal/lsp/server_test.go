@@ -9,6 +9,14 @@ import (
 	"testing"
 )
 
+func TestHoverOnHookDirective(t *testing.T) {
+	const text = "<p hook:note-title={ label }>Note</p>"
+	got := hover(text, position{Line: 0, Character: 14})
+	if got == nil || !strings.Contains(fmt.Sprint(got), "templatic/hooks") {
+		t.Fatalf("hook hover = %v", got)
+	}
+}
+
 func frame(v any) string {
 	b, _ := json.Marshal(v)
 	return fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(b), b)

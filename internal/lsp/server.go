@@ -318,15 +318,19 @@ func applyChange(text string, start, end position, replacement string) string {
 }
 
 var directiveNames = map[string]string{
-	"bind:this":  "Expose a typed element, or an array inside a loop: `bind:this=\"canvas\"` creates `refs.canvas`.",
-	"bind:text":  "Bind an element's text to a signal or synchronous getter: `bind:text=\"count\"`.",
-	"bind:value": "Bind a form control's value to a component script signal: `bind:value=\"name\"`.",
-	"bind:show":  "Control visibility with a signal or synchronous getter: `bind:show=\"saved\"`.",
-	"on:click":   "Bind a DOM click event to a component script handler: `on:click=\"increment\"`.",
-	"on:input":   "Bind a DOM input event to a component script handler.",
-	"on:change":  "Bind a DOM change event to a component script handler.",
-	"on:submit":  "Bind a DOM submit event to a component script handler.",
-	"on:keydown": "Bind a DOM keydown event to a component script handler.",
+	"bind:this":          "Expose a typed element, or an array inside a loop: `bind:this=\"canvas\"` creates `refs.canvas`.",
+	"bind:text":          "Bind an element's text to a signal or synchronous getter: `bind:text=\"count\"`.",
+	"bind:value":         "Bind a form control's value to a component script signal: `bind:value=\"name\"`.",
+	"bind:show":          "Control visibility with a signal or synchronous getter: `bind:show=\"saved\"`.",
+	"on:click":           "Bind a DOM click event to a component script handler: `on:click=\"increment\"`.",
+	"on:input":           "Bind a DOM input event to a component script handler.",
+	"on:change":          "Bind a DOM change event to a component script handler.",
+	"on:submit":          "Bind a DOM submit event to a component script handler.",
+	"on:keydown":         "Bind a DOM keydown event to a component script handler.",
+	"on:tc-form-success": "Run a component script handler after a command form's enhanced submit succeeds.",
+	"navigate:to":        "Enhance a link or GET form by updating the element with this ID: `navigate:to=\"results\"`.",
+	"client:props":       "Expose one Go struct to a component script: `client:props={ value }`.",
+	"client:cell:name":   "Bind a typed Go cell to a component script signal: `client:cell:name={ cell }`.",
 }
 
 func hasSuffix(s, suffix string) bool { return strings.HasSuffix(s, suffix) }
@@ -403,8 +407,14 @@ func completions(text string, pos position, path string) []completionItem {
 		for _, label := range []string{"bind:text", "bind:value", "bind:show", "bind:this"} {
 			items = append(items, completionItem{Label: label, Kind: 14, InsertText: label, Detail: directiveNames[label]})
 		}
-	case regexp.MustCompile(`on:[A-Za-z.]*$`).MatchString(prefix):
-		for _, label := range []string{"on:click", "on:input", "on:change", "on:submit", "on:keydown"} {
+	case regexp.MustCompile(`client:[A-Za-z]*$`).MatchString(prefix):
+		for _, label := range []string{"client:props", "client:cell:name"} {
+			items = append(items, completionItem{Label: label, Kind: 14, InsertText: label, Detail: directiveNames[label]})
+		}
+	case regexp.MustCompile(`navigate:[A-Za-z]*$`).MatchString(prefix):
+		items = append(items, completionItem{Label: "navigate:to", Kind: 14, InsertText: "navigate:to", Detail: directiveNames["navigate:to"]})
+	case regexp.MustCompile(`on:[A-Za-z.-]*$`).MatchString(prefix):
+		for _, label := range []string{"on:click", "on:input", "on:change", "on:submit", "on:keydown", "on:tc-form-success"} {
 			items = append(items, completionItem{Label: label, Kind: 14, InsertText: label, Detail: directiveNames[label]})
 		}
 	case regexp.MustCompile(`(?:bind:text|bind:value|bind:show|on:[A-Za-z.-]+)\s*=\s*["'][A-Za-z0-9_$]*$`).MatchString(prefix):
@@ -423,11 +433,17 @@ func hover(text string, pos position) any {
 		return nil
 	}
 	line := lines[pos.Line]
-	word := regexp.MustCompile(`templc|(?:bind|on):[A-Za-z.-]+`).FindAllStringIndex(line, -1)
+	word := regexp.MustCompile(`templc|client:cell:[A-Za-z0-9_$]+|(?:bind|on|navigate|hook|client):[A-Za-z0-9_.-]+`).FindAllStringIndex(line, -1)
 	for _, r := range word {
 		if pos.Character >= r[0] && pos.Character <= r[1] {
 			w := line[r[0]:r[1]]
 			doc, ok := directiveNames[w]
+			if strings.HasPrefix(w, "client:cell:") {
+				doc, ok = directiveNames["client:cell:name"], true
+			}
+			if strings.HasPrefix(w, "hook:") {
+				doc, ok = "Attach a named hook from `templatic/hooks`: `hook:name` or `hook:name={ args }`.", true
+			}
 			if !ok && w == "templc" {
 				doc, ok = "templatic component declaration: uses templ's component model with templatic directives, scripts, styles and page generation.", true
 			}
