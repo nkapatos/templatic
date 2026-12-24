@@ -7,9 +7,9 @@ require (
 	github.com/a-h/templ v0.3.1118
 	github.com/evanw/esbuild v0.28.2
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/urfave/cli/v3 v3.14.0
-	golang.org/x/mod v0.43.0
-	golang.org/x/tools v0.53.0
+	github.com/urfave/cli/v3 v3.15.2
+	golang.org/x/mod v0.44.0
+	golang.org/x/tools v0.54.0
 )
 
 require (
@@ -21,11 +21,11 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/natefinch/atomic v1.0.1 // indirect
-	github.com/nishanths/exhaustive v0.17.1 // indirect
+	github.com/nishanths/exhaustive v0.18.0 // indirect
 	golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	honnef.co/go/tools v0.8.2 // indirect
 )
 
