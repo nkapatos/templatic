@@ -8,6 +8,7 @@ import (
 	goparser "go/parser"
 	"go/token"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -123,7 +124,7 @@ func pruneUnusedTemplaticImport(src []byte) ([]byte, error) {
 				specs = append(specs, sp)
 				continue
 			}
-			local := pkgNameForImport(p)
+			local := path.Base(p)
 			if is.Name != nil {
 				local = is.Name.Name
 			}
@@ -151,11 +152,4 @@ func pruneUnusedTemplaticImport(src []byte) ([]byte, error) {
 		return nil, err
 	}
 	return out, nil
-}
-
-func pkgNameForImport(p string) string {
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		return p[i+1:]
-	}
-	return p
 }

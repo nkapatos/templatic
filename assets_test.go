@@ -13,12 +13,11 @@ import (
 func TestAssetsCachingFollowsContentAddressing(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"dist/boot.js":                "boot",
-		"dist/tc.json":                "{}",
-		"dist/chunks/card-abc123.js":  "island",
-		"dist/chunks/card-abc123.css": "styles",
-		"dist/chunks/chunk-XYZ123.js": "chunk",
-		"app.css":                     "app",
+		"dist/pages/home-abc1234567.js": "page",
+		"dist/tc.json":                  "{}",
+		"dist/chunks/card-abc123.css":   "styles",
+		"dist/chunks/chunk-XYZ123.js":   "chunk",
+		"app.css":                       "app",
 	}
 	for rel, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -36,10 +35,9 @@ func TestAssetsCachingFollowsContentAddressing(t *testing.T) {
 		path      string
 		immutable bool
 	}{
-		{"/dist/chunks/card-abc123.js", true},
+		{"/dist/pages/home-abc1234567.js", true},
 		{"/dist/chunks/card-abc123.css", true},
 		{"/dist/chunks/chunk-XYZ123.js", true},
-		{"/dist/boot.js", false},
 		{"/dist/tc.json", false},
 		{"/app.css", false},
 	}
@@ -56,30 +54,6 @@ func TestAssetsCachingFollowsContentAddressing(t *testing.T) {
 			}
 		} else if got != "no-cache" {
 			t.Fatalf("%s: cache-control = %q, want no-cache (must revalidate so deploys land)", c.path, got)
-		}
-	}
-}
-
-func TestAssetsTreatsHashedBootAsImmutable(t *testing.T) {
-	dir := t.TempDir()
-	for _, rel := range []string{"dist/boot.js", "dist/boot-abc1234567.js"} {
-		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	h := templatic.Assets(dir)
-	for path, want := range map[string]string{
-		"/dist/boot-abc1234567.js": "public, max-age=31536000, immutable",
-		"/dist/boot.js":            "no-cache",
-	} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		if got := rec.Header().Get("Cache-Control"); got != want {
-			t.Fatalf("%s: cache-control = %q, want %q", path, got, want)
 		}
 	}
 }

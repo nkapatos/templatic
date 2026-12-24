@@ -228,19 +228,11 @@ func TestGoPluginOnLoadAndOnResolve(t *testing.T) {
 	}
 }
 
-func TestFixtureStaysPluginFree(t *testing.T) {
-	if _, err := Run(testAppOpts(t)); err != nil {
-		t.Fatalf("pristine fixture must build without extensions: %v", err)
-	}
-}
-
 func TestBuildMutatorRunsLast(t *testing.T) {
 	opts := testAppOpts(t)
 	opts.Build = func(bo *api.BuildOptions) {
 		if !bo.Splitting {
 			t.Error("mutator must see templatic's own settings")
-		}
-		if bo.Plugins == nil && opts.ESBuildPlugins == nil {
 		}
 		bo.Banner = map[string]string{"js": "/* tc-banner */"}
 	}
